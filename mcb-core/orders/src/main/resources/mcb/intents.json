@@ -229,7 +229,7 @@
   "name": "resume",
   "job": false,
   "anyone": false,
-  "description": "Take up again what the last stop ended: the job and those queued behind it (\"carry on\", \"continue\").",
+  "description": "Take up again the work the bot was stopped at or called away from, with what was queued behind it (\"carry on\", \"continue\", \"back to work\").",
   "input_schema": {
    "type": "object",
    "properties": {},

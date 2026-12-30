@@ -30,6 +30,8 @@ public final class OrderDesk {
     private static final int CHESTS_WITHIN = 16;
     /** Orders without an end of their own: they hold until somebody says otherwise, whatever happens to the body or the server. */
     private static final Set<String> STANDING = Set.of("follow", "guard");
+    /** Being with somebody or somewhere: what a bot is called away for, not its work. */
+    private static final Set<String> ERRANDS = Set.of("goto", "follow", "guard", "give");
 
     /** What the desk keeps of one bot. */
     private static final class Bot {
@@ -38,8 +40,16 @@ public final class OrderDesk {
         double moved;
         String lastFailure;
         String chore;
-        /** What the last stop ended that was given as an order, to be taken up again. */
+        /** What it was told to do and was kept from by a stop or another order, to be taken up again. */
         List<Order> stopped = List.of();
+
+        /** Some orders were cut short. A walk or a wait does not make it forget the work it was called away from. */
+        void cut(List<Order> ended) {
+            var told = ended.stream().filter(order -> !order.args.isEmpty()).toList(); // one the game gave has no order to repeat
+            var work = told.stream().filter(order -> !ERRANDS.contains(order.intent)).toList();
+            if (!work.isEmpty()) stopped = work;
+            else if (!told.isEmpty() && stopped.stream().allMatch(order -> ERRANDS.contains(order.intent))) stopped = told;
+        }
 
         Bot(String name, double now) {
             this.name = name;
@@ -237,7 +247,9 @@ public final class OrderDesk {
 
     /** What it was at, and what it would have gone on with, is over: it has another order. */
     private void supersede(String bot, Order by) {
-        open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + by.id));
+        var before = open(bot);
+        bot(bot).cut(before);
+        before.forEach(order -> finish(order, "cancelled", null, "replaced by " + by.id));
         world.keep(bot, STANDING.contains(by.intent) ? standing(by) : null);
     }
 
@@ -275,7 +287,7 @@ public final class OrderDesk {
             if (old.intent.equals("build") && old.plan.payload().has("origin")) args.add("origin", old.plan.payload().get("origin"));
             jobs.add(submit(bot, old.intent, args, who, null, null).toJson());
         }
-        bot(bot).stopped = List.of();
+        bot(bot).stopped = List.of(); // it is at it again; what this called it away from was the errand
         return Json.of("job", jobs.get(0), "jobs", jobs);
     }
 
@@ -368,8 +380,7 @@ public final class OrderDesk {
         var guarding = world.guarding(bot);
         world.halt(bot);
         world.keep(bot, null);
-        var again = ended.stream().filter(order -> !order.args.isEmpty()).toList(); // one the game gave has no order to repeat
-        if (!again.isEmpty()) bot(bot).stopped = again;
+        bot(bot).cut(ended);
         if (guarding.busy()) world.rest(bot);
         String running = null;
         var cancelled = new JsonArray();

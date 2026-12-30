@@ -141,4 +141,25 @@ class PlaceBookTest {
         if (o instanceof Integer i) return i.doubleValue();
         return o;
     }
+
+    /** A body gets a new id each session; its home is still its home. */
+    @org.junit.jupiter.api.Test
+    void whatIsABodysOwnOutlivesItsId() {
+        var book = new PlaceBook();
+        book.owners(id -> id.startsWith("body-") ? "MCBot" : id);
+        var home = new com.vulpine.mcb.core.world.Cell(1, 64, 2);
+        book.set("body-1", "minecraft:overworld", "home", home, "spawn");
+        var next = new PlaceBook();
+        next.load(book.save());
+        next.owners(id -> id.equals("body-2") ? "MCBot" : id);
+        org.junit.jupiter.api.Assertions.assertEquals(home, next.find("body-2", "minecraft:overworld", "home").cell());
+        org.junit.jupiter.api.Assertions.assertEquals(1, next.list("body-2", "minecraft:overworld").size());
+        org.junit.jupiter.api.Assertions.assertNull(next.find("body-3", "minecraft:overworld", "home"));
+        org.junit.jupiter.api.Assertions.assertTrue(next.remove("body-2", "minecraft:overworld", "home"));
+        next.set("body-9", "minecraft:overworld", "home", home, "spawn");
+        next.set("body-2", "minecraft:overworld", "camp", home, "named");
+        next.forgetOwners(owner -> owner.startsWith("body-"));
+        org.junit.jupiter.api.Assertions.assertNull(next.find("body-9", "minecraft:overworld", "home"));
+        org.junit.jupiter.api.Assertions.assertNotNull(next.find("body-9", "minecraft:overworld", "camp"));
+    }
 }

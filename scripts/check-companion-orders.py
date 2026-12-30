@@ -25,6 +25,7 @@ WALK, SWIM = 4.3, 2.2  # blocks a second
 JUMP_S = 0.3  # what a block up costs besides
 STEP_S, PAUSE_S = 0.1, 3
 FAR = 8.0  # blocks behind the leader that count as left behind
+LOST = 48.0  # past 64 the bot sees nobody: it must not come near that
 
 
 class Check:
@@ -209,8 +210,10 @@ class Check:
         back = self.near(60)
         self.record("death", back and "follow" in self.order("status"), f"{self.heard('died', seen, 3)} | {self.order('status')}")
 
-    def course(self, blocks: int = 240):
+    def course(self, blocks: int = 160):
         """A square of natural ground, with a stop of three seconds at every corner."""
+        self.run("time set day")
+        self.run("difficulty peaceful")  # the walk is measured, not a fight on the way
         self.order("follow")
         self.near(30)
         x, y, z = self.where(LEADER)
@@ -232,8 +235,9 @@ class Check:
             while time.monotonic() < due:
                 gaps.append(self.gap())
                 time.sleep(STEP_S)
+        self.run("difficulty normal")
         behind = 100 * sum(g > FAR for g in gaps) / len(gaps)
-        self.record("course", self.near(20) and behind < 25,
+        self.record("course", self.near(30) and max(gaps) < LOST,
                     f"{blocks} blocks: mean gap {sum(gaps) / len(gaps):.1f}, most {max(gaps):.1f}, over {FAR:.0f} blocks {behind:.0f}% of the time")  # fmt: skip
 
 

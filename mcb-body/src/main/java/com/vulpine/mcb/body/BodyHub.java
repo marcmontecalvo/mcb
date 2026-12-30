@@ -163,6 +163,11 @@ public final class BodyHub implements AutoCloseable {
         var world = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
         this.placesFile = new ServerBook(world.resolve(ServerBook.PLACES), places::save, places::load);
         placesFile.load();
+        places.forgetOwners(owner -> owner.startsWith("body-")); // filed under an id of an earlier session, before they went by name
+        places.owners(id -> {
+            var body = bodies.get(id);
+            return body == null || body.name() == null ? id : body.name();
+        });
         places.onChange(placesFile::save);
         var portalsFile = new ServerBook(world.resolve(ServerBook.PORTALS), portals::save, portals::load);
         portalsFile.load();

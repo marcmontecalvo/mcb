@@ -34,7 +34,7 @@ record PlainOrder(String intent, JsonObject args, String done, boolean asks) {
             GUARD, List.of("guard me", "protect me", "defend me", "watch my back"),
             HOME, List.of("go home", "go back home", "head home"),
             BASE, List.of("go to base", "go to the base", "go back to base", "go back to the base"),
-            RESUME, List.of("resume", "continue", "carry on", "go on", "keep going"),
+            RESUME, List.of("resume", "continue", "carry on", "go on", "keep going", "back to work", "go back to work"),
             STORE, List.of("put your stuff away", "put your things away", "put everything away", "store your stuff", "store your things", "empty your inventory", "empty your pockets"),
             WHY, List.of("status", "what are you doing", "what are you up to", "what's wrong", "whats wrong", "what is wrong", "are you stuck", "why are you stuck", "why are you stalled",
                     "why did you stop", "why are you not moving", "why aren't you moving", "why are you standing there", "why are you just standing there"),

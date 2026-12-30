@@ -191,4 +191,23 @@ class StandingOrdersTest {
         order("resume", "{}");
         assertEquals(2, world.started.size());
     }
+
+    @Test
+    void workItWasCalledAwayFromIsTakenUpAgain() {
+        order("gather", "{'item':'dirt','count':4}");
+        order("goto", "{'player':'Owner'}");
+        order("guard", "{'here':true}");
+        order("stop", "{}");
+        order("resume", "{}");
+        assertEquals("gather", Json.text(world.started.getLast(), "kind"));
+        assertEquals(4, world.started.size());
+    }
+
+    @Test
+    void newWorkInPlaceOfOldLeavesTheOldToGoBackTo() {
+        order("build", "{'template':'hut'}");
+        order("gather", "{'item':'dirt','count':4}");
+        order("resume", "{}");
+        assertEquals("build", Json.text(world.started.getLast(), "kind"));
+    }
 }
