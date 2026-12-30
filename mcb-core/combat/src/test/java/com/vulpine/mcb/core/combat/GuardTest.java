@@ -196,6 +196,16 @@ class GuardTest {
 
     // --- what counts ----------------------------------------------------------------
 
+    /** Trial 20261230T135000Z: hit-and-run carried the body 14 blocks off a vindicator, and the fight was called over. */
+    @Test
+    void aMobJustFoughtStaysAThreatALittleFartherOff() {
+        Sighting fought = mob("vindicator", 14.7, "fought"), other = mob("vindicator", 14.7, "other");
+        Sighting run = mob("vindicator", 18.5, "run"), gone = mob("vindicator", 25.5, "gone");  // 18: a spear's run, logged live
+        List<Threat> found = Guard.threats(List.of(fought, other, run, gone), HERE, POLICY, kit("iron_sword"), false,
+                Set.of("fought", "run", "gone"));
+        assertEquals(List.of("fought", "run"), uuids(found));
+    }
+
     @Test
     void threatsAreHostilesNearAndLevelSortedByDistance() {
         Sighting far = mobAt(30.5, "far");

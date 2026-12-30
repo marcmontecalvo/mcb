@@ -113,6 +113,24 @@ class GuardLayerTest {
     }
 
     @Test
+    void aDefenceThatEndsSaysWhoIsStillAround() {
+        walk();
+        rig.ticks(2);
+        zombie(5.5);
+        bot.onCall(call -> {
+            if (!call.op().equals("fight")) return;
+            rig.seen.clear();
+            rig.seen.add(new Entity("v1", M + "vindicator", 21.5, 64, 0.5, 0.6, 1.95, null, false, false));
+            rig.seen.add(new Entity("c1", M + "cow", 3.5, 64, 0.5, 0.9, 1.4, null, false, false));
+            call.handle().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        });
+        tick(30);
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertEquals(List.of(Map.of("type", M + "vindicator", "distance", 21.0, "seen", true, "fought", false)),
+            last("defense_end").data().get("left"));
+    }
+
+    @Test
     void aPiglinIsAThreatOnceItIsAfterSomebody() {
         walk();
         rig.ticks(2);

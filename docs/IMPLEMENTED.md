@@ -2410,11 +2410,39 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | spear and bow | six mixes of zombies, vindicators, skeletons, pillagers | not measured | 24 of 24 | `20261230T115937Z` |
   | spear and bow | two skeletons from three blocks | 4 of 6, one death | 5 of 6, no death | `20261230T120437Z`, `20261230T120843Z` |
 
-- **Not solved:** two skeletons at once against a spear alone. A sword won 3 of 3 there.
 - **Nothing else got worse by the corrected speed.** Mace off a wind charge 20 of 20 (`20261230T124050Z`), sword or axe against four zombies or two
   skeletons 12 of 12 (`20261230T122616Z`).
-- **Open: two awake vindicators against a sword or an axe in iron.** Two axe blows (7.7 each) bring the bot to its health floor and it backs off
-  alive: the sword won 0 of 2 with this change and 0 of 2 without, the axe 5 of 10 and 12 of 16 (nothing in the change reaches an axe blow).
+
+## Two vindicators by sword or axe, two skeletons by spear (December 30, #82)
+
+- **`PushPass`**: a sword or axe bot hits the nearest of several fast mobs at a sprint, runs from them all while the weapon charges, and turns
+  (docs/COMBAT.md, "A crowd"). It used to duel one while the other walked up and hit it.
+- **The spear's point stays up until a touch would hurt** (`LancePass.low`). The game's contacts, logged live: 24 of 56 came too slow and spent
+  the charge, now 3 of 96. A moving body also reaches on by its last move (`LancePass.touches`).
+- **A mob just fought counts as a threat to 22 blocks** (`Guard.FOUGHT_RANGE`), and one that comes up mid-fight counts too (`Defender.joined`). A
+  defence had ended with a vindicator 14.2 blocks off, and at a limit of 16 with one 18 off.
+- **Nobody is left behind.** A spear's run of 45 ticks left the other vindicators 20 to 31 blocks off, where they gave up. It bends round them now
+  (`PushPass.keeps`): against three side by side it left one alive in 4 of 10 fights before, in none of 14 after.
+- **Two blows of 7.7 in one fight, the way a sword bot had lost to two** (`20261230T151659Z` on Caine), came with raiders side by side. Traced: the body
+  slid on toward them from its own blow, steered at them after a blow in the air, and began its run with a slow jump. All three are mended
+  (`PushPass.LET_COME`, `BodyEntity.FightTask.runOff`, `PushPass.hops`).
+- **`defense_end` names who is still around** (`left`), and so does a combat trial's record.
+- **Tests.** `PushPassTest`, `LancePassTest`, `GuardTest`, `DefenderTest`, `GuardLayerTest`.
+- **The finished build**, 72 fights in a row at normal speed, hard, iron weapon and armor (`20261230T173143Z`, MacBook): spear, sword and axe against two
+  and against three vindicators 48 of 48, at 20 health every time. Sword and axe against two skeletons 16 of 16. A spear against two skeletons is not
+  safe yet: 7 of 8, and 9 of 10 earlier that day (`20261230T161859Z`).
+- **Live before that**, on Caine, 26.4.1, hard, iron weapon and armor, `scripts/combat-trial.py`. The skeleton rows were measured before the threat range
+  first changed:
+
+  | Weapons | Against | Before | Now | Run |
+  |---|---|---|---|---|
+  | sword | two vindicators | 0 of 2 | 5 of 5, 8.7 s | `20261230T140434Z` |
+  | axe | two vindicators | 5 of 10 and 12 of 16 | 5 of 5, 7.9 s | `20261230T140434Z` |
+  | sword, axe, sword and shield | three vindicators | not measured | 15 of 15, about 11 s | `20261230T140434Z` |
+  | spear | two or three vindicators | 5 of 5 against two | 10 of 10 | `20261230T140434Z` |
+  | spear | two skeletons | 21 of 25, 8.7 s, arrow damage 12.7 | 15 of 15, 6.0 s, arrow damage 8.9 | `20261230T132312Z`, `20261230T133105Z`; `20261230T134632Z` |
+  | spear | a skeleton and a zombie | 3 of 4, before the threat range changed | 8 of 8 | `20261230T135000Z`; `20261230T141455Z` |
+  | sword | four zombies, two skeletons, one vindicator | | 12 of 12 | `20261230T135233Z` |
 
 ## A world eater in the Nether, and bots that fetch the ancient debris (December 30)
 

@@ -122,7 +122,6 @@ edges after wading became a walk.
 | Nether fights not run live yet: zombified piglins, hoglins, wither skeletons and several mobs at once; warped fungus against hoglins; piglins angered by gold ore or a chest | |
 | Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing; a chain in an arena match against a person; getting round behind a shield that stays up, with no axe | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
-| Two vindicators at once against a sword or axe in iron, and two skeletons at once against a lone spear | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 
 ## Companion and chat
