@@ -1,1 +1,0 @@
-allprojects { tasks.withType(Test).configureEach { if (name == 'test') { maxParallelForks = 5; forkEvery = 0 } } }

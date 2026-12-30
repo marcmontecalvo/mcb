@@ -1,0 +1,75 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+/** What a body of a crew on a wide site walks for. */
+class TripsTest {
+    private static final Cell FEET = new Cell(0, 80, 0);
+
+    private static BuildTask block(Cell c, boolean above) {
+        return new BuildTask(BuildTask.Kind.PLACE, c, ScaffoldingTest.STONE, ScaffoldingTest.STONE, Map.of(ScaffoldingTest.STONE, 1), new Zone(0, 0),
+            above, 0, false, true, false, false);
+    }
+
+    private static List<BuildTask> row(int blocks, int x, int y) {
+        List<BuildTask> out = new ArrayList<>();
+        for (int i = 0; i < blocks; i++) out.add(block(new Cell(x, y, i), false));
+        return out;
+    }
+
+    @Test
+    void aFullRoomIsWorthMoreThanOneBlockHalfAsFar() {
+        assertTrue(Trips.zone(row(30, 20, 80), FEET, false) > Trips.zone(row(1, 10, 80), FEET, false));
+        assertTrue(Trips.zone(row(1, 3, 80), FEET, false) > Trips.zone(row(1, 10, 80), FEET, false));
+    }
+
+    @Test
+    void aBlockOnAnotherFloorIsFurtherOffThanItLooks() {
+        double here = Trips.zone(row(3, 20, 80), FEET, false);
+        assertTrue(here > Trips.zone(row(3, 2, 72), FEET, false), "down the stairs");
+        assertTrue(here > Trips.zone(row(3, 2, 88), FEET, false), "up the stairs");
+        assertEquals(here, Trips.zone(row(3, 20, 84), FEET, false), "in reach from where it stands is no other floor");
+    }
+
+    @Test
+    void aZoneWithNothingOfItsLayerToDoIsWorthNothing() {
+        assertEquals(0, Trips.zone(List.of(), FEET, false));
+        assertEquals(0, Trips.zone(List.of(block(new Cell(1, 82, 0), true)), FEET, false));
+        assertTrue(Trips.zone(row(5, 5, 80), FEET, true) < Trips.zone(row(5, 5, 80), FEET, false), "a zone somebody else works in");
+    }
+
+    @Test
+    void aBagIsFilledForManyBlocksOnly() {
+        Cell chest = new Cell(40, 80, 0);
+        assertEquals(0, Trips.load(63, FEET, FEET), "beside the chest too: it would stand there taking one item after another");
+        assertEquals(0, Trips.load(500, null, FEET));
+        assertTrue(Trips.load(1000, chest, FEET) > Trips.load(100, chest, FEET));
+        assertTrue(Trips.load(100_000, chest, FEET) < Trips.BEST_LOAD);
+        assertTrue(Trips.load(800, chest, FEET) > Trips.zone(row(1, 30, 80), FEET, false));
+        assertTrue(Trips.load(800, chest, FEET) < Trips.zone(row(30, 5, 80), FEET, false));
+    }
+
+    @Test
+    void aStandIsLookedForForTheNearestBlocksOfTheLayer() {
+        List<BuildTask> all = new ArrayList<>(row(60, 0, 80));
+        List<List<BuildTask>> parts = Trips.parts(all, new Cell(0, 80, 60));
+        assertEquals(List.of(24, 24, 12), parts.stream().map(List::size).toList());
+        assertEquals(new Cell(0, 80, 59), parts.getFirst().getFirst().cell());
+        assertTrue(parts.getFirst().stream().allMatch(t -> t.cell().z() >= 36));
+        assertEquals(Set.copyOf(all), parts.stream().flatMap(List::stream).collect(Collectors.toSet()), "none is left out");
+        assertEquals(List.of(row(5, 0, 80)), Trips.parts(row(5, 0, 80), FEET));
+        for (int i = 0; i < 60; i++) all.add(block(new Cell(0, 84, 100 + i), true));
+        assertTrue(Trips.parts(all, FEET).stream().allMatch(p -> p.stream().anyMatch(t -> !t.reachOnly())), "nobody goes for what is above alone");
+        assertEquals(List.of(), Trips.parts(List.of(), FEET));
+    }
+}
