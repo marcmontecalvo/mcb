@@ -406,7 +406,9 @@ def crop_field() -> Drawing:
         d.hopper(x, 0, 1, "east")
         d.hopper(x, 0, 2, "north")
     d.hopper(6, 0, 1, "east")
-    d.chest(7, 0, 1, "east")  # out from under the edge: a chest with a block on it does not open
+    d.chest(
+        7, 0, 1, "east"
+    )  # out from under the edge: a chest with a block on it does not open
     d.lives("villager", (3, 2, 4))
     return d
 
@@ -437,7 +439,9 @@ def spawner_farm() -> Drawing:
                 d.stone((x, down, z))
     d.hopper(9, 0, 9, "east")
     d.hopper(10, 0, 9, "east")
-    d.chest(11, 0, 9, "east")  # out from under the shaft: a chest with a block on it does not open
+    d.chest(
+        11, 0, 9, "east"
+    )  # out from under the shaft: a chest with a block on it does not open
     return d
 
 
