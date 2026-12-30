@@ -2368,6 +2368,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | | Result | Run |
   |---|---|---|
   | the six farms | all six work | `20261230T071249312768Z`, `20261230T073101746379Z` |
+  | the honey farm under glass, two bots | 179 of 179 blocks, 3 honeycomb stored | `20261230T093718840513Z`, `20261230T093801948684Z` |
   | the giant base, ten bots | 206,169 of 206,169 blocks, nothing given up | `20261230T074057895811Z`, `20261230T075525259060Z` |
   | its machines, last judging | 86 work, 2 fail, 14 open | `20261230T084917179621Z` |
 
