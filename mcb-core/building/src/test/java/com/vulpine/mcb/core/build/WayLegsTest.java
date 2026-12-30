@@ -74,4 +74,17 @@ class WayLegsTest {
         floors(true);
         assertFalse(legs.lead(reach, FEET, new Cell(5, 65, 0), null));
     }
+
+    /** Live tower, December 30: a bot searched 29 times under a stand one floor up, for 1,614 ticks. */
+    @Test
+    void toAnotherFloorTheCrewsWayIsTakenFromTheStart() {
+        floors(true);
+        List<Cell> way = reach.wayOut(FEET, java.util.Map.of(), ABOVE::equals, 20_000, c -> 0, java.util.Set.of());
+        assertTrue(legs.ahead(reach, FEET, ABOVE, way));
+        assertEquals(ABOVE, all().getLast());
+        assertTrue(legs.lead(reach, FEET, ABOVE, null), "when a leg fails it is still led once more");
+        legs.none();
+        assertFalse(legs.ahead(reach, FEET, ABOVE, null), "the crew knows no way");
+        assertFalse(legs.ahead(reach, FEET, new Cell(30, 65, 0), way), "on the same floor it finds its own");
+    }
 }

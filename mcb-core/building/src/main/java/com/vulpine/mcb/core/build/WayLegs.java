@@ -16,6 +16,8 @@ import java.util.Set;
 final class WayLegs {
     /** Cells of the way in one leg: few enough that the search for each is a short one. */
     static final int LEG = 12;
+    /** A stand this much higher or lower is on another floor. */
+    private static final int FLOOR = 3;
     /** Cells the search for the way takes in where the crew has no map: a large floor. */
     private static final int LIMIT = 20_000;
 
@@ -36,7 +38,15 @@ final class WayLegs {
         if (led) return false;
         led = true;
         List<Cell> way = known != null ? known : reach.wayOut(feet, Map.of(), stand::equals, LIMIT, c -> steps(c, stand), Set.of());
-        if (way == null) return false;
+        return way != null && along(reach, stand, way);
+    }
+
+    /** From the start on, for a stand on another floor: the body's own search would look at all of this one first. */
+    boolean ahead(WorkReach reach, Cell feet, Cell stand, List<Cell> known) {
+        return Math.abs(feet.y() - stand.y()) > FLOOR && known != null && along(reach, stand, known);
+    }
+
+    private boolean along(WorkReach reach, Cell stand, List<Cell> way) {
         Deque<Cell> legs = new ArrayDeque<>();
         int since = 0;
         for (Cell c : way) {

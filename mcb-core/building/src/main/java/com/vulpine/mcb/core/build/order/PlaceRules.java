@@ -51,6 +51,10 @@ public final class PlaceRules {
     private final int[][] lids;
     private final boolean[] shortCost, zoneStructure, zoneReady;
     private final int[] belowTodo, shortBelow, zoneLow;
+    /** For each zone and height: something of it goes in there before what is above it. */
+    private final boolean[] openAt;
+    private final int lowestY, height;
+    private int layersHeld = Integer.MAX_VALUE;
     private Set<Cell> sealedCells = Set.of();
     private Set<Cell> pourAnyway = Set.of();
     private Set<Cell> heldBack = Set.of(), wasHeldBack = Set.of();
@@ -95,6 +99,9 @@ public final class PlaceRules {
         zoneReady = new boolean[table.zones.length];
         zoneDirty = new boolean[table.zones.length];
         zoneLow = new int[table.zones.length];
+        lowestY = Arrays.stream(table.y).min().orElse(0);
+        height = Arrays.stream(table.y).max().orElse(0) - lowestY + 1;
+        openAt = new boolean[table.zones.length * height];
         belowTodo = new int[table.columns];
         shortBelow = new int[table.columns];
         made = new int[table.size];
@@ -125,7 +132,16 @@ public final class PlaceRules {
         heldBack = Set.copyOf(cells);
     }
 
-    /** Cells of the structure that the details do not wait for, since nobody finds a way to them. */
+    /**
+     * What is missing in a zone holds only so many layers above it. In a house of a few floors it holds all: a missed corner of
+     * the floor got its wall on top. In a tower of 34 floors a block of the facade that only a high scaffold gets to held up
+     * what was 60 blocks over it: of 3,800 cells ten bodies had 149 to choose from (live, December 30).
+     */
+    public void layersHeld(int layers) {
+        layersHeld = layers;
+    }
+
+    /** Cells of the structure that nothing waits for, neither the details nor what is above them, since nobody finds a way to them. */
     public void unwaited(Predicate<Cell> cells) {
         unwaited = cells;
     }
@@ -369,17 +385,21 @@ public final class PlaceRules {
 
     /**
      * Bottom up: a missed floor corner got its wall on top (run 20261102T212736219778Z). Cells waiting on another
-     * cell or short of items don't hold their layer; a window gap does not hold up the wall above it.
+     * cell or short of items don't hold their layer; a window gap does not hold up the wall above it. Nor does one that
+     * nobody finds a way to: an end rod held the stairwell of the live tower for four floors, and then nobody got up.
      */
     private Map<Zone, Integer> zoneLowest(boolean structureLeft) {
         Arrays.fill(zoneLow, Integer.MAX_VALUE);
+        Arrays.fill(openAt, false);
         int never = PlaceTable.DOOR | (structureLeft ? PlaceTable.DETAIL : 0);
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
             if (table.is(r, never) || glazingHeld[r] || hold.deferred[r] || rows.gate[r] != null
-                || shortCost[table.cost[r]]) continue;
+                || shortCost[table.cost[r]] || unwaited.test(table.cell[r])) continue;
             zoneLow[table.zone[r]] = Math.min(zoneLow[table.zone[r]], table.y[r]);
+            openAt[table.zone[r] * height + table.y[r] - lowestY] = true;
         }
+        if (layersHeld != Integer.MAX_VALUE) unchain();
         Map<Zone, Integer> out = new HashMap<>();
         for (int z = 0; z < zoneLow.length; z++) if (zoneLow[z] != Integer.MAX_VALUE) out.put(table.zones[z], zoneLow[z]);
         return out;
@@ -399,7 +419,7 @@ public final class PlaceRules {
             if (glazingHeld[r]) continue;
             int column = table.column[r];
             boolean detail = table.is(r, PlaceTable.DETAIL);
-            if (!hold.deferred[r] && !(structureLeft && detail)) belowTodo[column] = Math.min(belowTodo[column], table.y[r]);
+            if (!hold.deferred[r] && !(structureLeft && detail) && !unwaited.test(table.cell[r])) belowTodo[column] = Math.min(belowTodo[column], table.y[r]);
             if (!detail && !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r] && shortCost[table.cost[r]]
                 && rows.gate[r] == null) shortBelow[column] = Math.min(shortBelow[column], table.y[r]);
         }
@@ -417,8 +437,29 @@ public final class PlaceRules {
         if (sealed[r]) return PlaceStatus.SEALED_BLOCKER;
         if (shortCost[table.cost[r]]) return PlaceStatus.SHORT;
         if (rows.gate[r] != null) return PlaceStatus.GATED;
-        int low = zoneLow[table.zone[r]];
-        return low != Integer.MAX_VALUE && table.y[r] > low && !detail ? PlaceStatus.ABOVE_LAYER : PlaceStatus.READY;
+        return !detail && held(r) ? PlaceStatus.ABOVE_LAYER : PlaceStatus.READY;
+    }
+
+    /** What waits itself holds nothing: else one block low down held a tower layer by layer up to its top. */
+    private void unchain() {
+        for (int z = 0; z < zoneLow.length; z++) {
+            int free = lowestY; // from here up nothing holds
+            for (int y = Math.max(lowestY, Math.min(zoneLow[z], lowestY + height)); y < lowestY + height; y++) {
+                int i = z * height + y - lowestY;
+                if (!openAt[i]) continue;
+                if (y < free) openAt[i] = false;
+                else free = y + layersHeld + 1;
+            }
+        }
+    }
+
+    /** Something of the zone goes in before the row, lower down. */
+    private boolean held(int r) {
+        int y = table.y[r], zone = table.zone[r];
+        if (zoneLow[zone] >= y) return false;
+        if (layersHeld == Integer.MAX_VALUE) return true;
+        for (int low = Math.max(lowestY, y - layersHeld); low < y; low++) if (openAt[zone * height + low - lowestY]) return true;
+        return false;
     }
 
     /** Everything about a row that can differ from one plan to the next. */

@@ -56,6 +56,14 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     boolean aloft() { return motors.aloft(); }
 
     @Override public PlayerPhysics physics() { return physics; }
+
+    @Override
+    public java.util.List<double[]> others() {
+        Pose p = pose();
+        return body.sim().entitiesNear(body.id(), p.x(), p.y(), p.z(), 4).stream().filter(e -> e.player() || e.bodyId() != null)
+            .map(e -> new double[] {e.x(), e.y(), e.z()}).toList();
+    }
+
     @Override public double pitch() { return pitch; }
     @Override public Condition condition() { return health.condition(physics).withFrost(frost()); }
 

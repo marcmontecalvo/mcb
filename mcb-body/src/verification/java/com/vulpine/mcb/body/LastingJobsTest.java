@@ -209,6 +209,14 @@ public final class LastingJobsTest {
         alone.jobs.bodyDied("a1", "zombie");
         alone.ticks(2);
         check(alone.status("hut").equals("FAILED"), "the only one died: it ends as it always did, " + alone.status("hut"));
+
+        var two = new Server(world()).spawn("a1", "Ada").spawn("b1", "Bo").build("barn", "a1", "b1").ticks(1);
+        two.bodies.remove("a1");
+        two.jobs.bodyDied("a1", "fall");
+        two.ticks(1);
+        check(two.status("barn").equals("RUNNING") && two.hub.jobOf("a1").isEmpty(), "Bo builds on while Ada is dead");
+        two.spawn("a2", "Ada").ticks(1);
+        check("barn".equals(two.hub.jobOf("a2").orElse("")), "back from the dead she goes on with it: " + two.hub.jobOf("a2"));
     }
 
     private static void crash() throws IOException {

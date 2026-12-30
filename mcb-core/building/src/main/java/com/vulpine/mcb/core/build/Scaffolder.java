@@ -47,6 +47,12 @@ final class Scaffolder {
         static final Choice NONE = new Choice(List.of(), 0);
     }
 
+    /**
+     * Columns onto one floor that are tried on a wide site: each takes searches of its own, and round a floor of the live tower
+     * there were enough of them to hold the server for 89 seconds, for one block (December 30).
+     */
+    static final int COLUMNS = 8;
+
     private final Crew crew;
     private final BuildTask target;
     private final Cell pos;
@@ -330,7 +336,14 @@ final class Scaffolder {
         }
         columns.sort(Comparator.<List<Cell>>comparingInt(List::size).thenComparingLong(c -> c.getLast().distanceSquared(pos))
             .thenComparing(List::getFirst));
+        int left = columns.size();
+        if (crew.wide()) { // those that stand where the crew's map leads to come first
+            columns.sort(Comparator.comparing(c -> !crew.siteWalks.known(c.getFirst())));
+            left = COLUMNS;
+        }
         for (List<Cell> column : columns) {
+            if (left-- <= 0) break;
+            crew.scaffolding.columnTried();
             Cell top = column.getLast().offset(0, 1, 0);
             if (ways.to(top, column) && floor.stream().anyMatch(c -> beside(top, c) && ways.to(c, column))) return column;
         }

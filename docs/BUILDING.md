@@ -49,7 +49,8 @@ flag (default off), and a `margin` of ground round it to prepare (0 to 16; defau
 
 Each template has one shared `BuildJob`. Bodies and people can join or leave at any tick; the job never
 splits into one job per body. Another job's cells are waited for, with no timer, and the wait is
-reported. A finished build stays owned, so later jobs do not dig into it, until it is released.
+reported. A finished build stays owned, so later jobs do not dig into it, until it is released. In a build that outlasts the server
+(`survives_restart`), a bot that dies while others build on comes back and helps again.
 
 ## Phases
 
@@ -97,6 +98,12 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
 - **What the crew knows together.** The ways out of the site (`WaysOut`), the places that have none, and one map of the
   walks on the site (`SiteWalks`), made again after 100 ticks at most when blocks have changed. A body that can walk out
   and in again gets to all that is on the map and to nothing else, so it does not look for its own walk to a far cell.
+- **To another floor a body is led.** Its own search runs for the goal as the crow flies and looks at everything under it first.
+  The crew's map has the short way (`WalkFlood.between`), and the body walks it in legs of 12 cells (`WayLegs`).
+- **A long way up is made short.** Before a walk of 100 cells or more to a higher floor a body looks for a place beside where it wants to
+  go, puts a column of scaffolding up there and climbs it (`Lifts`). The crew keeps it until the clean-up. Inside the building the
+  finished floors are in the way, so it works from the ground up and in open shafts only. A load leaves room for scaffolding.
+- **Nobody is shoved off.** A body waits while somebody stands on a narrow spot on its next steps (`RouteMotor.shovesSomebody`).
 - **All zones are looked at.** A body goes through the parts of the site a few each decision, from where it stands, until
   it finds something to do or has been through them all, before it goes back to the chests.
 - **A walk is weighed by what it gains.** For the structure of a wide site each walk is worth the blocks it leads to against the ticks
@@ -136,6 +143,26 @@ player would. Boxes the drawing itself asks for with their contents are left alo
 build is short of may be in it, so nobody goes looking for it elsewhere. Boxes that find no place are reported
 (`job_boxes_kept`). They stay where they were set down when the build is over, and a build that goes on after a restart
 knows them.
+
+On a wide site the boxes go up with the work (`Haul`). Once it is 12 blocks over them, a body that has loaded its bag at the boxes takes
+up to two along (`TakeBoxes`) and sets them down on the floor it builds on. Which ones is a matter of the trips down they save: one for
+each kind the next layers lack, however little of it, one for every 256 of what there is much of, and one for food when there is none
+up there. That is weighed against the handling, so the higher the work the less a box has to hold. They are set down there,
+where the drawing has air and all four sides stay open. They are temporary blocks there. In the clean-up they are carried down again.
+
+### What a missing block holds up
+
+A zone (8 by 8) goes up layer by layer: what is missing low down goes in before what is above it. On a wide site a missing block holds only
+the four layers over it, and only while it can be placed itself (`PlaceRules.layersHeld`). One that nobody found a way to three times holds
+nothing. A walk to the last blocks of a layer counts what waits for them (`Trips.walk`). Before that, 149 blocks of the live tower were open to
+ten bots while 3,695 waited for one to four leftovers far below (December 30).
+
+### A bag full of what goes in later
+
+On a wide site a load has to be worth the way (`Supplies.worthTheWay`). What a body carries for floors higher up fills its bag, and
+then there is room for a block or two of what goes in next. Such a bag is packed anew, in the order of the build
+(`Assignment.refill`): what is not in it goes back into a box. Under 64 things nobody sets out, unless that is all there is to bring.
+On the live tower 251 of 378 visits had moved two things or fewer before (December 30).
 
 ## Water and lava
 

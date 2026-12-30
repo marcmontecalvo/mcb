@@ -29,6 +29,9 @@ final class Planning {
     /** How many routes to the goal in a row are thrown away because blocks changed beside them while they were searched. */
     private static final int STALE_SEARCHES = 2;
 
+    /** Nodes up to which a route to the goal is sooner searched again than asked what a change beside it did. */
+    private static final int CHEAP = 1_000;
+
     private final Env env;
     private final Healing healing;
     private final Breathing breathing;
@@ -48,6 +51,19 @@ final class Planning {
         }
         // Changes before the search began are in the map it reads; later ones may not be.
         if (w.planner != null) w.heard.addAll(env.changes);
+        if (w.planner != null && w.input != null && w.stale < STALE_SEARCHES && w.planner.expanded() >= CHEAP) {
+            Node start = w.input.start();
+            Cell beside = w.heard.stream().filter(c -> touches(start, c)).findFirst().orElse(null);
+            if (beside != null) {
+                // The first steps are from ground that has changed: a search of thousands of nodes would find that out at its end.
+                // (A short one is there at once: for bots that mine side by side beginning again gained nothing.)
+                env.emit("plan_stale", "plan_id", w.planId, "cell", beside.text(), "why", "start", "cut", -1);
+                w.planner = null;
+                w.stale++;
+                w.replan();
+                return;
+            }
+        }
         if (w.planner == null && !begin(w, f)) return;
         RoutePlanner.Result r = w.planner.advance(w.terms.nodeLimit(), env.ports.budget().sliceDeadlineNanos());
         if (r.status().equals("searching")) return;
@@ -88,9 +104,17 @@ final class Planning {
         w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
         switch (r.status()) {
             case "reached" -> reached(w, f, r);
-            case "segment" -> segment(w, f, r);
+            case "segment" -> {
+                if (strays(w, f, r)) deadEnd(w, f, r, planner);
+                else segment(w, f, r);
+            }
             default -> deadEnd(w, f, r, planner);
         }
+    }
+
+    /** The cell is in the way of a body that steps off {@code start}, or under it there. */
+    private static boolean touches(Node start, Cell c) {
+        return Math.abs(c.x() - start.x()) + Math.abs(c.z() - start.z()) <= 1 && c.y() >= start.y() - 1 && c.y() <= start.y() + 1;
     }
 
     /** False when the walk ended instead (the body is already where it wanted to be, or has nowhere to stand) or takes to the air. */
@@ -207,6 +231,22 @@ final class Planning {
         follow(w, f, r, stand);
     }
 
+    /** Blocks further from the goal than it began that a route through unseen country may end, for one of a crew. */
+    private static final double STRAY = 32;
+
+    /**
+     * One of a crew on a wide site, whose goal it can see, is led out of the known world: there is no way in what it knows,
+     * and what the planner hopes for beyond is no way to a floor of the building. It hears that there is none, and its job
+     * puts up a tower.
+     */
+    private static boolean strays(Walk w, Frame f, RoutePlanner.Result r) {
+        if (!w.rules.onFootFirst() || r.route().isEmpty() || w.input == null) return false;
+        Cell goal = w.input.target().centre();
+        if (f.facts.cell(goal.x(), goal.y(), goal.z()) == null) return false;
+        Node from = r.route().get(0), to = r.route().get(r.route().size() - 1);
+        return Math.hypot(to.x() - goal.x(), to.z() - goal.z()) > Math.hypot(from.x() - goal.x(), from.z() - goal.z()) + STRAY;
+    }
+
     private void segment(Walk w, Frame f, RoutePlanner.Result r) {
         if (r.route().size() >= 2) {
             follow(w, f, r, null);
@@ -243,7 +283,8 @@ final class Planning {
             // planned again from there. (Python kept a partial plan's tail the same way: `_committed`.)
             // So is a route to the goal after it was searched again for nothing: beside a teammate digging along the way
             // the next search would be as stale as the last, and the body would stand there until its walk is given up.
-            RouteFeed.Break broken = !feed.partial() && w.stale < STALE_SEARCHES ? new RouteFeed.Break(-1, "near")
+            // And one that took as long to find as a partial one is no cheaper than that.
+            RouteFeed.Break broken = !feed.partial() && r.expanded() < CHEAP && w.stale < STALE_SEARCHES ? new RouteFeed.Break(-1, "near")
                 : w.input == null ? new RouteFeed.Break(-1, "unplanned")
                 : feed.firstBreak(near, at, Following.holds(w.input));
             if (broken != null) {

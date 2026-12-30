@@ -45,7 +45,9 @@ final class ScaffoldPlans {
         /** A stand to clear an overhead site cell that no ground stand reaches; it is kept until that cell is gone. */
         CLEAR,
         /** A stand to pick up what lies out of reach and the build is short of; it is kept until that is gone. */
-        PICK;
+        PICK,
+        /** The way up to another floor ({@link Lifts}); its target is the cell one steps off to. It is kept until the clean-up. */
+        LIFT;
 
         /** A wrong block of the house is worked on from the one stand till the right one is in. */
         static Kind standFor(Crew crew, BuildTask target) {
@@ -81,6 +83,10 @@ final class ScaffoldPlans {
             return new Plan(owner, column.getLast().offset(0, 1, 0), column, Kind.OUT, ITEM);
         }
 
+        static Plan lift(String owner, Cell exit, List<Cell> column) {
+            return new Plan(owner, exit, column, Kind.LIFT, ITEM);
+        }
+
         boolean out() {
             return kind == Kind.OUT;
         }
@@ -98,6 +104,7 @@ final class ScaffoldPlans {
         private boolean done(Crew crew) {
             return switch (kind) {
                 case OUT, PULSE -> false;
+                case LIFT -> crew.phase() == Phase.CLEANUP || crew.abandoned();
                 case PICK -> !crew.fallen.liesIn(target);
                 case DOWN -> !crew.board.scaffolds().containsKey(target);
                 case CLEAR -> {
@@ -131,7 +138,7 @@ final class ScaffoldPlans {
     /** By target, the plans nobody got to a cell of, all found on the board of {@link #unstartedOn}. */
     private final Map<Cell, Set<List<Cell>>> unstarted = new HashMap<>();
     private long unstartedOn;
-    /** Most recent completed tower/bridge cells per target, checked for collapse on {@link #retryFallen}. */
+    /** Most recent completed tower/bridge cells per target, checked for collapse on {@link #retry}. */
     private final Map<Cell, List<Cell>> lastTower = new HashMap<>();
     /** Targets and the bodies that could put nothing up for them: not asked again until the world or the stock changes. */
     private final Map<Cell, Set<String>> settled = new HashMap<>();
@@ -172,6 +179,11 @@ final class ScaffoldPlans {
         return ways.contains(c);
     }
 
+    /** Somebody is putting up a way to another floor. */
+    boolean lifting() {
+        return byOwner.values().stream().anyMatch(p -> p.kind() == Kind.LIFT);
+    }
+
     /** Idle towers are coming down: until their scaffolding is back, no new one is planned. */
     boolean reclaiming() {
         return reclaim.live();
@@ -194,7 +206,7 @@ final class ScaffoldPlans {
 
     /** As {@link #building()}, of the plans for these targets (and the columns out: those go before everything). */
     boolean building(Predicate<Cell> targets) {
-        return reclaim.live() || byOwner.values().stream().anyMatch(p -> p.out() || p.kind() != Kind.DOWN && targets.test(p.target()));
+        return reclaim.live() || byOwner.values().stream().anyMatch(p -> p.out() || p.kind() != Kind.DOWN && p.kind() != Kind.LIFT && targets.test(p.target()));
     }
 
     /**
@@ -204,7 +216,7 @@ final class ScaffoldPlans {
      */
     Set<Cell> held(Crew crew, long tick) {
         // a job that gave the house up places from none of its stands again: those come down
-        standing.removeIf(p -> p.done(crew) || crew.deferrals.stanceless(p.target(), tick)
+        standing.removeIf(p -> p.done(crew) || p.kind() != Kind.LIFT && crew.deferrals.stanceless(p.target(), tick)
             || p.kind() == Kind.REACH && crew.abandoned());
         Set<Cell> out = new HashSet<>();
         ArrayDeque<Cell> todo = new ArrayDeque<>();
@@ -241,6 +253,31 @@ final class ScaffoldPlans {
     /** What the job is short of to put up what the cells it has set aside need: item -> how many more. */
     Map<String, Integer> lacking() {
         return new TreeMap<>(lacking);
+    }
+
+    private long columnsTried;
+
+    /** A way on to a floor by one more column is searched for: that is what a look for a tower costs. */
+    void columnTried() {
+        columnsTried++;
+    }
+
+    long columnsTried() {
+        return columnsTried;
+    }
+
+    /** The looks for a tower so far, and at which of them each target had its last. */
+    private long looks;
+    private final Map<Cell, Long> lookedAt = new HashMap<>();
+
+    /** Somebody looks for a tower for the target now. */
+    void look(Cell target) {
+        lookedAt.put(target, ++looks);
+    }
+
+    /** Smaller for the one whose last look is longer ago; 0 for one that had none. */
+    long lookedAt(Cell target) {
+        return lookedAt.getOrDefault(target, 0L);
     }
 
     /** {@code now}: what the answers rest on; when it is not what they rested on, they are forgotten. */
@@ -325,17 +362,15 @@ final class ScaffoldPlans {
     }
 
     /**
-     * Reopens stanceless targets whose last finished tower fell after being dropped from {@code standing},
-     * up to {@link #MAX_TOWER_RETRIES} distinct tower shapes.
+     * Nobody can do anything and nobody reaches these: another tower may go up for those whose last finished one did not help,
+     * up to {@link #MAX_TOWER_RETRIES} distinct shapes. It fell since, or it stands where no walk leads on to it any more (a
+     * scaffold it was climbed from has been taken back): that one comes down with the rest.
      */
-    boolean retryFallen(Set<Cell> targets, WorldView world) {
+    boolean retry(Set<Cell> targets) {
         boolean any = false;
         for (Cell t : targets) {
-            if (!towered.contains(t) || standing.stream().anyMatch(p -> p.target().equals(t))) continue;
-            List<Cell> prev = lastTower.get(t);
-            if (prev == null || tried.getOrDefault(t, Set.of()).size() >= MAX_TOWER_RETRIES) continue;
-            boolean gone = prev.stream().anyMatch(c -> !States.isScaffolding(world.state(c)));
-            if (!gone) continue;
+            if (!towered.contains(t) || lastTower.get(t) == null || tried.getOrDefault(t, Set.of()).size() >= MAX_TOWER_RETRIES) continue;
+            standing.removeIf(p -> p.target().equals(t));
             towered.remove(t);
             settled.remove(t);
             any = true;
@@ -463,18 +498,22 @@ final class ScaffoldPlans {
                 break;
             }
             if (next == null) {
-                finished(p.target(), p.cells());
-                crew.deferrals.release(p.target());
+                if (p.kind() == Kind.LIFT) {
+                    crew.siteWalks.renew(); // whoever put it up goes up it at once
+                } else {
+                    finished(p.target(), p.cells());
+                    crew.deferrals.release(p.target());
+                }
                 drop(p.owner());
                 if (p.kind() == Kind.PROP) props.add(p);
                 if (p.kind() == Kind.PICK) crew.fallen.served(p.target());
-                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR || p.kind() == Kind.PICK) standing.add(p);
+                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR || p.kind() == Kind.PICK || p.kind() == Kind.LIFT) standing.add(p);
                 continue;
             }
             if (blocked) {
                 drop(p.owner());
                 if (p.kind() == Kind.PROP) failed(p); // the same again would go the same way
-                crew.deferrals.noStance(p.target(), tick);
+                if (p.kind() != Kind.LIFT) crew.deferrals.noStance(p.target(), tick);
                 continue;
             }
             out.add(task(crew, p, next));

@@ -607,6 +607,11 @@ public final class SimBody implements Body {
             return "";
         }
         var drop = PackLoot.block(state, tool, world.blocks(), world.lootRandom());
+        String box = BlockState.name(state);
+        if (box.endsWith("shulker_box")) { // it takes along what is in it
+            var in = world.container(cell).map(SimInventory::contents).orElseGet(java.util.TreeMap::new);
+            if (!in.isEmpty()) drop = Map.of(com.vulpine.mcb.core.item.BoxedItems.key(box, in, com.vulpine.mcb.core.item.ItemFacts.vanilla()), 1);
+        }
         world.set(cell, BlockState.AIR);
         health.exhaust(BREAK_EXHAUSTION);
         int wear = world.blocks().hardness(state) <= 0 ? 0 : "sword".equals(SimItems.toolClass(tool)) ? 2 : 1;

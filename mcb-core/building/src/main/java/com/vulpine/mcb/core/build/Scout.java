@@ -134,6 +134,11 @@ final class Scout {
         crew.clearWants(self);
         Walk clear = vacate(crew, work, egress, body, tick);
         if (clear != null) return clear;
+        ScaffoldPlans.Plan lift = crew.scaffolding.of(self);
+        if (lift != null && lift.kind() == ScaffoldPlans.Kind.LIFT) { // it puts up nothing else until it can go up
+            List<BuildTask> next = open.stream().filter(t -> lift.cells().contains(t.cell())).toList();
+            if (!next.isEmpty()) open = next;
+        }
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         boolean kept = crew.wide() && egress.shut(feet); // shut in: the other end of the site is no concern of its
         for (BuildTask t : open) {
@@ -153,7 +158,7 @@ final class Scout {
                 List<BuildTask> can = ready.getOrDefault(z, List.of()).stream()
                     .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
                 worth.put(z, can);
-                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick)));
+                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can)));
             } else score.put(z, zoneScore(crew, work, ready.get(z), z, self, feet, own, tick));
         }
         ranked.sort(Comparator.<Zone>comparingDouble(score::get).thenComparingInt(Zone::x).thenComparingInt(Zone::z));
@@ -183,7 +188,13 @@ final class Scout {
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
             if (trip.more()) return new Planned();
-            if (trip.best() != null) return towerFirst(look, inv, trip.best(), missed);
+            if (trip.best() != null) {
+                if (!look.marooned && crew.lifts.plan(body, trip.best().spot().stand(), tick)) {
+                    missed.over();
+                    return new Planned();
+                }
+                return towerFirst(look, inv, trip.best(), missed);
+            }
         } else for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
@@ -291,12 +302,19 @@ final class Scout {
                 continue;
             }
             WorkReach.Spot spot = found.walk().spot();
-            double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), spot.walk(), heldByOther(look.crew, z, look.self, look.tick));
+            double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
+                waiting(work, z, mine));
             if (best != null && is <= most) continue;
             best = found.walk();
             most = is;
         }
         return new Trip(best, false);
+    }
+
+    /** Blocks of the zone's structure that are not in reach of the order yet: they wait for {@code ready}. */
+    private static int waiting(Crew.Work work, Zone z, List<BuildTask> ready) {
+        Crew.ZoneLeft left = work.zones().get(z);
+        return left == null || !left.structureLeft() ? 0 : Math.max(0, left.cells().size() - ready.size());
     }
 
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
@@ -582,7 +600,10 @@ final class Scout {
                 // who stands in the way is asked to step aside
                 clear.spots().stream().min(Comparator.comparingDouble(WorkReach.Spot::walk)).ifPresent(near -> {
                     List<Cell> way = crew.reach().wayOut(feet, Set.of(), c -> c.equals(near.stand()));
-                    // from far off no way is named: the stand itself is what has to be free, of a head on the ladder under it too
+                    // from far off that is not known: it will come by the way that leads out from there. Who left the top step
+                    // of a stair only for the next one was still in the way
+                    if (way == null) way = crew.waysOut.from(near.stand(), Map.of());
+                    // where there is none either the stand itself is what has to be free, of a head on the ladder under it too
                     Set<Cell> free = new HashSet<>(way != null ? way : List.of(near.stand()));
                     free.addAll(crew.bodiesOn(self, List.of(near.stand())));
                     crew.want(self, free);

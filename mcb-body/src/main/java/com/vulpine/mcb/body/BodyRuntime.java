@@ -773,6 +773,7 @@ public final class BodyRuntime implements AutoCloseable {
                     p.getYRot(),p.onGround(),p.getFoodData().getFoodLevel(),p.isInWater());
             // A walk-only route pushed under water: air first, the route waits (P1-13).
             var air = routeMotor.airRecovery(pose,p.isUnderWater(),p.getEyeY(),geometry);
+            routeMotor.others(playersNear(p));
             var input = air != null ? air : routeMotor.tick(pose,geometry,LiveSense.fallBody(p));
             if (!routeMotor.active()) {
                 body.release(); expiryTick = -1;
@@ -1050,6 +1051,15 @@ public final class BodyRuntime implements AutoCloseable {
         }
         if (body != null && body.player() != null) data.put("inventory", body.observe().get("inventory"));
         emit(name + "_failed", "fabric_start", data);
+    }
+
+    /** Where the other players stand that a step or two of this one could shove. */
+    private static java.util.List<double[]> playersNear(ServerPlayer p) {
+        var near = new java.util.ArrayList<double[]>();
+        for (var other : p.level().players()) {
+            if (other != p && other.isAlive() && !other.isSpectator() && other.distanceToSqr(p) < 16) near.add(new double[] {other.getX(), other.getY(), other.getZ()});
+        }
+        return near;
     }
 
     /** Only a running motor blocks body actions (a finished route does not). */

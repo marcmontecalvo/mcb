@@ -76,6 +76,10 @@ final class StartNode {
             Optional<Node> plate = nearest(pose, cells, n -> hanging(g, n));
             if (plate.isPresent()) return plate.get();
         }
+        // By a hair on the edge of a slab with a wall's post on it, the middle of the body over the floor a block lower: it
+        // only has to step off (live tower, December 30: boxed in, it was sent home).
+        Node under = new Node(cx, h - 1, cz);
+        if (standable(g, under) && g.clear(pose.x(), pose.z(), h, h + 1.8)) return under;
         // On the edge of a floor outside its railing (iron bars, panes: a block high, unlike a fence), with the rail in
         // the only column that holds the body up: the planner lets it hop onto the rail.
         touched.add(centre);

@@ -54,17 +54,22 @@ final class Trips {
         }
     }
 
-    /** The most that going to the zone for {@code tasks} may be worth; 0 when there is nothing to do there. */
-    static double zone(List<BuildTask> tasks, Cell feet, boolean held) {
+    /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
+    static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting) {
         double way = Double.MAX_VALUE;
         for (BuildTask t : tasks) if (!t.reachOnly()) way = Math.min(way, way(feet, t.cell()));
-        return way == Double.MAX_VALUE ? 0 : walk(tasks.size(), way, held);
+        return way == Double.MAX_VALUE ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting);
     }
 
-    /** What a walk of {@code way} blocks is worth that leads to a zone with so many blocks to place. */
-    static double walk(int blocks, double way, boolean held) {
+    /**
+     * What a walk of {@code way} blocks is worth that places {@code blocks} of the {@code all} that are to be placed in a zone's
+     * layer. {@code waiting}: blocks of the zone that nobody may place before those are in, and which this walk gets that much
+     * nearer. Left out, the last block of a layer was the least of all walks, and ten bots never came for it.
+     */
+    static double walk(int blocks, int all, double way, boolean held, int waiting) {
         int n = Math.min(blocks, MOST);
-        return (held ? 0.5 : 1) * (BLOCK * n + LAYER) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
+        double opens = Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
+        return (held ? 0.5 : 1) * (BLOCK * (n + opens) + LAYER) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
     }
 
     private static double way(Cell feet, Cell to) {

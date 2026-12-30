@@ -72,6 +72,25 @@ class NavigatorWorldTest {
         assertEquals(new Cell(60, 64, 0), rig.pose().cell());
     }
 
+    /**
+     * On a building site the goal is in sight, and a way to it does not lead through the end of the known world: a bot of
+     * the live tower went 255 blocks off for a floor 50 over it, and was left on a pillar out there (December 30).
+     */
+    @Test
+    void oneOfACrewDoesNotLeaveTheSiteForAWayUpItCannotSee() {
+        NavRig rig = NavRig.walking().floor(-10, 120, -1, 1, 64).floor(-6, 120, -1, 1, 84);
+        rig.loadedMaxX = 70;
+        GoToAction walk = rig.goTo(NavRig.standOn(-5, 84, 0), com.vulpine.mcb.core.body.WalkRules.OPEN.withOnFootFirst());
+        double far = 0;
+        for (int i = 0; i < 1500 && walk.status() == Action.Status.RUNNING; i++) {
+            rig.tick();
+            far = Math.max(far, rig.pose().x());
+        }
+        assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
+        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+        assertTrue(far < 35, "went to x " + far);
+    }
+
     @Test
     void aHostileCloseByIsRetreatedFromThenTheWalkIsPlannedAgain() {
         NavRig rig = NavRig.walking().floor(-5, 45, -3, 3, 64);

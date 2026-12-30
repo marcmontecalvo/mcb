@@ -20,6 +20,13 @@ final class ScaffoldMoves {
     /** Steps to the next work from which on a tower close by comes first: about what one of six blocks takes to put up and climb. */
     static final int LONG_WALK = 48;
 
+    /**
+     * Cells one decision on a wide site looks for a tower for. Each takes searches of the ways on to it, and with the 390 cells a
+     * floor of the live tower had set aside one decision held the server for 44 seconds (December 30). The next
+     * decision goes on with those whose last look is longest ago: what is settled is forgotten with every block that changes.
+     */
+    static final int LOOKS = 4;
+
     private ScaffoldMoves() {}
 
     /**
@@ -90,24 +97,28 @@ final class ScaffoldMoves {
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         // a job that gave the house up raises only what takes its own temporary blocks down
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
-        lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        lost.sort(Comparator.comparingLong((BuildTask t) -> crew.wide() ? crew.scaffolding.lookedAt(t.cell()) : 0)
+            .thenComparingDouble(t -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
         PropWork prop = new PropWork(crew);
         List<BuildTask> waiting = new ArrayList<>();
+        int looks = 0;
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
             // a body shut in puts up only what it can begin from in there
-            Predicate<Cell> mine = c -> !look.marooned
-                || look.reaches(ScaffoldPlans.task(crew, ScaffoldPlans.Plan.reach(self, t.cell(), List.of(c)), c));
+            Predicate<Cell> mine = begins(look, t);
             boolean lacksFace = prop.lacksFace(t);
             // no tower helps where there is nothing to click: the cells it waits for have their turn first
             if (lacksFace && !prop.needed(t)) {
                 waiting.add(t);
                 continue;
             }
-            boolean made = lacksFace ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
+            if (crew.wide() && looks++ >= LOOKS) return early ? null : new Scout.Planned();
+            crew.scaffolding.look(t.cell());
+            boolean made = lacksFace ? prop.plan(self, t, inv, mine, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
             if (made) return new Scout.Planned();
         }
-        if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, tick)) return new Scout.Planned(); // none of those came
+        if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, begins(look, t), tick)) return new Scout.Planned(); // none of those came
+        if (!early && !look.marooned && forTheProp(look, inv)) return new Scout.Planned();
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
@@ -123,6 +134,45 @@ final class ScaffoldMoves {
             if (in != null) return in;
         }
         return null;
+    }
+
+    /** Blocks round a cell in which a stand to place in it is looked for. */
+    private static final int ROUND = 4;
+
+    /**
+     * What is left hangs in the air, and the block it is to be put against goes where nobody stands: a tower goes up to a place
+     * to put that one from. Of twelve amounts of scaffolding a big door stayed without its last wire with seven, unless the
+     * body happened to be up there still.
+     */
+    private static boolean forTheProp(Scout.Search look, Inventory inv) {
+        Crew crew = look.crew;
+        Fallback f = crew.work(look.tick).plan().fallback();
+        if (f == null || f.kind() != Fallback.Kind.SCAFFOLD || f.cell() == null || f.forCell() == null || crew.abandoned()
+            || !crew.deferrals.stanceless(f.cell(), look.tick) || crew.scaffolding.settled(f.cell(), look.self)) return false;
+        BuildTask prop = ScaffoldPlans.task(crew, ScaffoldPlans.Plan.reach(look.self, f.forCell(), List.of(f.cell())), f.cell());
+        java.util.Set<Cell> stands = new java.util.TreeSet<>();
+        for (int dx = -ROUND; dx <= ROUND; dx++) for (int dy = -ROUND; dy <= ROUND; dy++) for (int dz = -ROUND; dz <= ROUND; dz++) {
+            Cell c = f.cell().offset(dx, dy, dz);
+            if (crew.reach().check(c, prop) == null) stands.add(c);
+        }
+        List<Cell> cells = stands.isEmpty() ? List.of() : Scaffolder.beside(crew, look.feet, f.cell(), stands, look.tick);
+        boolean made = false;
+        if (!cells.isEmpty() && !cells.contains(f.cell())) {
+            int need = cells.size() + 1;
+            if (Scaffolder.obtainable(crew, inv, need)) {
+                made = Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, f.forCell(), cells, ScaffoldPlans.Kind.REACH, ScaffoldPlans.ITEM), look.tick);
+            } else if (crew.fallen.open(look.tick) || crew.scaffolding.reclaiming()) {
+                return false; // some of it lies about or is on its way down: that first
+            } else made = crew.scaffolding.reclaim(crew, cells.getFirst(), f.forCell(), need - Scaffolder.most(crew), look.tick);
+        }
+        if (!made) crew.scaffolding.settle(f.cell(), look.self);
+        return made;
+    }
+
+    /** The cells a plan for {@code t} may begin with: any, or for a body that is shut in those it reaches from in there. */
+    private static Predicate<Cell> begins(Scout.Search look, BuildTask t) {
+        return c -> !look.marooned
+            || look.reaches(ScaffoldPlans.task(look.crew, ScaffoldPlans.Plan.reach(look.self, t.cell(), List.of(c)), c));
     }
 
     /**
