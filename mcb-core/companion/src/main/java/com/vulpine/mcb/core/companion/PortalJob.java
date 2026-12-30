@@ -47,6 +47,10 @@ public final class PortalJob implements Job {
     public static final String KIND = "portal";
     static final String OBSIDIAN = "minecraft:obsidian", LIGHTER = "minecraft:flint_and_steel";
     private static final Set<String> PICKAXES = Set.of("minecraft:diamond_pickaxe", "minecraft:netherite_pickaxe");
+    /** Blocks nobody misses, that stay where they are put. */
+    private static final List<String> PLAIN = List.of("minecraft:cobblestone", "minecraft:cobbled_deepslate", "minecraft:netherrack", "minecraft:dirt",
+        "minecraft:stone", "minecraft:deepslate", "minecraft:andesite", "minecraft:diorite", "minecraft:granite", "minecraft:tuff", "minecraft:basalt",
+        "minecraft:blackstone", "minecraft:end_stone");
     /** How far from where it was asked for a portal may stand, on the level and up or down. */
     private static final int REACH = 8, HEIGHT = 6;
     /** The same for the second one in the other dimension, which has to be some way from the first. */
@@ -129,7 +133,16 @@ public final class PortalJob implements Job {
 
     /** It carries what one portal takes. */
     static boolean able(Body body) {
-        return body.inventory().count(OBSIDIAN) >= PortalSpot.OBSIDIAN_NEEDED && body.inventory().count(LIGHTER) > 0;
+        return body.inventory().count(OBSIDIAN) >= PortalSpot.OBSIDIAN_NEEDED && body.inventory().count(LIGHTER) > 0 && corner(body, 1) != null;
+    }
+
+    /** The block it can spare for a corner of each of so many frames: a plain one, or obsidian it has over; null when it has neither. */
+    private static String corner(Body body, int frames) {
+        if (body.creative()) return "minecraft:cobblestone";
+        var inventory = body.inventory();
+        for (String plain : PLAIN) if (inventory.count(plain) >= frames) return plain;
+        for (String item : new TreeSet<>(inventory.counts().keySet())) if (item.endsWith("_planks") && inventory.count(item) >= frames) return item;
+        return inventory.count(OBSIDIAN) >= frames * (PortalSpot.OBSIDIAN_NEEDED + 1) ? OBSIDIAN : null;
     }
 
     @Override public String id() { return id; }
@@ -257,9 +270,12 @@ public final class PortalJob implements Job {
                     + "; for that the portal has to stand near " + right.x() + " " + right.z());
             }
         }
-        int needed = (here(at, to) ? 3 : 2) * PortalSpot.OBSIDIAN_NEEDED, carried = body.inventory().count(OBSIDIAN);
+        int frames = here(at, to) ? 3 : 2, needed = frames * PortalSpot.OBSIDIAN_NEEDED, carried = body.inventory().count(OBSIDIAN);
         boolean lighter = body.inventory().count(LIGHTER) > 0;
-        if (body.creative() || carried >= needed && lighter) return true;
+        if (body.creative()) return true;
+        if (carried >= needed && lighter) {
+            return corner(body, frames) != null || fail("short_of_materials", "each frame takes a block for its corner, besides the obsidian: " + frames + " cobblestone would do");
+        }
         return fail("short_of_materials", "a portal at both ends takes " + needed + " obsidian and a flint and steel; I carry " + carried + " obsidian and "
             + (lighter ? "a" : "no") + " flint and steel");
     }
@@ -373,7 +389,7 @@ public final class PortalJob implements Job {
             return;
         }
         if (spot == null) choose();
-        else raise(spot.drawing(), spot.origin(), Stage.BUILD);
+        else raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
     }
 
     private void choose() {
@@ -386,6 +402,10 @@ public final class PortalJob implements Job {
         if (standing != null) {
             portals.put(building, standing);
             stage = Stage.PLAN;
+            return;
+        }
+        if (!body.creative() && !able(body)) {
+            fail("short_of_materials", "a portal takes " + PortalSpot.OBSIDIAN_NEEDED + " obsidian, a block for a corner and a flint and steel");
             return;
         }
         spot = best(side.world(), place, reach, height, links);
@@ -442,7 +462,7 @@ public final class PortalJob implements Job {
         site = new Abroad(context, gates.yard().worlds().apply(here()));
         try {
             build = gates.yard().builds().create(new JobRequest(id, "build", Map.of("bodies", List.of(body.id()), "template", drawing,
-                "origin", JobPayload.cellList(origin), "margin", 0)), site);
+                "origin", JobPayload.cellList(origin), "margin", 0, "phase", "set_in")), site);
             build.join(body);
         } catch (IllegalArgumentException refused) {
             fail("build_failed", refused.getMessage());

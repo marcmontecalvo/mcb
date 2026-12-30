@@ -6,7 +6,7 @@ portal pad at x 1000, z 1000 of the overworld and bedrock pens on the Nether's r
 so never run it on a world anyone keeps.
 
     MCLAB_INSTANCE=nether-walk uv run --locked python scripts/check-nether.py \\
-        --only portal,follow,lava,ghast,blaze,piglin,gold --trials 5
+        --only raise,both_ends,up_tower,portal,follow,lava,ghast --trials 5
 
 What happened is read off the server beside the bot (rcon). Writes
 results/companion/nether/<UTC stamp>.json and prints a line per trial.
@@ -300,7 +300,124 @@ def gold(lab: Lab, _: int) -> dict:
     return out | {"ok": out["end"] == "time" and out["lowest_health"] >= 19.5}
 
 
+KIT = (
+    "obsidian 40",
+    "flint_and_steel",
+    "diamond_pickaxe",
+    "iron_sword",
+    "cobblestone 128",
+    "bread 16",
+)
+
+
+def ground(lab: Lab, case: int, number: int) -> tuple:
+    """A stone floor in the air of the overworld, out of reach of every other portal."""
+    x, y, z = 20000 + case * 40000 + (int(time.time()) % 1000) * 32, 150, number * 4000
+    lab.fill(OVERWORLD, (x - 12, y, z - 12), (x + 12, y + 8, z + 12), "air")
+    lab.fill(OVERWORLD, (x - 12, y - 1, z - 12), (x + 12, y - 1, z + 12), "stone")
+    lab.ready(OVERWORLD, (x, y, z), KIT)
+    return x, y, z
+
+
+def raised(lab: Lab, args: dict, most: float) -> dict:
+    begun = time.monotonic()
+    job = lab.finish(lab.order("portal", args), most)
+    return {
+        "state": job.get("state"),
+        "said": job.get("reason") or job.get("error") or job.get("result"),
+        "seconds": round(time.monotonic() - begun, 1),
+        "at": (lab.dimension(BOTS[0][1]), lab.at(BOTS[0][1])),
+    }
+
+
+def near(at, want, reach: float) -> bool:
+    return len(at) == 3 and all(
+        abs(a - b) <= reach for a, b in zip(at, want, strict=True)
+    )
+
+
+def through(lab: Lab, dimension: str) -> tuple:
+    lab.finish(lab.order("goto", {"dimension": dimension}), 90)
+    return lab.dimension(BOTS[0][1]), lab.at(BOTS[0][1])
+
+
+def raise_one(lab: Lab, n: int) -> dict:
+    """A portal beside the bot, then through it and back."""
+    ground(lab, 1, n)
+    out = raised(lab, {}, 120)
+    out["there"] = through(lab, "nether")
+    out["back"] = through(lab, "overworld")
+    out["ok"] = (
+        out["state"] == "succeeded"
+        and out["there"][0] == NETHER
+        and out["back"][0] == OVERWORLD
+    )
+    return out
+
+
+def own_way(lab: Lab, n: int) -> dict:
+    """Sent to the nether where there is no portal, with what one takes."""
+    ground(lab, 2, n)
+    out = {"there": through(lab, "nether")}
+    return out | {"ok": out["there"][0] == NETHER}
+
+
+def both_ends(lab: Lab, n: int) -> dict:
+    """The far end on a floor some way from where the game would put it."""
+    x, y, z = ground(lab, 3, n)
+    fx, fy, fz = x // 8 + 11, 80, z // 8
+    lab.fill(NETHER, (fx - 6, fy, fz - 6), (fx + 6, fy + 6, fz + 6), "air")
+    lab.fill(NETHER, (fx - 6, fy - 1, fz - 6), (fx + 6, fy - 1, fz + 6), "netherrack")
+    want = {"to_x": fx, "to_y": fy, "to_z": fz, "to_dimension": "nether"}
+    out = raised(lab, {"x": x, "y": y, "z": z} | want, 420)
+    out["home"] = through(lab, "overworld")
+    out["there"] = through(lab, "nether")
+    out["back"] = through(lab, "overworld")
+    out["wanted"] = fx, fy, fz
+    out["ok"] = (
+        out["state"] == "succeeded"
+        and out["there"][0] == NETHER
+        and near(out["there"][1], (fx, fy, fz), 9)
+        and near(out["back"][1], (x, y, z), 12)
+    )
+    return out
+
+
+def up_tower(lab: Lab, n: int) -> dict:
+    """From a floor to one 140 blocks over it by way of the nether, after one climb."""
+    x, y, z = ground(lab, 4, n)
+    top = y + 140
+    lab.fill(OVERWORLD, (x + 8, top, z - 8), (x + 40, top + 8, z + 8), "air")
+    lab.fill(OVERWORLD, (x + 8, top - 1, z - 8), (x + 40, top - 1, z + 8), "stone")
+    lab.fill(OVERWORLD, (x + 8, y, z), (x + 8, top - 1, z), "stone")
+    lab.fill(OVERWORLD, (x + 7, y, z), (x + 7, top - 1, z), "ladder[facing=west]")
+    out = raised(
+        lab, {"x": x, "y": y, "z": z, "to_x": x + 32, "to_y": top, "to_z": z}, 600
+    )
+    said = out["said"] if isinstance(out["said"], dict) else {}
+    ends = [p["pos"] for p in said.get("portals", []) if p["dimension"] == NETHER]
+    out["leads"] = []
+    for px, py, pz in ends:
+        through(lab, "nether")
+        lab.finish(
+            lab.order("goto", {"x": px, "y": py, "z": pz, "dimension": "nether"}), 60
+        )
+        lab.finish(lab.order("goto", {"dimension": "overworld"}), 60)
+        out["leads"].append(lab.at(BOTS[0][1]))
+    heights = [at[1] for at in out["leads"] if len(at) == 3]
+    out["ok"] = (
+        out["state"] == "succeeded"
+        and any(abs(h - top) < 6 for h in heights)
+        and any(abs(h - y) < 6 for h in heights)
+    )
+    return out
+
+
 CASES = {
+    "raise": raise_one,
+    "own_way": own_way,
+    "both_ends": both_ends,
+    "up_tower": up_tower,
     "portal": portal,
     "follow": follow,
     "lava": lava,

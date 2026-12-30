@@ -47,9 +47,11 @@ public final class GotoJob implements Job {
         long reachedAt = -1;
         /** The goal as of the last tick, to see a player move a step while the body waits. */
         Cell lastGoal;
-        /** It builds a portal of its own, as it knows none; null when it does not. */
+        /** It builds a portal of its own, as it knows none near enough; null when it does not. */
         PortalJob portal;
         boolean raised;
+        /** What became of that, when it was not built. */
+        Map<String, Object> unbuilt;
         /** The guard has the body: no walk is driven for it. */
         boolean suspended;
 
@@ -59,6 +61,8 @@ public final class GotoJob implements Job {
         }
     }
 
+    /** With what a portal takes in its pack, a body builds one sooner than walk further than this to another. */
+    private static final double WORTH_THE_WALK = 200;
     private final String id;
     private final JobContext context;
     private final Players players;
@@ -210,16 +214,24 @@ public final class GotoJob implements Job {
         if (t.status.equals("failed")) return false;
         String there = target != null ? target.whereabouts() : dimension;
         if (t.portal != null && raising(t, tick)) return true;
+        boolean builds = target == null && !t.raised && gates.yard() != null && PortalJob.able(t.walker.body());
+        t.journey.within(builds ? WORTH_THE_WALK : Double.MAX_VALUE);
         boolean abroad = t.journey.tick(tick, there, target == null ? place : target.in(there), target == null ? null : target.in(t.journey.here(context.dimension())));
         if (abroad) {
             t.status = "walking";
             t.reachedAt = -1;
             t.gap = null;
         }
-        if (t.journey.reason().equals("no_portal") && target == null && !t.raised && gates.yard() != null && PortalJob.able(t.walker.body())) {
+        if (builds && t.journey.reason().equals("no_portal")) {
             t.raised = true;
             t.portal = new PortalJob(new JobRequest(id, PortalJob.KIND, Map.of()), context, players, places, gates);
             t.portal.join(t.walker.body());
+            return true;
+        }
+        if (t.journey.reason().equals("no_portal") && t.unbuilt != null) {
+            t.status = "failed";
+            t.reason = String.valueOf(t.unbuilt.get("reason"));
+            t.detail = String.valueOf(t.unbuilt.get("detail"));
             return true;
         }
         if (!t.journey.reason().isEmpty()) {
@@ -240,11 +252,9 @@ public final class GotoJob implements Job {
         if (!portal.status().terminal()) return true;
         t.portal = null;
         t.journey.reset();
-        if (portal.status() == JobStatus.DONE) return false;
-        t.status = "failed";
-        t.reason = String.valueOf(portal.snapshot().get("reason"));
-        t.detail = String.valueOf(portal.snapshot().get("detail"));
-        return true;
+        // it could not: then by one it knows, however far, and where there is none this is why
+        if (portal.status() != JobStatus.DONE) t.unbuilt = portal.snapshot();
+        return false;
     }
 
     private void step(Traveller t, long tick) {

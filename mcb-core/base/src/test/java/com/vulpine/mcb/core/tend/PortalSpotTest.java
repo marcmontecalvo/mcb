@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,7 +26,7 @@ class PortalSpotTest {
 
     @SuppressWarnings("unchecked")
     private static Map<Cell, String> drawn(PortalSpot spot) {
-        var drawing = spot.drawing();
+        var drawing = spot.drawing("minecraft:dirt");
         var size = (List<Integer>) drawing.get("size");
         var palette = (List<String>) drawing.get("palette");
         byte[] raw = Base64.getDecoder().decode((String) drawing.get("blocks"));
@@ -47,9 +48,34 @@ class PortalSpotTest {
         assertEquals(spot.border(), frame.border());
         assertEquals(6, spot.inside().size());
         assertEquals(PortalSpot.OBSIDIAN_NEEDED, spot.border().size());
-        assertEquals(10, cells.values().stream().filter(PortalFrame::obsidian).count(), "no corners");
+        assertEquals(10, cells.values().stream().filter(PortalFrame::obsidian).count(), "no obsidian in the corners");
+        assertEquals("minecraft:dirt", cells.get(spot.corner()));
         for (Cell c : spot.beside()) assertEquals("minecraft:air", cells.get(c), "room to step in");
-        assertEquals("minecraft:air", ((List<?>) spot.drawing().get("palette")).getFirst(), "as a build file has to begin");
+        assertEquals("minecraft:air", ((List<?>) spot.drawing("minecraft:dirt").get("palette")).getFirst(), "as a build file has to begin");
+    }
+
+    /** Nothing is placed in the air: from the ground up every block of the frame touches one that is there. */
+    @ParameterizedTest
+    @ValueSource(strings = {"x", "z"})
+    void everyBlockHasOneToBePlacedAgainst(String axis) {
+        var spot = new PortalSpot(SILL, axis);
+        var left = new HashSet<>(spot.border());
+        left.add(spot.corner());
+        var there = new HashSet<Cell>();
+        while (true) {
+            var next = left.stream().filter(c -> List.of(c.offset(1, 0, 0), c.offset(-1, 0, 0), c.offset(0, 1, 0), c.offset(0, -1, 0), c.offset(0, 0, 1), c.offset(0, 0, -1))
+                .stream().anyMatch(n -> there.contains(n) || !left.contains(n) && !state(n).equals("minecraft:air"))).toList();
+            if (next.isEmpty()) break;
+            there.addAll(next);
+            next.forEach(left::remove);
+        }
+        assertEquals(Set.of(), left);
+    }
+
+    @Test
+    void theCornerMayBeObsidianToo() {
+        var palette = (List<?>) new PortalSpot(SILL, "x").drawing("minecraft:obsidian").get("palette");
+        assertEquals(4, palette.size());
     }
 
     @Test

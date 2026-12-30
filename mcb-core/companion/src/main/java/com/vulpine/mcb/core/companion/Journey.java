@@ -53,6 +53,7 @@ final class Journey {
     private Gate gate;
     /** The portal the next way through is to be by, whatever others there are; null for the one that costs least. */
     private Gate asked;
+    private double within = Double.MAX_VALUE;
     private Set<Cell> portal = Set.of();
     private long since;
     private Pose still;
@@ -70,6 +71,11 @@ final class Journey {
     /** The dimension the body is in; {@code otherwise} while it has no player. */
     String here(String otherwise) {
         return players.body(walker.body().id()).map(Players.Player::dimension).orElse(otherwise);
+    }
+
+    /** No portal further away than this is worth the walk. */
+    void within(double blocks) {
+        within = blocks;
     }
 
     /** The next crossing is by this portal. */
@@ -199,6 +205,7 @@ final class Journey {
             Gate seen = new Gate(here, sill);
             if (ways.stream().noneMatch(w -> w.gate.same(seen))) ways.add(new Way(seen, across(here, sill)));
         }
+        ways.removeIf(w -> PortalBook.apart(feet, w.gate.cell()) > within);
         if (lead != null) ways.removeIf(w -> PortalBook.apart(w.gate.cell(), lead) > SIGHT / 2.0);
         return ways.stream().min(Comparator.<Way>comparingDouble(w -> PortalBook.apart(feet, w.gate.cell())
                 + (goal != null ? level(w.exit, goal) : 0) + (lead != null ? PortalBook.apart(lead, w.gate.cell()) : 0))

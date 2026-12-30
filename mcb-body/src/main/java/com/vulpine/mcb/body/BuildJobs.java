@@ -89,7 +89,8 @@ final class BuildJobs implements JobFactory {
         String phase = payload.containsKey("phase") ? JobPayload.text(payload, "phase") : "all";
         Phase first = switch (phase) {
             case "all", "site" -> Phase.SITE;
-            case "structure" -> Phase.STRUCTURE;
+            // "set_in": the ground is as it is wanted, and what is drawn is set into it
+            case "structure", "set_in" -> Phase.STRUCTURE;
             case "details" -> Phase.DETAILS;
             default -> throw JobPayload.bad("phase");
         };

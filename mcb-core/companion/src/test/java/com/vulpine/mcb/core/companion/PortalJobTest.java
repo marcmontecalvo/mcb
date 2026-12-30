@@ -40,7 +40,7 @@ class PortalJobTest {
     }
 
     private void carry(int obsidian) {
-        bot.inventory(new Inventory(Map.of("minecraft:obsidian", obsidian, "minecraft:flint_and_steel", 1, "minecraft:diamond_pickaxe", 1), 30));
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", obsidian, "minecraft:flint_and_steel", 1, "minecraft:diamond_pickaxe", 1, "minecraft:dirt", 5), 30));
     }
 
     private MemoryWorld in() {
@@ -194,6 +194,19 @@ class PortalJobTest {
     }
 
     @Test
+    void aCornerTakesABlockToo() {
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", 10, "minecraft:flint_and_steel", 1), 30));
+        rig.start("portal", Map.of());
+        play();
+        assertEquals("short_of_materials", rig.state().get("reason"));
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", 11, "minecraft:flint_and_steel", 1), 30));
+        rig.job = "p2";
+        rig.start("portal", Map.of());
+        play();
+        assertEquals("DONE", rig.status(), "an eleventh obsidian will do");
+    }
+
+    @Test
     void aBuildThatFailsSaysWhy() {
         rig.buildFails = "gather_failed: no_source";
         rig.start("portal", Map.of());
@@ -220,6 +233,25 @@ class PortalJobTest {
         assertEquals("DONE", rig.status(), () -> rig.state().toString());
         assertEquals(Rig.NETHER, rig.dimensions.get("bot"));
         assertEquals(1, portals(rig.world).size());
+    }
+
+    /** One it went through long ago, half an hour's walk away, is not what a player would go back to. */
+    @Test
+    void aWalkBuildsOneSoonerThanGoFarForAnother() {
+        rig.portals.crossed(new PortalBook.Gate(Rig.OVERWORLD, new Cell(5000, 64, 0)), new PortalBook.Gate(Rig.NETHER, new Cell(625, 64, 0)));
+        rig.start("goto", Map.of("target", Map.of("dimension", Rig.NETHER)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertEquals(1, portals(rig.world).size());
+    }
+
+    @Test
+    void aWalkThatCannotBuildOneSaysWhy() {
+        rig.buildFails = "gather_failed: no_source";
+        rig.start("goto", Map.of("target", Map.of("dimension", Rig.NETHER)));
+        play();
+        assertEquals("FAILED", rig.status());
+        assertTrue(rig.state().toString().contains("no_source"), () -> rig.state().toString());
     }
 
     @Test

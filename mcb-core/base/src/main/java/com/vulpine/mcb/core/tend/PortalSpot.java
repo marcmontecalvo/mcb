@@ -9,10 +9,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * A place for a nether portal of the smallest size, two wide and three high, its sill level with the ground so that one walks
- * in. The frame has no corners: ten obsidian.
+ * in. The frame is ten obsidian, without its corners but for one at the top: the row above has nothing else to be placed
+ * against, and any block will do for it.
  *
  * @param sill the first of the two cells one stands in
  * @param axis {@code x} or {@code z}: the way the portal is wide
@@ -62,6 +64,11 @@ public record PortalSpot(Cell sill, String axis) {
         return cells;
     }
 
+    /** The corner the row above is placed against. */
+    public Cell corner() {
+        return at(-1, HEIGHT, 0);
+    }
+
     /** The room to step in from both sides. */
     public Set<Cell> beside() {
         var cells = new LinkedHashSet<Cell>();
@@ -77,22 +84,24 @@ public record PortalSpot(Cell sill, String axis) {
         return at(-1, -1, -1);
     }
 
-    /** The build file: the frame, the portal in it and the room beside it. Every other cell stays as it is. */
-    public Map<String, Object> drawing() {
+    /** The build file: the frame with {@code corner} (a block) in its one corner, the portal in it and the room beside it. Every other cell stays as it is. */
+    public Map<String, Object> drawing(String corner) {
         int wide = WIDTH + 2, high = HEIGHT + 2, deep = 3;
         boolean x = axis.equals("x");
         int sx = x ? wide : deep, sz = x ? deep : wide;
         var kinds = new LinkedHashMap<Cell, Integer>();
         beside().forEach(c -> kinds.put(c, 0));
         border().forEach(c -> kinds.put(c, 2));
+        kinds.put(corner(), corner.equals(OBSIDIAN) ? 2 : 4);
         inside().forEach(c -> kinds.put(c, 3));
         byte[] raw = new byte[2 * sx * high * sz];
         int i = 0;
         for (int dy = 0; dy < high; dy++) for (int dz = 0; dz < sz; dz++) for (int dx = 0; dx < sx; dx++, i += 2) {
             raw[i] = (byte) (int) kinds.getOrDefault(origin().offset(dx, dy, dz), 1);
         }
+        var palette = List.of("minecraft:air", "minecraft:structure_void", OBSIDIAN, PortalFrame.PORTAL + "[axis=" + axis + "]");
         return Map.of("schema", 1, "size", List.of(sx, high, sz),
-            "palette", List.of("minecraft:air", "minecraft:structure_void", OBSIDIAN, PortalFrame.PORTAL + "[axis=" + axis + "]"),
+            "palette", corner.equals(OBSIDIAN) ? palette : Stream.concat(palette.stream(), Stream.of(corner)).toList(),
             "blocks", Base64.getEncoder().encodeToString(raw));
     }
 
@@ -109,6 +118,7 @@ public record PortalSpot(Cell sill, String axis) {
         var taken = new LinkedHashSet<>(border());
         taken.addAll(inside());
         taken.addAll(beside());
+        taken.add(corner());
         int digs = 0;
         for (Cell c : taken) {
             String state = world.apply(c);
