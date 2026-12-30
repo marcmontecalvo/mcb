@@ -49,6 +49,35 @@ public record PortalFrame(Set<Cell> inside, Set<Cell> border) {
         return Optional.of(new PortalFrame(inside, border));
     }
 
+    /** Every portal cell joined to {@code at}, a lit portal whatever its frame looks like; empty when none is there. */
+    public static Set<Cell> joined(Cell at, Function<Cell, String> states) {
+        if (portalAxis(states.apply(at)) == null) return Set.of();
+        Set<Cell> cells = new LinkedHashSet<>(Set.of(at));
+        Deque<Cell> open = new ArrayDeque<>(cells);
+        while (!open.isEmpty() && cells.size() <= MAX * MAX) {
+            for (Cell next : beside(open.poll())) {
+                if (!cells.contains(next) && portalAxis(states.apply(next)) != null) {
+                    cells.add(next);
+                    open.add(next);
+                }
+            }
+        }
+        return cells;
+    }
+
+    /** These cells and the obsidian that touches them: what must stay as it is for the portal to stay lit. */
+    public static Set<Cell> kept(Set<Cell> portal, Function<Cell, String> states) {
+        Set<Cell> out = new LinkedHashSet<>(portal);
+        for (Cell c : portal) {
+            for (Cell next : beside(c)) if (obsidian(states.apply(next))) out.add(next);
+        }
+        return out;
+    }
+
+    private static Cell[] beside(Cell c) {
+        return new Cell[] {c.offset(1, 0, 0), c.offset(-1, 0, 0), c.offset(0, 1, 0), c.offset(0, -1, 0), c.offset(0, 0, 1), c.offset(0, 0, -1)};
+    }
+
     private static int span(Set<Cell> cells, Comparator<Cell> by, int dx, int dz) {
         Cell low = cells.stream().min(by).orElseThrow(), high = cells.stream().max(by).orElseThrow();
         return dx + dz == 0 ? high.y() - low.y() : (high.x() - low.x()) * dx + (high.z() - low.z()) * dz;

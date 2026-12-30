@@ -4,6 +4,7 @@ import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.reach.Stand;
@@ -30,11 +31,11 @@ final class ReachSurroundings implements Stances, Sight {
     }
 
     @Override
-    public RouteGeometry.Reader facts(Set<Cell> keepShut) {
+    public RouteGeometry.Reader facts(WalkRules rules) {
         ReachWorld w = new ReachWorld(terrain.world(), terrain.shapes(), terrain.blocks());
         world = w;
         spots = null;
-        return NavFacts.reader(w, keepShut);
+        return NavFacts.reader(w, rules);
     }
 
     @Override

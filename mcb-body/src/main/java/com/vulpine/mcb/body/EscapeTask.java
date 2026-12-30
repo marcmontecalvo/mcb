@@ -62,7 +62,7 @@ final class EscapeTask implements BodyEntity.Task {
     private void liftOff(ServerPlayer player) {
         LivingEntity nearestFoe = null;
         for (Entity e : player.level().getEntities(player, player.getBoundingBox().inflate(params.radius(), FightLogic.MAX_DY, params.radius()))) {
-            if (!(e instanceof LivingEntity living) || !living.isAlive() || !Hostiles.isHostile(BodyEntity.typeId(e))) continue;
+            if (!(e instanceof LivingEntity living) || !living.isAlive() || !BodyEntity.hostile(e)) continue;
             if (nearestFoe == null || player.distanceToSqr(e) < player.distanceToSqr(nearestFoe)) nearestFoe = living;
         }
         var lifting = new JsonObject();
@@ -95,7 +95,7 @@ final class EscapeTask implements BodyEntity.Task {
         var box = player.getBoundingBox().inflate(params.radius(), FightLogic.MAX_DY, params.radius());
         for (Entity e : player.level().getEntities(player, box)) {
             if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
-            if (!Hostiles.isHostile(BodyEntity.typeId(e))) continue;
+            if (!BodyEntity.hostile(e)) continue;
             double d = Math.sqrt(player.distanceToSqr(e));
             if (d > params.radius()) continue;
             mobs.add(new double[] {e.getX(), e.getZ()});

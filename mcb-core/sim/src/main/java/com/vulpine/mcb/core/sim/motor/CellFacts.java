@@ -56,6 +56,11 @@ final class CellFacts {
         return dry(c) && boxes(c).isEmpty() && COVER.contains(block(c));
     }
 
+    /** Lava, which a block placed into it replaces; the look goes through it to the face behind. */
+    static boolean lava(Map<String, Object> c) {
+        return c != null && String.valueOf(c.get("fluid")).contains("lava") && boxes(c).isEmpty();
+    }
+
     /** A plant a placed block does not replace: it is punched out first. */
     static boolean flower(Map<String, Object> c) {
         return dry(c) && boxes(c).isEmpty() && PLANTS.contains(block(c)) && !cover(c);

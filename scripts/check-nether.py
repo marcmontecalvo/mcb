@@ -1,0 +1,340 @@
+"""The Nether, live: through a portal and back, over lava, and its mobs.
+
+One or two companion bots on a server of its own with a companion host and
+``enable-rcon=true`` (docs/LAB_OPERATIONS.md, "Several servers at once"). It builds a
+portal pad at x 1000, z 1000 of the overworld and bedrock pens on the Nether's roof,
+so never run it on a world anyone keeps.
+
+    MCLAB_INSTANCE=nether-walk uv run --locked python scripts/check-nether.py \\
+        --only portal,follow,lava,ghast,blaze,piglin,gold --trials 5
+
+What happened is read off the server beside the bot (rcon). Writes
+results/companion/nether/<UTC stamp>.json and prints a line per trial.
+"""
+
+import argparse
+import json
+import re
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from rcon import Rcon
+
+from mclab.companion_api import ApiClient
+
+ROOT = Path(__file__).resolve().parents[1]
+BOTS = (("default", "MCBot"), ("mcbot2", "MCBot2"))
+PAD = (1000, 150, 1000)  # the overworld portal's pad: its floor is one below
+PEN = (4000, 130, 4000)  # the pens on the Nether's roof: x runs on from here
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:E-?\d+)?")
+NETHER, OVERWORLD = "minecraft:the_nether", "minecraft:overworld"
+IRON = {
+    "head": "iron_helmet",
+    "chest": "iron_chestplate",
+    "legs": "iron_leggings",
+    "feet": "iron_boots",
+}
+LAKE = 30  # blocks of lava from shore to shore
+
+
+class Lab:
+    def __init__(self):
+        self.api, self.rcon = ApiClient.from_runtime(), Rcon(30)
+
+    # -- the server's side
+
+    def there(self, dimension: str, command: str) -> str:
+        return self.rcon(f"execute in {dimension} run {command}")
+
+    def numbers(self, name: str, path: str) -> list[float]:
+        said = self.rcon(f"data get entity {name} {path}")
+        return [float(n) for n in NUMBER.findall(said.partition("data:")[2])]
+
+    def dimension(self, name: str) -> str:
+        said = self.rcon(f"data get entity {name} Dimension")
+        return said.partition('"')[2].partition('"')[0]
+
+    def health(self, name: str) -> float:
+        return (self.numbers(name, "Health") or [0.0])[0]
+
+    def at(self, name: str) -> tuple:
+        return tuple(round(n, 1) for n in self.numbers(name, "Pos"))
+
+    def fill(self, dimension: str, low, high, block: str) -> None:
+        x0, y0, z0 = low
+        x1, y1, z1 = high
+        area = f"{x0} {z0} {x1} {z1}"
+        self.there(dimension, f"forceload add {area}")
+        for _ in range(150):
+            self.there(dimension, f"fill {x0} {y0} {z0} {x1} {y1} {z1} {block}")
+            kind = block.partition("[")[0]
+            if "passed" in self.there(
+                dimension, f"execute if block {x1} {y1} {z1} {kind}"
+            ):
+                return
+            time.sleep(0.2)
+        raise RuntimeError(f"{block} at {low} was never there")
+
+    # -- the bot's side
+
+    def order(self, intent: str, args: dict, bot: int = 0) -> str:
+        reply = self.api.call(intent, args, source="api", bot=BOTS[bot][0])
+        if not reply.get("ok"):
+            raise RuntimeError(f"{intent} refused: {reply.get('error')}")
+        job = reply.get("job") or reply.get("result", {}).get("job") or {}
+        found = job.get("id") if isinstance(job, dict) else job
+        return found or reply.get("job_id")
+
+    def finish(self, job: str, seconds: float, watch=None, bot: int = 0) -> dict:
+        """The job when it is over, or as it stands after ``seconds``."""
+        end = time.monotonic() + seconds
+        while True:
+            row = self.api.wait_job(job, 0.0, bot=BOTS[bot][0]) or {}
+            row = row.get("job", row)
+            if row.get("state") in ("succeeded", "failed", "cancelled"):
+                return row
+            if time.monotonic() > end:
+                return row | {"state": "time"}
+            if watch:
+                watch()
+            time.sleep(0.25)
+
+    def stop(self) -> None:
+        for i in range(len(self.api.bots())):
+            self.api.call("stop", {}, source="api", bot=BOTS[i][0])
+
+    def ready(self, dimension: str, at, items=(), armor=IRON, bot: int = 0) -> None:
+        name = BOTS[bot][1]
+        self.stop()
+        for _ in range(200):
+            if self.health(name) > 0:
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError(f"{name} did not come back")
+        x, y, z = at
+        self.rcon(f"clear {name}")
+        self.there(dimension, f"tp {name} {x} {y} {z} -90 0")
+        for slot, item in armor.items():
+            self.rcon(f"item replace entity {name} armor.{slot} with {item}")
+        for item in items:
+            self.rcon(f"give {name} {item}")
+        self.rcon(f"effect give {name} instant_health 1 9 true")
+        self.rcon(f"effect give {name} saturation 1 10 true")
+        time.sleep(1.5)
+
+
+def pad(lab: Lab) -> None:
+    """A pad high over the ground with a lit portal on it, facing the bot."""
+    x, y, z = PAD
+    lab.fill(OVERWORLD, (x - 12, y, z - 12), (x + 12, y + 8, z + 12), "air")
+    lab.fill(OVERWORLD, (x - 12, y - 1, z - 12), (x + 12, y - 1, z + 12), "stone")
+    lab.fill(OVERWORLD, (x + 6, y, z - 1), (x + 6, y + 4, z + 2), "obsidian")
+    lab.fill(
+        OVERWORLD,
+        (x + 6, y + 1, z),
+        (x + 6, y + 3, z + 1),
+        "nether_portal[axis=z]",
+    )
+
+
+def pen(lab: Lab, number: int, length: int, width: int = 12, high: int = 10) -> tuple:
+    """A roofless bedrock pen on the roof of the Nether; its low inner corner."""
+    x, y, z = PEN[0] + number * 100, PEN[1], PEN[2]
+    out = (x + length, y + high, z + width)
+    lab.there(NETHER, f"kill @e[type=!player,x={x},y={y},z={z},distance=..90]")
+    lab.fill(NETHER, (x - 1, y - 2, z - 1), out, "bedrock")
+    lab.fill(NETHER, (x, y, z), (out[0] - 1, out[1], out[2] - 1), "air")
+    return x, y, z
+
+
+def portal(lab: Lab, _: int) -> dict:
+    pad(lab)
+    x, y, z = PAD
+    name = BOTS[0][1]
+    lab.ready(
+        OVERWORLD, (x - 5, y, z), ["iron_sword", "iron_pickaxe", "cobblestone 64"]
+    )
+    begun = time.monotonic()
+    out = {}
+    there = lab.finish(lab.order("goto", {"dimension": "nether"}), 90)
+    out["there"] = there.get("state"), there.get("reason") or there.get("result")
+    out["there_s"] = round(time.monotonic() - begun, 1)
+    out["landed"] = lab.dimension(name), lab.at(name)
+    walked = lab.at(name)
+    if out["landed"][0] != NETHER:
+        return out | {"ok": False}
+    begun = time.monotonic()
+    home = {"dimension": "overworld", "x": x - 5, "y": y, "z": z}
+    back = lab.finish(lab.order("goto", home), 120)
+    out["back"] = back.get("state"), back.get("reason") or back.get("result")
+    out["back_s"] = round(time.monotonic() - begun, 1)
+    out["ended"] = lab.dimension(name), lab.at(name)
+    out["from"] = walked
+    out["ok"] = out["ended"][0] == OVERWORLD and back.get("state") == "succeeded"
+    return out
+
+
+def follow(lab: Lab, _: int) -> dict:
+    """The second bot follows the first through the portal and back."""
+    pad(lab)
+    x, y, z = PAD
+    if len(lab.api.bots()) < 2:
+        lab.api.add_bot(BOTS[1][0])
+        time.sleep(3)
+    lab.ready(OVERWORLD, (x - 8, y, z + 4), ["iron_sword"], bot=1)
+    lab.ready(OVERWORLD, (x - 5, y, z), ["iron_sword"])
+    job = lab.order("follow", {"player": BOTS[0][1]}, bot=1)
+    time.sleep(2)
+    out = {"legs": []}
+    for leg in ("nether", "overworld"):
+        begun = time.monotonic()
+        first = lab.finish(lab.order("goto", {"dimension": leg}), 90)
+        want = NETHER if leg == "nether" else OVERWORLD
+        while lab.dimension(BOTS[1][1]) != want and time.monotonic() - begun < 90:
+            time.sleep(0.25)
+        here = [lab.dimension(n) for _, n in BOTS]
+        out["legs"].append(
+            {
+                "to": leg,
+                "leader": (first.get("state"), first.get("reason")),
+                "together": here == [want, want],
+                "seconds": round(time.monotonic() - begun, 1),
+            }
+        )
+        time.sleep(3)
+    out["follower"] = lab.finish(job, 0, bot=1).get("state")
+    out["ok"] = all(leg["together"] for leg in out["legs"])
+    lab.stop()
+    return out
+
+
+def lava(lab: Lab, _: int) -> dict:
+    """From shore to shore of a lava lake level with both, with blocks to spare."""
+    x, y, z = pen(lab, 0, LAKE + 10)
+    lab.fill(NETHER, (x + 5, y - 1, z), (x + 4 + LAKE, y - 1, z + 11), "lava")
+    # a lid, or it goes round by the top of the wall
+    lab.fill(NETHER, (x, y + 4, z), (x + LAKE + 9, y + 4, z + 11), "bedrock")
+    name = BOTS[0][1]
+    lab.ready(NETHER, (x + 2, y, z + 6), ["cobblestone 64", "iron_pickaxe"])
+    low, burnt = [20.0], [0]
+    begun = time.monotonic()
+
+    hurt = []
+
+    def watch():
+        now = lab.health(name)
+        if now < low[0]:
+            fire = lab.numbers(name, "Fire")
+            hurt.append((round(time.monotonic() - begun, 1), now, lab.at(name), fire))
+        low[0] = min(low[0], now)
+        burnt[0] = max(burnt[0], int((lab.numbers(name, "Fire") or [0])[0]))
+
+    goal = {"x": x + LAKE + 7, "y": y, "z": z + 6}
+    job = lab.finish(lab.order("goto", goal), 180, watch)
+    return {
+        "ok": job.get("state") == "succeeded" and burnt[0] <= 0,
+        "state": job.get("state"),
+        "reason": job.get("reason"),
+        "seconds": round(time.monotonic() - begun, 1),
+        "lowest_health": low[0],
+        "on_fire": burnt[0],
+        "hurt": hurt,
+        "at": lab.at(name),
+    }
+
+
+def fight(lab: Lab, number: int, mob: str, items, *, up=0, apart=9, tag="", most=45):
+    """One mob in a pen with the bot, which is left to defend itself."""
+    x, y, z = pen(lab, number, 40, 14, 10 if not up else 3)
+    name = BOTS[0][1]
+    lab.ready(NETHER, (x + 6, y, z + 7), items)
+    summon = f"summon {mob} {x + 6 + apart} {y + up} {z + 7} {{Tags:[trial]{tag}}}"
+    lab.there(NETHER, summon)
+    begun, low, end = time.monotonic(), 20.0, "time"
+    while time.monotonic() - begun < most:
+        low = min(low, lab.health(name))
+        if lab.dimension(name) != NETHER or low <= 0:
+            end = "died"
+            break
+        if "passed" not in lab.rcon("execute if entity @e[tag=trial]"):
+            end = "killed"
+            break
+        time.sleep(0.1)
+    seconds = round(time.monotonic() - begun, 1)
+    lab.rcon("kill @e[tag=trial]")
+    return {
+        "end": end,
+        "seconds": seconds,
+        "lowest_health": round(low, 1),
+        "worn": lab.rcon(f"data get entity {name} equipment.head").rpartition(":")[2],
+    }
+
+
+def ghast(lab: Lab, _: int) -> dict:
+    # it takes no aim at a player more than four blocks above or below it
+    out = fight(lab, 1, "ghast", ["iron_sword"], up=2, apart=20)
+    return out | {"ok": out["end"] == "killed"}
+
+
+def blaze(lab: Lab, _: int) -> dict:
+    out = fight(lab, 2, "blaze", ["iron_sword", "shield"])
+    return out | {"ok": out["end"] == "killed"}
+
+
+def piglin(lab: Lab, _: int) -> dict:
+    held = ',equipment:{mainhand:{id:"minecraft:golden_sword",count:1}}'
+    tag = held + ",IsImmuneToZombification:1b"
+    out = fight(lab, 3, "piglin", ["iron_sword", "shield"], tag=tag)
+    return out | {"ok": out["end"] == "killed"}
+
+
+def gold(lab: Lab, _: int) -> dict:
+    """A gold helmet in the pack goes on, and the piglin lets the bot be."""
+    held = ',equipment:{mainhand:{id:"minecraft:golden_sword",count:1}}'
+    tag = held + ",IsImmuneToZombification:1b"
+    items = ["iron_sword", "golden_helmet"]
+    out = fight(lab, 4, "piglin", items, tag=tag, most=15)
+    return out | {"ok": out["end"] == "time" and out["lowest_health"] >= 19.5}
+
+
+CASES = {
+    "portal": portal,
+    "follow": follow,
+    "lava": lava,
+    "ghast": ghast,
+    "blaze": blaze,
+    "piglin": piglin,
+    "gold": gold,
+}
+ONCE = ("portal", "follow", "lava", "gold")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--only", default=",".join(CASES))
+    parser.add_argument("--trials", type=int, default=5, help="of each fight")
+    args = parser.parse_args()
+    names = args.only.split(",")
+    if set(names) - set(CASES):
+        parser.error(f"unknown case in {args.only}")
+    lab, rows = Lab(), []
+    for rule in ("spawn_mobs", "advance_time"):
+        lab.rcon(f"gamerule {rule} false")
+    for name in names:
+        for n in range(1 if name in ONCE else args.trials):
+            row = {"case": name} | CASES[name](lab, n)
+            rows.append(row)
+            print(json.dumps(row), flush=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    path = ROOT / "results" / "companion" / "nether" / f"{stamp}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    print(f"NETHER {sum(r['ok'] for r in rows)}/{len(rows)} {path}")
+    return 0 if all(r["ok"] for r in rows) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

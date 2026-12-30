@@ -69,7 +69,7 @@ final class Walks implements AutoCloseable {
         Walker(BodyRuntime runtime) {
             this.runtime = runtime;
             var sense = new LiveSense(runtime, hub::bodyIdOf);
-            var motors = new LiveMotors(runtime, this, () -> navigator.rules().keepShut());
+            var motors = new LiveMotors(runtime, this, () -> navigator.rules());
             var ports = new NavPorts(motors, sense, this, sense,
                     () -> System.nanoTime() + BodyRuntime.PLAN_SLICE_NANOS, claims,
                     (name, fields) -> hub.emit(runtime, name, "fabric_start", BodyRuntime.eventData(fields)),

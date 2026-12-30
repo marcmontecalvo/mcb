@@ -1199,8 +1199,9 @@ public final class RoutePlanner {
         var below = baseCell(x, y - 1, z);
         var feet = baseCell(x, y, z);
         if (below == null || feet == null) return unknownPenalty > 0;
-        return !boxes(below).isEmpty() || climbable(below) || !dry(below)
-                || !boxes(feet).isEmpty() || climbable(feet) || !dry(feet);
+        // Lava bears nobody: priced as a floor, a lava sea was crossed for the price of a walk.
+        return !boxes(below).isEmpty() || climbable(below) || !dry(below) && !lava(below)
+                || !boxes(feet).isEmpty() || climbable(feet) || !dry(feet) && !lava(feet);
     }
     private int linePlaces(int gx, int gz, double low, double high) {
         // The line runs at the goal's level, in a region's band at the one nearest the start.
@@ -1230,7 +1231,7 @@ public final class RoutePlanner {
         if (!edits.allowPlace || edits.placeSupply <= 0 || edits.placeBudget <= 0) return false;
         if (edits.keeps(x, y - 1, z)) return false;
         var below = baseCell(x, y - 1, z);
-        return below != null && empty(below) && !edits.protectedBlocks.contains(below.get("block"));
+        return fillable(below) && !edits.protectedBlocks.contains(below.get("block"));
     }
     /** Smallest stack height k in 1..maxStack resting on sturdy below (x, y-1, z), or 0. */
     private int stackDepth(int x, int y, int z) {
@@ -1239,7 +1240,7 @@ public final class RoutePlanner {
             int py = y - k;
             if (edits.keeps(x, py, z)) return 0;
             var c = baseCell(x, py, z);
-            if (c == null || !empty(c) || edits.protectedBlocks.contains(c.get("block"))) return 0;
+            if (!fillable(c) || edits.protectedBlocks.contains(c.get("block"))) return 0;
             var under = baseCell(x, py - 1, z);
             if (under != null && sturdy(under)) return k;
         }
@@ -1257,7 +1258,7 @@ public final class RoutePlanner {
         double above = 0;
         for (int py = y - 1; py >= y - limit; py--) {
             var c = baseCell(x, py, z);
-            if (edits.keeps(x, py, z) || c == null || !empty(c)
+            if (edits.keeps(x, py, z) || !fillable(c)
                     || edits.protectedBlocks.contains(c.get("block"))) return INF;
             var under = baseCell(x, py - 1, z);
             if (under != null && sturdy(under)) return above + minPlace();
@@ -1937,7 +1938,7 @@ public final class RoutePlanner {
      */
     private double fieldFootingPair(int x, int y, int z, int cx, int cz) {
         if (!edits.allowBridge || edits.maxStack < 2 || edits.placeBudget < 2 || edits.placeSupply < 2) return INF;
-        if (!canPlaceSupport(x, y - 1, z) || !empty(baseCell(x, y - 3, z))) return INF;
+        if (!canPlaceSupport(x, y - 1, z) || !fillable(baseCell(x, y - 3, z))) return INF;
         if (edits.scaffoldSupply > 0 && !sturdyTop(baseCell(cx, y - 2, cz))) return INF;
         return 2 * minPlace() + STACK_PLACE + BRIDGE_PLACE;
     }
@@ -2089,7 +2090,7 @@ public final class RoutePlanner {
                 if (onWater) continue;
             }
             // A gap needs a hole under the adjacent cell and a full-cube support.
-            if (gapRoom && empty(at(x + d[0], y - 1, z + d[1])))
+            if (gapRoom && fillable(at(x + d[0], y - 1, z + d[1])))
                 for (int width = 1; width <= maxGap; width++)
                     if ((width < 2 || sprint) && gap(node, d, width + 1))
                         out.add(new Move(new Node(x + d[0] * (width + 1), y, z + d[1] * (width + 1)),
@@ -2163,6 +2164,8 @@ public final class RoutePlanner {
     static boolean empty(Map<String, Object> c) {
         return c != null && dry(c) && ("minecraft:air".equals(c.get("block")) || List.of().equals(c.get("collision_boxes")));
     }
+    /** A support block can be put here: nothing in the way, or lava, which a block placed into it replaces. */
+    static boolean fillable(Map<String, Object> c) { return empty(c) || lava(c) && boxes(c).isEmpty(); }
     private static boolean rung(Map<String, Object> c) { return c != null && HandOpened.isRung(c); }
     private static boolean climbable(Map<String, Object> c) { return c != null && dry(c) && (CLIMBABLE.contains(c.get("block")) || HandOpened.isRung(c)); }
     private static boolean waterFluid(Object fluid) {
@@ -2292,11 +2295,11 @@ public final class RoutePlanner {
         int sx = source.x, sz = source.z; double sy = source.y;
         if (!fullDry(at(sx, sy - 1, sz)) || !fullDry(at(sx + d[0] * span, sy - 1, sz + d[1] * span))) return false;
         for (int offset = 1; offset < span; offset++)
-            if (!empty(at(sx + d[0] * offset, sy - 1, sz + d[1] * offset))) return false;
+            if (!fillable(at(sx + d[0] * offset, sy - 1, sz + d[1] * offset))) return false;
         for (int offset = -1; offset < span + 3; offset++) {
             int x = sx + d[0] * offset, z = sz + d[1] * offset;
             if (0 < offset && offset < span) {
-                if (!empty(at(x, sy - 1, z)) || !empty(at(x, sy - 2, z))) return false;
+                if (!fillable(at(x, sy - 1, z)) || !fillable(at(x, sy - 2, z))) return false;
             } else {
                 var under = at(x, sy - 1, z);
                 if (!fullDry(under) || HAZARDS.contains(under.get("block"))) return false;
@@ -2983,7 +2986,7 @@ public final class RoutePlanner {
             if (stack.size() > edits.placeBudget || stack.size() > edits.placeSupply) return null;
             for (var p : stack) {
                 var c = cell(p[0], p[1], p[2]);
-                if (edits.keeps(p) || !empty(c) || edits.protectedBlocks.contains(c.get("block")))
+                if (edits.keeps(p) || !fillable(c) || edits.protectedBlocks.contains(c.get("block")))
                     return null;
             }
             places = stack;
@@ -3030,7 +3033,7 @@ public final class RoutePlanner {
         if (sturdy(cell(p[0], p[1] - 1, p[2]))) return true;
         if (!edits.allowBridge) return false;
         if (p[1] == y - 1 && Math.abs(p[0] - x) + Math.abs(p[2] - z) == 1
-                && empty(cell(p[0], p[1] - 1, p[2])) && sturdy(cell(x, y - 1, z))) return true;
+                && fillable(cell(p[0], p[1] - 1, p[2])) && sturdy(cell(x, y - 1, z))) return true;
         if (cell(p[0], p[1] - 1, p[2]) == null) return false; // unknown under it, as terrain_placement
         for (var d : DIRECTIONS) if (fullDry(cell(p[0] + d[0], p[1], p[2] + d[1]))) return true;
         return false;

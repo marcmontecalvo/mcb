@@ -32,7 +32,8 @@ final class Rig implements WorldFeed, Players {
 
     final JobHub hub = new JobHub();
     final PlaceBook places = new PlaceBook();
-    final MemoryWorld world = new MemoryWorld();
+    final PortalBook portals = new PortalBook();
+    final MemoryWorld world = new MemoryWorld(), nether = new MemoryWorld();
     final Map<String, Player> online = new LinkedHashMap<>();
     final Map<String, ScriptedBody> bodies = new LinkedHashMap<>();
     /** Null: the body has no player. */
@@ -47,11 +48,15 @@ final class Rig implements WorldFeed, Players {
     String job = "j";
     long now;
 
+    /** Both worlds, read as they are now. */
+    final Gates gates = new Gates(portals, id -> new Gates.Side(id.equals(NETHER) ? nether : world, WorldScan.over(id.equals(NETHER) ? nether : world)));
+
     Rig() {
+        for (int x = -40; x <= 40; x++) for (int z = -5; z <= 5; z++) nether.set(new Cell(x, 63, z), "minecraft:netherrack");
         for (int x = -20; x <= 120; x++) for (int z = -5; z <= 5; z++) world.set(new Cell(x, 63, z), "minecraft:stone");
-        hub.register(GotoJob.KIND, GotoJob.factory(this, places));
-        hub.register(FollowJob.KIND, FollowJob.factory(this));
-        hub.register(FollowJob.GUARD, FollowJob.guards(this, places));
+        hub.register(GotoJob.KIND, GotoJob.factory(this, places, gates));
+        hub.register(FollowJob.KIND, FollowJob.factory(this, gates));
+        hub.register(FollowJob.GUARD, FollowJob.guards(this, places, gates));
         hub.onError((job, where, error) -> { throw new AssertionError(where, error); });
     }
 
@@ -61,6 +66,20 @@ final class Rig implements WorldFeed, Players {
         bodies.put(id, body);
         dimensions.put(id, OVERWORLD);
         return body;
+    }
+
+    /** A lit portal across the way at x, two wide at z 0 and 1, its sill in the ground. */
+    static void portal(MemoryWorld in, int x) {
+        for (int z = -1; z <= 2; z++) for (int y = 63; y <= 67; y++) {
+            boolean frame = z < 0 || z > 1 || y == 63 || y == 67;
+            in.set(new Cell(x, y, z), frame ? "minecraft:obsidian" : "minecraft:nether_portal[axis=z]");
+        }
+    }
+
+    /** The game takes the body through: from now on it is at x in that dimension. */
+    void taken(ScriptedBody body, String dimension, double x) {
+        dimensions.put(body.id(), dimension);
+        at(body, x);
     }
 
     /** Steve stands on the ground at x. */

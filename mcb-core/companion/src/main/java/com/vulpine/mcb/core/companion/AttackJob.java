@@ -267,7 +267,7 @@ public final class AttackJob implements Job {
             Supplier<List<Person>> roster, ItemFacts facts, Function<String, DefensePolicy> policy) {
         this.id = request.id();
         this.context = context;
-        this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.ATTACK);
+        this.rules = Walker.rules(id, context, context::dimension).withPurpose(WalkPurpose.ATTACK);
         this.players = players;
         this.team = team;
         this.arenas = arenas;
@@ -1294,7 +1294,7 @@ public final class AttackJob implements Job {
 
     private List<Sighting> sightings(List<Entity> seen, List<Person> people) {
         List<Sighting> out = new ArrayList<>();
-        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor(), e.health()));
+        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor(), e.health(), e.has(Entity.ANGRY)));
         return out;
     }
 

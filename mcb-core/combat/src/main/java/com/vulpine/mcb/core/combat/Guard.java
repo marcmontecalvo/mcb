@@ -163,8 +163,9 @@ public final class Guard {
         List<Threat> out = new ArrayList<>();
         Map<Foe, Boolean> shoots = new HashMap<>();
         for (Sighting e : seen) {
-            if (e.at() == null || !Profiles.HOSTILE.contains(e.type())) continue;
-            if (Math.abs(e.at().y() - position.y()) > THREAT_DY) continue;
+            if (e.at() == null || !e.hostile()) continue;
+            boolean sky = Profiles.GHAST.equals(e.type());
+            if (!sky && Math.abs(e.at().y() - position.y()) > THREAT_DY) continue;
             double d = e.at().dist(position);
             double limit = policy.threatRadius();
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
@@ -177,7 +178,7 @@ public final class Guard {
                     Tactic tactic = Tactics.tactic(f, inventory, loyal).tactic();
                     return tactic != null && RANGED_STYLES.contains(tactic.style());
                 });
-                if (ranged) limit = Math.max(limit, Weapons.SNIPE_KEEP[1]);
+                if (ranged) limit = Math.max(limit, sky ? Weapons.SKY_KEEP[1] : Weapons.SNIPE_KEEP[1]);
             }
             if (d <= limit) out.add(new Threat(String.valueOf(e.uuid()), e.type(), e.at(), d, e.armor()));
         }
@@ -190,7 +191,7 @@ public final class Guard {
         Point ward = at(s.ward());
         List<Threat> out = new ArrayList<>(own);
         for (Sighting e : s.seen()) {
-            if (e.at() == null || !Profiles.HOSTILE.contains(e.type()) || Profiles.neverEngaged(e.type())) continue;
+            if (e.at() == null || !e.hostile() || Profiles.neverEngaged(e.type())) continue;
             if (Math.abs(e.at().y() - ward.y()) > THREAT_DY || e.at().dist(ward) > policy.threatRadius()) continue;
             String uuid = String.valueOf(e.uuid());
             if (own.stream().anyMatch(t -> t.uuid().equals(uuid))) continue;
@@ -376,6 +377,8 @@ public final class Guard {
      * that running does get away from is run from every time.
      */
     private static boolean standsOff(Threat t, Situation s) {
+        // a ghast behind rock: what it shoots at the body is turned back on it wherever the body goes
+        if (Profiles.GHAST.equals(t.type()) && s.outOfReach().contains(t.uuid())) return true;
         boolean cornered = s.flight().run().contains(t.uuid());
         return (cornered || s.flight().back().contains(t.uuid())) && s.outOfReach().contains(t.uuid())
                 || cornered && Profiles.neverEngaged(t.type());

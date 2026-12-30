@@ -93,6 +93,7 @@ final class LiveEntities {
 
     private static TreeSet<String> traits(LivingEntity e) {
         var traits = new TreeSet<String>();
+        if (BodyEntity.angry(e)) traits.add(Entity.ANGRY);
         if (e.isBaby()) traits.add(Entity.BABY);
         if (e instanceof TamableAnimal animal && animal.isTame()) traits.add(Entity.TAMED);
         if (e instanceof Shearable animal && animal.readyForShearing()) traits.add(Entity.SHEARABLE);

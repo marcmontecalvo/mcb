@@ -25,7 +25,7 @@ public final class SimHuman {
         "minecraft:water", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:dead_bush",
         "minecraft:vine");
 
-    public static final String OVERWORLD = "minecraft:overworld";
+    public static final String OVERWORLD = "minecraft:overworld", NETHER = "minecraft:the_nether";
 
     private sealed interface Step permits Place, Break, Swap, Move, Leave, Take, Put {}
     private record Place(Cell cell, String state) implements Step {}

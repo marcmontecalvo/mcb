@@ -84,13 +84,28 @@ public final class PlaceBook {
         return own != null ? own : places.get(key(null, dimension, name));
     }
 
-    /** The body's own and the shared places of that dimension, by name. */
-    /** What a body asked for a place it does not know is told: the ones it knows in this dimension. */
-    String unknown(String body, String dimension, String name) {
-        return "I don't know a place called '" + name + "'; known: "
-            + String.join(", ", list(body, dimension).stream().map(Place::name).toList());
+    /** The same, and when this dimension has none of that name the one of another (its own first, then by dimension). */
+    public synchronized Place findAnywhere(String body, String dimension, String name) {
+        Place here = find(body, dimension, name);
+        return here != null ? here : listAll(body, dimension).stream().filter(p -> p.name().equals(name))
+            .min(Comparator.comparing((Place p) -> p.owner() == null)).orElse(null);
     }
 
+    /** What a body asked for a place it does not know is told: the ones it knows, those of other dimensions with theirs. */
+    String unknown(String body, String dimension, String name) {
+        return "I don't know a place called '" + name + "'; known: " + String.join(", ", listAll(body, dimension).stream()
+            .map(p -> p.dimension().equals(dimension) ? p.name() : p.name() + " (" + Journey.named(p.dimension()) + ")").toList());
+    }
+
+    /** The body's own and the shared places of every dimension: this one's first, each dimension's by name. */
+    public synchronized List<Place> listAll(String body, String dimension) {
+        List<Place> out = new ArrayList<>(list(body, dimension));
+        places.values().stream().map(Place::dimension).distinct().filter(d -> !d.equals(dimension)).sorted()
+            .forEach(d -> out.addAll(list(body, d)));
+        return out;
+    }
+
+    /** The body's own and the shared places of that dimension, by name. */
     public synchronized List<Place> list(String body, String dimension) {
         List<Place> out = new ArrayList<>();
         for (Place p : places.values()) {

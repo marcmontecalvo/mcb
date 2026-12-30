@@ -3,10 +3,13 @@ package com.vulpine.mcb.core.nav;
 import com.vulpine.mcb.body.HandOpened;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.SwitchedDoor;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.reach.DoorSwitches;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.tend.PortalFrame;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +21,10 @@ import java.util.Set;
  * door the motor's geometry refuses and every replan ends the same way.
  */
 public final class NavFacts {
+    /** A portal cell the walk goes into. */
+    private static final Map<String, Object> THROUGH = Map.of("block", "minecraft:air", "state", "minecraft:air", "fluid", "minecraft:empty",
+        "replaceable", true, "properties", Map.of(), "collision_boxes", List.of());
+
     private NavFacts() { }
 
     /**
@@ -26,6 +33,21 @@ public final class NavFacts {
      */
     public static RouteGeometry.Reader reader(NavTerrain terrain, Set<Cell> keepShut) {
         return reader(new ReachWorld(terrain.world(), terrain.shapes(), terrain.blocks()), keepShut);
+    }
+
+    /** The same under a walk's rules: the portals it may step into read as air. */
+    public static RouteGeometry.Reader reader(NavTerrain terrain, WalkRules rules) {
+        return reader(new ReachWorld(terrain.world(), terrain.shapes(), terrain.blocks()), rules);
+    }
+
+    static RouteGeometry.Reader reader(ReachWorld world, WalkRules rules) {
+        var cells = reader(world, rules.keepShut());
+        if (rules.portals().isEmpty()) return cells;
+        FixedCells portals = FixedCells.copyOf(rules.portals());
+        return (x, y, z) -> {
+            Map<String, Object> facts = cells.cell(x, y, z);
+            return facts != null && portals.contains(x, y, z) && PortalFrame.PORTAL.equals(facts.get("block")) ? THROUGH : facts;
+        };
     }
 
     static RouteGeometry.Reader reader(ReachWorld world, Set<Cell> keepShut) {

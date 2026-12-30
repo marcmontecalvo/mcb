@@ -123,6 +123,7 @@ final class CompanionTender {
         }
         var worn = new ArrayList<GearWatch.Row>();
         BodyGear.worn(player).forEach((slot, item) -> worn.add(new GearWatch.Row(slot, String.valueOf(item))));
+        worn.add(new GearWatch.Row(GearWatch.DIMENSION, LiveWorlds.name(player.level())));
         if (!keeper.dress(name, carried, worn, engine.free())) return;
         if (!engine.dress()) keeper.dressRefused(name);
     }

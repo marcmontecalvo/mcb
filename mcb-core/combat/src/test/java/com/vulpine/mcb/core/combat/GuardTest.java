@@ -897,4 +897,31 @@ class GuardTest {
         assertEquals(M + "netherite_shovel", Weapons.improvised(kit("netherite_shovel", "iron_pickaxe", "netherite_hoe")));
         assertNull(Weapons.improvised(kit("cobblestone")));
     }
+
+    private static Sighting angry(String kind, double x) {
+        return new Sighting(kind + "-" + x, M + kind, null, new Point(x, 64.0, 0.5), null, 1.0, true);
+    }
+
+    @Test
+    void piglinsAreLeftBeUntilOneIsAfterTheBody() {
+        for (String kind : List.of("piglin", "zombified_piglin", "enderman")) {
+            Sit calm = new Sit().seen(mob(kind)).inventory(kit("iron_sword"));
+            assertEquals(Kind.NONE, calm.decide().kind(), kind);
+            GuardAction action = new Sit().seen(mob(kind, 3.5, null), angry(kind, 5.5)).inventory(kit("iron_sword")).decide();
+            assertEquals(Kind.FIGHT, action.kind(), kind);
+            assertEquals(kind + "-5.5", action.target(), "the one that is angry, not the nearer one");
+        }
+        assertEquals(Kind.NONE, new Sit().seen(angry("wolf", 5.5)).inventory(kit("iron_sword")).decide().kind());
+    }
+
+    @Test
+    void aGhastOverheadIsShotAndOneOutOfReachLeftToItsFireballs() {
+        Sighting high = mob("ghast", 15, 80, 0.5, "g");
+        GuardAction action = new Sit().seen(high).inventory(bow("iron_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals(Style.SNIPE, action.tactic().style());
+        assertEquals(Kind.NONE, new Sit().seen(high).inventory(bow()).outOfReach("g").decide().kind());
+        assertEquals(Kind.NONE, new Sit().seen(high).inventory(kit("iron_sword")).decide().kind(), "too far to stand and wait for");
+        assertEquals(Style.DEFLECT, new Sit().seen(mob("ghast", 6, 66, 0.5, "g")).inventory(kit("iron_sword")).decide().tactic().style());
+    }
 }

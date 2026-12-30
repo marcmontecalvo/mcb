@@ -40,6 +40,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | What | Proven |
 |---|---|
 | Planner, navigator and motors, all in Java | Live. Goto battery 23 of 23, job check 22 of 22 |
+| Through Nether portals and back, alone or after a player; bridges over lava | Live, `scripts/check-nether.py` (portal, follow, a 30-block lava lake) |
 | Scaffold challenges | Live |
 | Planning spread over ticks, so a search never freezes the server | Live, 22 of 22 |
 | Swimming and diving with a breath budget | Live |
@@ -53,6 +54,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 |---|---|
 | Guarding a player or place, sleeping at night, fighting through a night | Live, single runs ([IMPLEMENTED](IMPLEMENTED.md)) |
 | Attack, guard and squad jobs in the mod | Live. `scripts/combat-trial.py` 12 of 12 |
+| Ghasts by their own fireballs, blazes without a bow, angry piglins, gold worn among piglins | Live, one mob at a time: 5 of 5, 5 of 5, 4 of 4 |
 | Riding a Riptide trident along open water: 165 blocks at 3.2 to 3.8 times the swim, unhurt | Live, `scripts/check-ride.py` |
 | Dive smash against a vindicator 10 of 10, and a Riptide throw across a pond at an archer in the rain 10 of 10 | Live, `COMBAT_LIFT=dive-series` and `surge` in `scripts/check-combat-lifts.py` |
 | Mace opener on a wind charge, Wind Burst, elytra dive, Riptide strike, spear Lunge, glide escape, pearl close | Live, `scripts/check-combat-lifts.py` |

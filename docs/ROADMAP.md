@@ -102,6 +102,7 @@ near it by itself when the chest fills up, and finishes the delivery when someth
 | Next | Issue |
 |---|---|
 | Chains of moves in a fight; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
+| Nether: build and light a portal when none is known, End portals, and gathering in another dimension by itself | |
 
 One copy of the step motor: the mod's `StepMotor` uses Minecraft types, and `sim.motor` repeats its
 rules in plain Java. Move it into `route` on pure types behind a port (`MotorScene`: block facts, line
@@ -117,6 +118,7 @@ edges after wading became a walk.
 | Next | Issue |
 |---|---|
 | Bosses: Warden and Elder Guardian (the Wither and the Ender Dragon are done with one bot). Then every fight with two, four and eight bodies ([mob ladder](design/MOB_LADDER_2026-12-18.md)) | |
+| Nether fights not run live yet: zombified piglins, hoglins, wither skeletons and several mobs at once; warped fungus against hoglins; piglins angered by gold ore or a chest | |
 | Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing; a chain in an arena match against a person; getting round behind a shield that stays up, with no axe | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |

@@ -16,11 +16,11 @@ import java.util.function.Supplier;
 
 /**
  * A book the mod keeps in a JSON file beside the world, so that it survives a restart: the named places
- * ({@code mcb-places.json}) and the devices that were built ({@code mcb-devices.json}). The format is the book's own, what
+ * ({@code mcb-places.json}), the portals bodies went through ({@code mcb-portals.json}) and the devices that were built ({@code mcb-devices.json}). The format is the book's own, what
  * {@code content} gives and {@code reader} takes. Free of Minecraft types (tested by {@code ServerBookTest}).
  */
 record ServerBook(Path file, Supplier<Map<String, Object>> content, Consumer<Map<String, Object>> reader) {
-    static final String PLACES = "mcb-places.json", DEVICES = "mcb-devices.json";
+    static final String PLACES = "mcb-places.json", PORTALS = "mcb-portals.json", DEVICES = "mcb-devices.json";
     private static final Gson GSON = new Gson();
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 

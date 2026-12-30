@@ -51,6 +51,10 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 
 **Into the base.** `gather` with `store: true` (`/mcb gather <item> <count> store`) brings the haul to the chests at the base instead of keeping it: the place named `base`, else the bot's `home`. When they are full it makes another beside them ([GATHERING.md](GATHERING.md#the-chests-at-the-base)). `remember_place base` names the base. Without either place the order is refused.
 
+**Between dimensions.** `goto` takes a `dimension` (`overworld` or `nether`), alone or with a position in it, and a place remembered in the other
+dimension is found from either. `follow` and `guard` go through a portal after their player. The bot uses portals it sees or has used, and remembers
+where each leads; with none it says so.
+
 A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
 
 Every call carries an actor, which says where it came from: `mcp`, `api`, `chat`, `command` or `bot`. Chat and command speakers are checked against the owner and allowlist in `config/companion.json`; an edit counts at once. Anyone else gets only `status` and `list_places`, and `/mcb stop`, which is open to every player. Naming a player as an attack target needs the owner or someone on the allowlist.

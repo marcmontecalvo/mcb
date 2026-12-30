@@ -2129,3 +2129,11 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **Several fast mobs are hit at a sprint and run from** (`PushPass`), with a sword or axe. A plain hit holds one off for less time than a sword takes to charge.
 - **A mob just fought is a threat to 16 blocks, not 12.** Otherwise the bot's own run ended the fight with a vindicator 14 blocks off.
 - **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.
+
+## The Nether (December 30)
+
+- **A portal is no part of a walk's plan.** A walk plans in one dimension; the job above it goes from portal to portal. So every walk keeps out of
+  portals unless it is told to go in, and one that starts inside steps out first.
+- **What the game did is remembered, not what the formula says.** A portal leads where it once took a body. The eight-to-one rule only picks between portals.
+- **Hitting a fireball back belongs to the body, not to a fight.** It has to happen on a bridge too, and takes one tick.
+- **A neutral mob is a threat when it is after any player,** not only the bot itself: the bots share one view of the world, and a friend would help too.
