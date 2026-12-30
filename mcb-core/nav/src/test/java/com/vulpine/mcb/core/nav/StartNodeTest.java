@@ -53,6 +53,14 @@ class StartNodeTest {
         assertEquals(new Node(1, 64 + 11 / 16.0, 1), start(1.61, 65, 1.5));
     }
 
+    /** Live tower, December 30: 0.02 of a bot rested on a slab that carries a wall's post, the rest of it over the floor beside. */
+    @Test
+    void onTheEdgeOfASlabWithAPostOnItTheStartIsTheFloorBeside() {
+        world.set(new Cell(0, 64, 1), "minecraft:dark_oak_slab[type=top]");
+        world.set(new Cell(0, 65, 1), "minecraft:diorite_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]");
+        assertEquals(new Node(1, 64, 1), start(1.28, 65, 1.69));
+    }
+
     @Test
     void sliverOfAStairOverADropStartsFromTheStairTop() {
         // The hitbox rests 0.12 on a roof stair's low step, the centre over open air.

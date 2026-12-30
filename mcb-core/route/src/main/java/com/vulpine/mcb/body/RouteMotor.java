@@ -811,6 +811,8 @@ public final class RouteMotor {
             boolean ahead = false;
             for (int n = index; n < Math.min(index + 3, route.size()); n++) {
                 Point p = route.get(n);
+                // up or down one column two bodies pass each other: it is a step from the side that shoves one out of it
+                if (p.x == Math.floor(pose.x) && p.z == Math.floor(pose.z)) continue;
                 ahead |= Math.hypot(o[0] - p.x - .5, o[2] - p.z - .5) < 1 && Math.abs(o[1] - p.y) < 2;
             }
             wait |= ahead && fallsWhenShoved(geometry, o);
