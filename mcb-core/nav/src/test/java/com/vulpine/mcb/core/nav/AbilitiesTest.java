@@ -36,6 +36,25 @@ class AbilitiesTest {
     }
 
     @Test
+    void aRiptideTridentIsRiddenUnlessItIsKeptOrNearlyWornOut() {
+        assertEquals(3, riptide(Map.of(), trident(1, 2, 200), trident(2, 3, 200)));
+        assertEquals(2, riptide(Map.of(), trident(1, 2, 200), trident(2, 3, Abilities.RIDE_USES)));
+        assertEquals(1, riptide(Map.of(), trident(1, 1, 0)));
+        assertEquals(0, riptide(Map.of("minecraft:trident", 1), trident(1, 3, 200)));
+        assertEquals(0, riptide(Map.of(), new Inventory.Stack(1, "minecraft:trident", 1)));
+        assertEquals(0, riptide(Map.of()));
+    }
+
+    private static Inventory.Stack trident(int slot, int level, int left) {
+        return new Inventory.Stack(slot, "minecraft:trident", 1, null, List.of(), Map.of("minecraft:riptide", level), "", left);
+    }
+
+    private static int riptide(Map<String, Integer> reserved, Inventory.Stack... stacks) {
+        var bag = new Inventory(stacks.length == 0 ? Map.of() : Map.of("minecraft:trident", stacks.length), 30, Map.of(), List.of(stacks));
+        return Abilities.of(BLOCKS, bag, reserved).riptide();
+    }
+
+    @Test
     void theBreakSetIsTheNaturalTerrainListAndGravityBlocksAreAlsoPricedAsFalls() {
         Abilities a = Abilities.of(BLOCKS, Inventory.empty(36), Map.of());
         for (String block : List.of(STONE, DIRT, "minecraft:oak_log", "minecraft:red_terracotta", "minecraft:azalea_leaves",

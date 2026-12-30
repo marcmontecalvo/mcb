@@ -228,6 +228,26 @@ class RouteFeedTest {
     }
 
     @Test
+    void aFloatingBodyIsStillOnTheWaterNodeItBobsAbout() {
+        RouteFeed feed = new RouteFeed(result("reached", List.of(n(0, 61, 0), n(1, 61, 0), n(2, 64, 0))));
+        assertEquals(0, feed.locateAfloat(n(0, 63.015625, 0), n -> n.y() < 63));
+        assertEquals(1, feed.locateAfloat(n(1, 60, 0), n -> n.y() < 63));
+        assertEquals(-1, feed.locateAfloat(n(1, 64, 0), n -> n.y() < 63), "too high to be a bob");
+        assertEquals(-1, feed.locateAfloat(n(2, 65, 0), n -> n.y() < 63), "falling past dry ground");
+        assertEquals(-1, feed.locateAfloat(n(7, 61, 0), n -> true));
+    }
+
+    @Test
+    void afterARideTheRouteGoesOnFromItsNodeOrACellUnderIt() {
+        RouteFeed feed = new RouteFeed(result("reached", line(10)));
+        assertEquals(4, feed.beside(4, new Cell(4, 64, 0)));
+        assertEquals(4, feed.beside(4, new Cell(4, 63, 0)));
+        assertEquals(-1, feed.beside(4, new Cell(4, 62, 0)));
+        assertEquals(-1, feed.beside(4, new Cell(4, 65, 0)));
+        assertEquals(-1, feed.beside(4, new Cell(4, 64, 1)));
+    }
+
+    @Test
     void aChangedCellAheadOfTheBodyIsDetectedAndOneBehindIsNot() {
         RouteFeed feed = new RouteFeed(result("reached", line(10)));
         assertTrue(feed.ahead(new Cell(6, 64, 0), 4));

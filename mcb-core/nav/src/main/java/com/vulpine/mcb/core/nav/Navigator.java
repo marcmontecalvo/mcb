@@ -191,7 +191,7 @@ public final class Navigator implements WorldChanges {
         if (walking && !env.settled(w.goal, f) && w.ends.read(env, w, f)) {
             if (planning.atOnce(w, f) || following.turnAhead(w, f)) return;
         }
-        if (walking) env.ports.motor().cancel("redirected");
+        if (walking || w.kind == Walk.Kind.TIDE) env.ports.motor().cancel("redirected");
         w.replan();
     }
 

@@ -99,6 +99,17 @@ public final class RouteMotor {
     /** Blocks of swimming still ahead before a body dives to sprint-swim instead of wading on the surface. */
     /** The last dive tick sprint-swam under the route's stance depth. */
     private boolean divedFast;
+    /** The body is in the swimming pose, as far as its speed tells, and how sure of that the last ticks make it. */
+    private boolean swims;
+    private int sprinted;
+    private double swamAt = Double.NaN;
+    /** Ticks of sprint under water until the body counts as swimming, and the speed no other move in water has. */
+    private static final int SWIM_BEGINS = 5;
+    private static final double SWIM_SPEED = .12;
+    /** Ticks' worth of its rise that a swimming body goes on up after jump is let go. */
+    private static final double RISES_ON = 5;
+    /** The eyes of a swimming body over its feet, and how far they are held out of the water. */
+    private static final double SWIM_EYE = .4, HEAD_OUT = .1;
     private static final double DIVE_SPRINT_MIN = 1.5;
     private static final double EYE_HEIGHT = 1.62;
 
@@ -309,9 +320,11 @@ public final class RouteMotor {
         // water column to the surface, up to 40): not displaced, the swim edge holds jump
         // and rises. Cohort 16 R3 rep 2 stalled 2 blocks under its start, stopped here.
         var start = route.get(0);
-        boolean underStart = pose.inWater && Math.floor(pose.x) == start.x && Math.floor(pose.z) == start.z
-                && pose.y < start.y && start.y - pose.y <= 40 && geometry.swimSurface(start);
-        if (ticks == 1 && !underStart && (start.distance(pose) > 1.5 || Math.abs(pose.y - start.y) > 1.5)) {
+        boolean overStart = Math.floor(pose.x) == start.x && Math.floor(pose.z) == start.z;
+        boolean underStart = overStart && pose.inWater && pose.y < start.y && start.y - pose.y <= 40 && geometry.swimSurface(start);
+        // Bobbed up while the plan was searched, its feet out of the water at the top: it sinks back to the start.
+        boolean bobbed = overStart && policy.swim && !pose.grounded && pose.y > start.y && pose.y - start.y <= BOB && underwater(geometry, start);
+        if (ticks == 1 && !underStart && !bobbed && (start.distance(pose) > 1.5 || Math.abs(pose.y - start.y) > 1.5)) {
             // Baritone PathExecutor re-syncs to a later path position; a stale start
             // (the body walked or dropped during planning) is not a failure.
             int later = resyncIndex(pose);
@@ -572,7 +585,7 @@ public final class RouteMotor {
         if (policy.swim && pose.inWater && Math.abs(pose.y - target.y) <= (last ? .35 : .4)
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .35)) && geometry.submergedStance(target)) return true;
         // A sprint-swimmer runs deeper than the stance it is routed through: the column is what it must reach.
-        if (divedFast && policy.swim && pose.inWater && !last && pose.y <= target.y + .4
+        if (divedFast && policy.swim && pose.inWater && !last && pose.y <= target.y + (swims ? 1 : .4)
                 && Math.hypot(pose.x - (target.x + .5), pose.z - (target.z + .5)) <= .6 && geometry.submergedStance(target)) return true;
         double floor = geometry.scaffolding(target) ? 0 : .5;
         return policy.climb && pose.y >= target.y - floor && pose.y <= target.y + (target.y > source.y ? .9 : .3)
@@ -592,6 +605,9 @@ public final class RouteMotor {
                 && source.x - before.x == dx && source.z - before.z == dz
                 && after.x - target.x == dx && after.z - target.z == dz;
     }
+
+    /** How far over a start under water a floating body may be. */
+    private static final double BOB = 2.1;
 
     /** A stance swum in 3D: submerged and not waded. */
     private static boolean underwater(Geometry geometry, Point point) {
@@ -638,14 +654,27 @@ public final class RouteMotor {
         boolean sneak = !jump && pose.y > target.y + .35;
         if (policy.sprint && pose.food > 6 && pose.inWater && !last && swimsAhead(pose)) {
             // A body with its head out cannot sprint (LocalPlayer.isSprintingPossible), but a sprint begun with the eyes
-            // under water keeps going as a swim. A player after a far swimmer dives, sprints and comes up for the last
-            // blocks, so this holds only while a stretch of route is still ahead and the water is deep enough to dive.
+            // under water keeps going as a swim. A player with far to swim dives, sprints and comes up again to swim on
+            // with the head just out of the water: under it a body is out of breath after 45 blocks, and dead after 120
+            // (run 20261229T234219472158Z). It holds only while a stretch of route is still ahead and the water is deep
+            // enough to dive.
             double top = geometry.waterTop(pose), bed = geometry.waterBed(pose);
             if (top - bed > EYE_HEIGHT + .4) {
                 divedFast = true;
-                return new Input(1, turn, false, true, pose.y + EYE_HEIGHT > top - .1);
+                boolean under = pose.y + EYE_HEIGHT < top - .1, slow = Math.hypot(pose.vx, pose.vz) < SWIM_SPEED;
+                if (!swims) swims = under && !slow && ++sprinted > SWIM_BEGINS;
+                else if (!slow) sprinted = SWIM_BEGINS;
+                else if (--sprinted <= 0) swims = false; // bumped or washed out of its swim: down again for another
+                boolean surfacing = swims && !underwater(geometry, new Point(target.x, target.y + 1, target.z));
+                double rise = Double.isNaN(swamAt) ? 0 : pose.y - swamAt;
+                swamAt = pose.y;
+                if (!swims) return new Input(1, turn, false, true, !under);
+                return new Input(1, turn, surfacing && pose.y + rise * RISES_ON + SWIM_EYE < top + HEAD_OUT, true, false);
             }
         }
+        swims = false;
+        sprinted = 0;
+        swamAt = Double.NaN;
         return new Input(forward, turn, jump, false, sneak);
     }
 
