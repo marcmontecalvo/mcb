@@ -27,6 +27,8 @@ class Drawing:
         self.slots: dict[tuple, list] = {}
         self.carts: dict[tuple, str] = {}
         self.power: dict[tuple, int] = {}
+        self.animals: list[tuple] = []
+        self.spawns: dict[tuple, str] = {}
 
     def put(self, x: int, y: int, z: int, state: str, *slots: tuple) -> None:
         if (x, y, z) in self.cells:
@@ -69,6 +71,13 @@ class Drawing:
 
     def barrel(self, x: int, y: int, z: int, facing: str = "north") -> None:
         self.put(x, y, z, f"barrel[facing={facing},open=false]")
+
+    def lives(self, kind: str, *cells: tuple) -> None:
+        self.animals += [(cell, kind) for cell in cells]
+
+    def spawner(self, x: int, y: int, z: int, kind: str) -> None:
+        self.put(x, y, z, "spawner")
+        self.spawns[x, y, z] = f"minecraft:{kind}"
 
     def _name(self, x: int, y: int, z: int) -> str:
         return self.cells.get((x, y, z), "air").partition("[")[0]
@@ -119,6 +128,9 @@ class Drawing:
                         data.append({"cell": len(blocks), "slots": [[slot, number(items, f"minecraft:{item}"), count] for slot, item, count in self.slots[at]]})  # fmt: skip
                     if at in self.carts:
                         entities.append({"type": f"minecraft:{self.carts[at]}", "cell": len(blocks)})  # fmt: skip
+                    if at in self.spawns:
+                        data.append({"cell": len(blocks), "spawns": self.spawns[at]})
+                    entities += [{"type": f"minecraft:{kind}", "cell": len(blocks), "alive": True} for cell, kind in self.animals if cell == at]  # fmt: skip
                     blocks.append(number(palette, f"minecraft:{state}"))
         packed = gzip.compress(struct.pack(f"<{len(blocks)}H", *blocks), mtime=0)
         return {
@@ -270,12 +282,173 @@ def mob_grinder() -> Drawing:
     return d
 
 
+def wool_farm() -> Drawing:
+    """A sheep eats the grass it stands on; an observer sees that, and a dispenser shears the wool that grew."""
+    d = Drawing()
+    d.put(2, 1, 2, "grass_block[snowy=false]")
+    for x, z in ((1, 2), (3, 2), (2, 3)):  # grass spreads back from these
+        d.put(x, 1, z, "grass_block[snowy=false]")
+        d.put(x, 2, z, "glass")
+        d.put(x, 3, z, "glass")
+    d.put(2, 1, 1, "observer[facing=south,powered=false]")
+    d.stone((2, 1, 0))
+    d.dust((2, 2, 0))
+    d.put(2, 2, 1, "dispenser[facing=south,triggered=false]", (0, "shears", 1))
+    d.put(2, 3, 1, "glass")
+    d.lives("sheep", (2, 2, 2))
+    # what falls on the grass is taken in through it by a cart
+    d.put(2, 0, 2, "rail[shape=east_west,waterlogged=false]")
+    d.carts[2, 0, 2] = "hopper_minecart"
+    d.stone((1, 0, 2), (3, 0, 2))
+    d.hopper(2, -1, 2, "south")
+    d.chest(2, -1, 3, "south")
+    return d
+
+
+def honey_farm() -> Drawing:
+    """A comparator reads the hive: full, its signal gets as far as the dispenser, which takes the comb with shears."""
+    d = Drawing()
+    d.put(4, 1, 2, "beehive[facing=south,honey_level=0]")
+    d.comparator(3, 1, 2, "west")
+    d.dust((2, 1, 2), (2, 1, 1), (2, 1, 0))
+    d.stone((3, 1, 0), (4, 1, 0), (4, 0, 1))
+    d.dust((3, 2, 0), (4, 2, 0))
+    d.put(4, 1, 1, "dispenser[facing=south,triggered=false]", (0, "shears", 1))
+    d.hopper(4, 0, 2, "east")
+    d.chest(5, 0, 2, "east")
+    for x, z, flower in ((3, 6, "poppy"), (4, 7, "dandelion"), (5, 6, "cornflower"), (4, 5, "poppy")):  # fmt: skip
+        d.put(x, 0, z, "grass_block[snowy=false]")
+        d.put(x, 1, z, flower)
+    d.lives("bee", (3, 1, 4), (4, 1, 4), (5, 1, 4))
+    return d
+
+
+def egg_farm() -> Drawing:
+    """Hens on a hopper: it takes their eggs into a chest."""
+    d = Drawing()
+    d.hopper(1, 1, 1, "east")
+    d.chest(2, 1, 1, "east")
+    for y in (2, 3):
+        for x, z in ((0, 1), (2, 1), (1, 0), (1, 2)):
+            d.put(x, y, z, "glass")
+    d.lives("chicken", *[(1, 2, 1)] * 4)
+    return d
+
+
+def iron_farm() -> Drawing:
+    """Villagers in a pod call iron golems; water carries those onto campfires. It hangs high enough that none comes on the ground."""
+    d = Drawing()
+    up = 14
+    for z in range(0, 4):
+        # four blocks and no more: water gets too shallow to push a golem
+        for x in range(5, 9):
+            d.put(x, up, z, f"water[level={x - 5}]")
+            # one that came beside a wall would be stuck in it, and none comes on glass
+            d.put(x, up - 1, z, "glass" if x == 5 or z in (0, 3) else "smooth_stone")
+        for x in (9, 10):
+            # a step down, or what the golem drops would lie in the water before the fire
+            d.put(x, up - 1, z, "campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]")  # fmt: skip
+        d.put(11, up - 1, z, "glass")
+        d.hopper(10, up - 2, z, "west")
+        d.hopper(9, up - 2, z, "south" if z < 3 else "down")
+    d.chest(9, up - 3, 3, "east")
+    for x in (9, 10):
+        d.put(x, up - 1, -1, "glass")
+        d.put(x, up - 1, 4, "glass")
+    for y in (up, up + 1, up + 2):
+        for x in range(5, 11):
+            d.put(x, y, -1, "glass")
+            d.put(x, y, 4, "glass")
+        for z in range(0, 4):
+            d.put(4, y, z, "glass")
+            d.put(11, y, z, "glass")
+    # it stands on one leg, and the floor is too far down for a golem to appear there
+    d.stone(*[(6, y, 1) for y in range(2, up - 1)])
+    # the pod: five beds, five villagers and room to meet. They walk about on a full floor only, and golems do not
+    # come on glowstone. The roof leaves a villager room to climb into bed, but no golem room to come on one
+    for x in range(1, 8):
+        for z in range(5, 11):
+            edge = x in (1, 7) or z in (5, 10)
+            d.put(x, up, z, "glass" if edge else "glowstone")
+            for y in (up + 1, up + 2, up + 3):
+                if edge:
+                    d.put(x, y, z, "glass")
+            d.put(x, up + 4, z, "glass")
+    for x in range(2, 7):
+        d.put(x, up + 1, 8, "red_bed[facing=south,occupied=false,part=foot]")
+        d.put(x, up + 1, 9, "red_bed[facing=south,occupied=false,part=head]")
+        d.lives("villager", (x, up + 1, 6))
+    return d
+
+
+def crop_field() -> Drawing:
+    """A villager harvests the field, and hoppers under it take in what falls before that one picks it up."""
+    d = Drawing()
+    for x in range(0, 7):
+        for z in range(0, 7):
+            edge = x in (0, 6) or z in (0, 6)
+            if edge:
+                d.stone((x, 1, z))
+                d.put(x, 2, z, "glass")
+                d.put(x, 3, z, "glass")
+            elif (x, z) == (3, 3):
+                d.put(x, 1, z, "water[level=0]")
+            elif (x, z) == (5, 5):
+                d.put(x, 1, z, "composter[level=0]")
+            elif z in (1, 2):
+                d.put(x, 1, z, "farmland[moisture=7]")
+                d.put(x, 2, z, "wheat[age=7]")
+            else:
+                d.stone((x, 1, z))
+    for x in range(1, 6):
+        d.hopper(x, 0, 1, "east")
+        d.hopper(x, 0, 2, "north")
+    d.chest(6, 0, 1, "east")
+    d.lives("villager", (3, 2, 4))
+    return d
+
+
+def spawner_farm() -> Drawing:
+    """A spawner in a dark room: water washes the zombies into a shaft, and the fall kills them over a hopper."""
+    d = Drawing()
+    y = 25
+    for x in range(0, 11):
+        for z in range(0, 11):
+            wall = x in (0, 10) or z in (0, 10)
+            d.stone((x, y + 4, z))
+            for up in range(0, 4):
+                if wall:
+                    d.stone((x, y + up, z))
+            if wall:
+                d.stone((x, y - 1, z))
+            elif x < 9:
+                d.stone((x, y - 1, z))
+                d.put(x, y, z, f"water[level={x - 1}]")
+            elif z < 9:
+                d.put(x, y - 1, z, f"water[level={z - 1}]")
+                d.stone((x, y - 2, z))
+    d.spawner(5, y + 1, 5, "zombie")
+    for down in range(1, y - 1):
+        for x, z in ((8, 9), (10, 9), (9, 8), (9, 10)):
+            if (x, down, z) not in d.cells:
+                d.stone((x, down, z))
+    d.hopper(9, 0, 9, "east")
+    d.chest(10, 0, 9, "east")
+    return d
+
+
 MACHINES = {
     "box_emptier": box_emptier,
     "box_filler": box_filler,
     "brewer": brewer,
     "cart_line": cart_line,
     "mob_grinder": mob_grinder,
+    "wool_farm": wool_farm,
+    "honey_farm": honey_farm,
+    "egg_farm": egg_farm,
+    "iron_farm": iron_farm,
+    "crop_field": crop_field,
+    "spawner_farm": spawner_farm,
 }
 
 

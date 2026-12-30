@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +28,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
  * their names, the same with one part missing, and machines out of the tower and the giant base ({@code scripts/cut-build.py}).
  */
 public final class PurposeTests {
-    private static final int SETTLE = 60, LONG = 30_000, SHORT = 6_000;
+    private static final int SETTLE = 60, GROWN = 80_000, LONG = 30_000, SHORT = 6_000;
     private static final Cell ORIGIN = new Cell(3, 1, 3);
 
     /** What came of one thing a machine is for. */
@@ -69,6 +70,7 @@ public final class PurposeTests {
             if (game.getTick() < SETTLE) return;
             if (now[0] == null || now[0].over()) {
                 if (left.isEmpty()) {
+                    yard.leave();
                     System.out.println("PURPOSE " + name + " " + game.getTick() + " ticks: " + String.join(" | ", told.stream().map(Told::toString).toList()));
                     if (!right.test(told)) {
                         for (var d : yard.near(ORIGIN, 60)) System.out.println("LIES " + name + " " + d);
@@ -446,6 +448,90 @@ public final class PurposeTests {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void cartLineWithoutACart(GameTestHelper game) {
         tells(game, "cart_line without a cart", machine("cart_line"), false, yard -> yard.carts(ORIGIN.offset(1, 3, 2)).forEach(cart -> cart.discard()), "item mover WORKS");
+    }
+
+    // ---- machines that do nothing unless somebody lives in them
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void woolFarm(GameTestHelper game) {
+        own(game, "wool_farm", Map.of(), "farm WORKS");
+    }
+
+    /** Nothing sees the sheep eat. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenWoolFarm(GameTestHelper game) {
+        own(game, "wool_farm", Map.of(new Cell(1, 3, 1), "minecraft:stone"), "farm FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void honeyFarm(GameTestHelper game) {
+        own(game, "honey_farm", Map.of(), "farm WORKS");
+    }
+
+    /** Nothing tells it that the hive is full. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenHoneyFarm(GameTestHelper game) {
+        own(game, "honey_farm", Map.of(new Cell(1, 2, 2), "minecraft:air"), "farm FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void eggFarm(GameTestHelper game) {
+        own(game, "egg_farm", Map.of(), "farm WORKS");
+    }
+
+    /** The eggs stay where they are laid. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenEggFarm(GameTestHelper game) {
+        own(game, "egg_farm", Map.of(new Cell(1, 1, 1), "minecraft:stone"), "farm FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = GROWN)
+    public void ironFarm(GameTestHelper game) {
+        own(game, "iron_farm", Map.of(), "farm WORKS", "mob farm WORKS");
+    }
+
+    /** Villagers that nowhere sleep call no golem; one that is let in dies all the same. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = GROWN)
+    public void ironFarmWithoutBeds(GameTestHelper game) {
+        Map<Cell, String> gone = new HashMap<>();
+        for (int x = 1; x <= 5; x++) for (int z = 9; z <= 10; z++) gone.put(new Cell(x, 14, z), "minecraft:air");
+        own(game, "iron_farm", gone, "farm FAILS", "mob farm WORKS");
+    }
+
+    /** Nothing hurts the golems any more. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = GROWN)
+    public void ironFarmWithoutFires(GameTestHelper game) {
+        Map<Cell, String> gone = new HashMap<>();
+        for (int x = 8; x <= 9; x++) for (int z = 1; z <= 4; z++) gone.put(new Cell(x, 12, z), "minecraft:stone");
+        own(game, "iron_farm", gone, "farm FAILS", "mob farm FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void cropField(GameTestHelper game) {
+        own(game, "crop_field", Map.of(), "farm WORKS");
+    }
+
+    /** Nothing leads to the chest: the first row of hoppers is gone, through which the second goes. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenCropField(GameTestHelper game) {
+        own(game, "crop_field", Map.of(new Cell(1, 1, 1), "minecraft:stone", new Cell(2, 1, 1), "minecraft:stone", new Cell(3, 1, 1), "minecraft:stone", new Cell(4, 1, 1), "minecraft:stone", new Cell(5, 1, 1), "minecraft:stone"), "farm FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:tower", maxTicks = LONG)
+    public void spawnerFarm(GameTestHelper game) {
+        own(game, "spawner_farm", Map.of(), "mob farm WORKS");
+    }
+
+    /** They die, and what they drop stays where it is. */
+    @GameTest(structure = "mcb-gametest:tower", maxTicks = LONG)
+    public void spawnerFarmWithoutItsHopper(GameTestHelper game) {
+        own(game, "spawner_farm", Map.of(new Cell(9, 1, 9), "minecraft:stone"), "mob farm FAILS");
+    }
+
+    /** Too light for a zombie to come out of the spawner. */
+    @GameTest(structure = "mcb-gametest:tower", maxTicks = LONG)
+    public void spawnerFarmWithTheLightsOn(GameTestHelper game) {
+        own(game, "spawner_farm", Map.of(new Cell(3, 29, 3), "minecraft:glowstone", new Cell(7, 29, 3), "minecraft:glowstone", new Cell(3, 29, 7), "minecraft:glowstone", new Cell(7, 29, 7), "minecraft:glowstone", new Cell(5, 29, 5), "minecraft:glowstone"), "mob farm FAILS");
     }
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
