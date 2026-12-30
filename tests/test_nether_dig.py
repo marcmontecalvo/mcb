@@ -55,6 +55,7 @@ def nether(digger, deck=60, ground=30, long=LONG, wide=WIDE, more=6):
     d.sky, d.brim = digger.limits(d.where, deck)
     d.west, d.north, d.east, d.south = 0, 0, long, wide
     d.lanes, d.moves, d.heights, d.cleared, d.dug, d.mended = 4, 0, [], 0, 0, 0
+    d.bailed = 0
     d.rows, d.taken, d.saved, d.length = {}, set(), set(), long - 8
     for y in range(128):
         kind = digger.AIR
@@ -372,10 +373,44 @@ def test_headroom_leaves_debris_that_is_out_of_the_way(digger):
 
 
 def test_the_line_goes_through_an_older_hole(digger, dig):
-    """Beside one there is nothing left over the bedrock, neither in the line nor behind it."""
+    """Beside one there is nothing left over the bedrock."""
     for y in range(1, 90):
         for z in (-2, -1):
             dig.rows[y, z][6 + 10] = digger.AIR
     assert dig.moat() > 0
     assert "setblock 10 1 -2 minecraft:lava" not in dig.played["springs"]
     assert "setblock 10 0 -2 minecraft:lava" not in dig.played["springs"]
+
+
+def test_lava_that_no_wiper_gets_at_is_bailed_out(digger, dig):
+    dig.rows[9, 3][6 + 30] = digger.LAVA
+    dig.rows[4, 0][6 + 39] = digger.LAVA
+    dig.rows[9, 4][6 + 30] = digger.FLOWING  # runs off by itself
+    dig.rows[9, -1][6 + 30] = digger.LAVA  # the line
+    assert dig.bail() == 2
+    assert sorted(dig.played["bail"]) == [
+        "setblock 30 9 3 minecraft:air",
+        "setblock 39 4 0 minecraft:air",
+    ]
+
+
+def test_the_rock_under_it_is_dug_then(digger, dig):
+    """TNT does nothing in a corner full of lava, so the dig goes on after that."""
+    dig.a = SimpleNamespace(**vars(dig.a), minutes=1, resume=True, nether=True, ticks=9)
+    dig.a.wet, dig.a.slow, dig.a.least, dig.a.lost = 0.05, 3.5, 0.5, 4
+    dig.seen, dig.area, dig.lost = {"solid": 100, "flowing": 0}, LONG * WIDE, 0
+    dig.rows[9, 3][6 + 30] = digger.LAVA
+    told, springs = [], [1, 0]
+    dig.tell = lambda did, **more: told.append(did)
+    dig.look = lambda: None
+    dig.wall, dig.headroom, dig.plug, dig.wipe = set, int, int, int
+    dig.mend, dig.carts = int, lambda: 8
+    dig.levels = lambda shift: [60] * 4
+    dig.flying = lambda: dig.heights
+    dig.raise_deck = lambda: setattr(dig, "heights", [60] * 4)
+    dig.lower_deck = lambda: setattr(dig, "heights", [])
+    dig.shift = 0
+    dig.bail = lambda: springs.pop(0)
+    assert dig.dig() == "nothing more to be had"
+    assert told.count("bailed") == 1 and not springs
+    assert told.index("bailed") < len(told) - 2 and told[-1] == "tnt"

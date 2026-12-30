@@ -199,6 +199,7 @@ class Dig:
         self.flown, self.sprinted, self.moves, self.wiped = 0, 0.0, 0, 0
         self.cleared = self.plugged = self.lost = 0
         self.wet = self.mended = self.scooped = self.dug = 0
+        self.bailed = 0
         self.heights, self.first, self.shift = [], self.north + 2, 0  # of the deck
         self.niches = self.dams = self.ice = 0
         self.taken = set()  # debris that was in the way of the machines
@@ -355,6 +356,21 @@ class Dig:
                 ]
         eater.play(self.rcon, dry=stop)
         self.fly(1500)
+
+    def bail(self) -> int:
+        """Takes out the lava springs that no wiper gets at, as a player does with a bucket: pools in the corners, where
+        a wiper has no room. TNT does nothing to the rock under them as long as they are there. Gives how many."""
+        box = self.world(self.where.base, self.sky)
+        out = [
+            f"setblock {box.x0 + x} {y} {z} minecraft:air"
+            for (y, z), row in box.rows.items()
+            for x, k in enumerate(row)
+            if k == LAVA
+        ]
+        if out:
+            eater.play(self.rcon, bail=out)
+        self.bailed += len(out)
+        return len(out)
 
     def headroom(self) -> int:
         """Digs out what is in the way of the first deck and so close under it that TNT would go off beside the machines.
@@ -821,6 +837,7 @@ class Dig:
             self.lower_deck()
         more = {}
         if self.a.nether:
+            self.bail()  # a strip that is done may have a pool left
             self.dry_up()
             seen = bare(
                 self.world(self.where.base, self.sky, more=1).rows, self.west - 1
@@ -847,6 +864,7 @@ class Dig:
             wipers=self.wiped,
             plugged=self.plugged,
             scooped=self.scooped,
+            bailed=self.bailed,
             dug_for_room=self.dug,
             dug_for_wipers=self.niches,
             blocks_behind_wipers=self.dams,
@@ -925,7 +943,13 @@ class Dig:
                     loose=self.cleared,
                 )
             elif idle > 1:
-                return "nothing more to be had"
+                bailed = self.bail() if a.nether else 0
+                if not bailed:
+                    return "nothing more to be had"
+                self.fly(300)  # for what still runs to run off
+                self.look()
+                self.tell("bailed", bailed=bailed)
+                idle = 0
         return "out of time"
 
 
