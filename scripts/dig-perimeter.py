@@ -202,6 +202,7 @@ class Dig:
         self.heights, self.first, self.shift = [], self.north + 2, 0  # of the deck
         self.niches = self.dams = self.ice = 0
         self.taken = set()  # debris that was in the way of the machines
+        self.saved = set()  # and what they flew over instead
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -362,8 +363,14 @@ class Dig:
         out, solid = [], 0
         for (y, z), row in box.rows.items():
             solid += sum(row.translate(STANDS))
-            self.taken |= {(box.x0 + x, y, z) for x, k in enumerate(row) if k == DEBRIS}
-            for run in re.finditer(rb"[^\0]+", row):
+            # debris that hangs clear of the machines is no bed for TNT to go off on
+            clear = y < self.deck - 8
+            way = rb"[^\0%c]+" % DEBRIS if clear else rb"[^\0]+"
+            if not clear:
+                self.taken |= {
+                    (box.x0 + x, y, z) for x, k in enumerate(row) if k == DEBRIS
+                }
+            for run in re.finditer(way, row):
                 a, b = box.x0 + run.start(), box.x0 + run.end() - 1
                 out.append(f"fill {a} {y} {z} {b} {y} {z} minecraft:air")
         if out:
@@ -514,7 +521,7 @@ class Dig:
             if y >= self.where.floor:
                 left[w] += sum(row.translate(STANDS)) - row.count(BEDROCK)
         rim = min(RIM, self.a.wide // 4)
-        out = []
+        out, self.over = [], set()
         for i in range(self.lanes - shift):
             z = self.north + 2 + 3 * shift + i * eater.PITCH
             first = min(max(z - 9, self.north + rim), self.south - rim - 6)
@@ -534,13 +541,38 @@ class Dig:
             # some lanes break on small mounds. Higher up they would not, but 1,000 by 1,000 went down slower that way
             hills = min(tops[99] + CLEARANCE, tops[50] + FALL - 8)
             y = max(tops[95] + CLEARANCE, tops[99] + 10, hills, self.where.lowest)
-            out.append(y if self.deck is None else min(y, self.deck))
+            if self.deck is not None:
+                y = min(y, self.deck)
+                y = self.over_debris(y, z, shift, min(tops[50] + FALL, self.deck))
+            out.append(y)
         return out
+
+    def in_the_way(self, y: int, z: int, shift: int) -> list[tuple[int, int, int]]:
+        """The debris that ``room`` would take away for a lane at ``y`` whose rows begin before ``z``."""
+        out = []
+        for row in range(max(z - 1, self.north), min(z + eater.PITCH - 1, self.south)):
+            wall = row < self.north + 7 or row > self.south - 8
+            for h in range(y - 14 * shift - 3 if shift else y - 8, y + 5):
+                kinds = self.box.rows.get((h, row), b"")
+                for x in (x for x, k in enumerate(kinds) if k == DEBRIS):
+                    dug = y - 8 <= h and (wall or not 12 <= x < len(kinds) - 12)
+                    if dug or y - 14 * shift - 3 <= h < y + 2:
+                        out.append((self.west + x, h, row))
+        return out
+
+    def over_debris(self, y: int, z: int, shift: int, highest: int) -> int:
+        """The lowest height from ``y`` on where a lane has no debris in its way, or ``y`` if its TNT would go off too high."""
+        for higher in range(y, highest + 1):
+            if not self.in_the_way(higher, z, shift):
+                self.over |= set(self.in_the_way(y, z, shift))
+                return higher
+        return y
 
     def raise_deck(self) -> None:
         """Every fourth deck has a lane less and lies three rows on: near the two ends TNT falls from half the lanes only."""
         self.shift = shift = int(self.moves % 4 == 3)
         self.heights = self.levels(shift)
+        self.saved |= self.over
         self.first = self.north + 2 + 3 * shift
         eater.play(self.rcon, room=self.room(shift))
         eater.put_up(self.rcon, self.west + 2, self.heights, self.first, self.length)
@@ -801,6 +833,7 @@ class Dig:
             more = {
                 "debris_to_be_seen": len(seen),
                 "debris_in_the_way": len(self.taken),
+                "debris_flown_over": len(self.saved),
                 "debris_gone": ore - self.seen["debris"],
                 "headroom": self.space,
             }

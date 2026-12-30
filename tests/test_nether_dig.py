@@ -55,7 +55,7 @@ def nether(digger, deck=60, ground=30, long=LONG, wide=WIDE, more=6):
     d.sky, d.brim = digger.limits(d.where, deck)
     d.west, d.north, d.east, d.south = 0, 0, long, wide
     d.lanes, d.moves, d.heights, d.cleared, d.dug, d.mended = 4, 0, [], 0, 0, 0
-    d.rows, d.taken = {}, set()
+    d.rows, d.taken, d.saved, d.length = {}, set(), set(), long - 8
     for y in range(128):
         kind = digger.AIR
         if y < 5 or y > 122:
@@ -300,3 +300,72 @@ def test_debris_in_the_way_of_the_machines_is_written_down(digger, dig):
     assert sorted(dig.taken) == [(1, 40, 9), (20, 45, 5)]
     dig.room(1)
     assert sorted(dig.taken) == [(1, 40, 9), (20, 33, 9), (20, 45, 5)]
+
+
+@pytest.fixture
+def low(digger):
+    """The last layers: the ground is down at y 10, and lanes fly as low as they may."""
+    d = nether(digger, deck=90, ground=10)
+    d.box = d.world(0, d.sky)
+    d.box.rows = {  # without the ceiling, which is gone by then
+        (y, z): bytearray(row if y < 90 else len(row))
+        for (y, z), row in d.box.rows.items()
+    }
+    yield d
+    digger.eater.play = d.real_play
+
+
+def taken(dig, shift):
+    dig.taken, dig.shift, dig.first = set(), shift, dig.north + 2 + 3 * shift
+    dig.heights = dig.levels(shift)
+    dig.room(shift)
+    return dig.taken
+
+
+def test_a_lane_flies_over_debris_that_hangs_in_its_way(digger, low):
+    from region_blocks import DEBRIS
+
+    assert set(low.levels(0)) == {45}
+    low.box.rows[43, 9][20] = DEBRIS
+    assert low.levels(0) == [45, 47, 45, 45]
+    assert not taken(low, 0)
+    low.box.rows[43, 9][20] = digger.AIR
+    low.box.rows[43, 9][1] = DEBRIS  # at the wall more is dug
+    assert low.levels(0) == [45, 52, 45, 45]
+    assert not taken(low, 0)
+
+
+def test_a_shifted_deck_flies_higher_over_it(digger, low):
+    from region_blocks import DEBRIS
+
+    low.box.rows[35, 12][20] = DEBRIS
+    assert low.levels(1) == [45, 53, 45]
+    assert not taken(low, 1)
+    digger.eater.put_up, real = lambda *a: None, digger.eater.put_up
+    low.moves = 3  # the next deck is a shifted one
+    low.raise_deck()
+    digger.eater.put_up = real
+    assert low.saved == {(20, 35, 12)}
+
+
+def test_debris_too_high_to_fly_over_is_taken_and_written_down(digger, low):
+    from region_blocks import DEBRIS
+
+    low.box.rows[44, 12][20] = DEBRIS
+    assert low.levels(1) == [45, 62, 45]
+    low.box.rows[60, 12][20] = DEBRIS  # TNT from over that would not get down
+    assert low.levels(1) == [45, 45, 45]
+    assert taken(low, 1) == {(20, 44, 12)}
+
+
+def test_headroom_leaves_debris_that_is_out_of_the_way(digger):
+    from region_blocks import DEBRIS
+
+    d = nether(digger, deck=60, ground=39)
+    d.rows[37, 5][6 + 20] = d.rows[53, 5][6 + 20] = DEBRIS
+    d.headroom()
+    lines = d.played["headroom"]
+    digger.eater.play = d.real_play
+    assert "fill 0 37 5 19 37 5 minecraft:air" in lines
+    assert "fill 21 37 5 39 37 5 minecraft:air" in lines
+    assert d.taken == {(20, 53, 5)}
