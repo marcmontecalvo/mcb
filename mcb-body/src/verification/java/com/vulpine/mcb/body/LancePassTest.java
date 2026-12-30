@@ -45,7 +45,8 @@ public final class LancePassTest {
         check(shot(Move.CHARGE, 4.8, RUN, 0, 10, true) == Move.WAIT, "then it stands off where it is");
         check(shot(Move.CHARGE, 4.8, RUN, -.4, 10, true) == Move.CHARGE, "or runs after one the hit sends off");
         check(shot(Move.WAIT, 3.5, 0, -.3, 9, false) == Move.WAIT, "while the knock carries it off");
-        check(shot(Move.WAIT, 5.6, 0, 0, 8, false) == Move.WAIT, "until the spear counts again");
+        check(shot(Move.WAIT, 5, 0, 0, 9, false) == Move.WAIT, "until the spear counts again");
+        check(shot(Move.WAIT, 5.6, 0, 0, 8, false) == Move.CHARGE, "or will as the run gets there");
         check(shot(Move.WAIT, 5.6, 0, 0, 0, false) == Move.CHARGE, "and charges");
         check(shot(Move.WAIT, 4, 0, 0, 0, false) == Move.CHARGE && leap(4, 0, 0, 0), "from nearer with a jump");
         check(shot(Move.WAIT, 2.2, 0, 0, 0, false) == Move.JAB, "too near for that: the jab");
@@ -57,6 +58,13 @@ public final class LancePassTest {
         check(!leap(4.4, RUN, -.07, 5), "never while a touch does not count");
         check(leap(9.5, RUN, -.07, 0), "far off in hops");
         check(!leap(4.9, RUN, 0, 0), "one that stands is met at a run");
+        // logged live, the game's own contacts: 24 of 56 came too slow and spent the charge
+        check(LancePass.touches(4.89, 5.58 / 20) && !LancePass.touches(4.89, 0), "a moving body reaches on by its last move");
+        check(!LancePass.touches(4.7, -RUN), "backing off takes nothing from it");
+        check(!low(5.58, -1.37), "run after one that backs off: the point stays up");
+        check(!low(4.62, -.76) && !low(0, 0), "and in a glide, and standing");
+        check(low(8.23, -1.39) && low(5.61, 2.68), "it comes down in the jump, and for one that comes");
+        check(leap(5.4, RUN, -.07, 0), "the jump reaches that much further too");
         passes(ZOMBIE);
         passes(VINDICATOR);
         System.out.println("LancePassTest ok");
@@ -64,6 +72,11 @@ public final class LancePassTest {
 
     private static boolean leap(double eye, double speed, double coming, int readyIn) {
         return LancePass.leap(new View(Move.CHARGE, eye, speed, coming, .1, true, readyIn, FAST, false, true));
+    }
+
+    /** Blocks a second, as logged. */
+    private static boolean low(double speed, double coming) {
+        return LancePass.low(new View(Move.CHARGE, 4.5, speed / 20, coming / 20, .1, true, 0, FAST, false, true));
     }
 
     private static Move shot(Move was, double eye, double speed, double coming, int readyIn, boolean hit) {
@@ -80,7 +93,7 @@ public final class LancePassTest {
             move = LancePass.decide(new View(move, eye, v, pace, pace, true, Math.max(0, Math.max(12 - tick, touched + 10 - tick)), FAST, hit, true));
             hit = false;
             double run = move == Move.CHARGE ? LancePass.PUSH : move == Move.RUN ? -LancePass.PUSH * (LancePass.leaps(pace) ? 1.27 : 1) : 0;
-            if (move != Move.RUN && eye <= LancePass.REACH && tick >= 12 && tick - touched >= 10) {
+            if (move != Move.RUN && LancePass.touches(eye, v) && tick >= 12 && tick - touched >= 10) {
                 touched = tick;
                 hit = v + pace >= FAST;
                 check(hit, "a touch too slow at tick " + tick + ", pace " + pace);

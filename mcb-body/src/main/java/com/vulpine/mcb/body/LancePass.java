@@ -16,8 +16,10 @@ final class LancePass {
 
     /** Mobs this near are run from and charged at; farther off the plain charge ({@link LanceLogic}) goes for the target. */
     static final double NEAR = 10;
-    /** The gap (eye to box) at which the spear touches: its range and the game's margin. */
+    /** The gap (eye to box) at which the spear of a body that stands touches: its range and the game's margin. */
     static final double REACH = 4.625;
+    /** Over the speed that hurts: the look is not quite along the way. */
+    static final double SURE = .005;
     /** Nearer than this a charge has touched and not hurt: what is left of the way would end in their reach. */
     static final double OFF = 3.5;
     /** Mobs faster than this (blocks a tick) are only outrun in sprint jumps; from slower ones a jump just overshoots. */
@@ -46,14 +48,26 @@ final class LancePass {
     record View(Move was, double eye, double speed, double coming, double pace, boolean onGround, int readyIn, double fast,
                 boolean hit, boolean open) {}
 
+    /** Whether the spear touches: the game lets it reach on by the body's last move (ProjectileUtil.getHitEntitiesAlong). */
+    static boolean touches(double eye, double speed) { return eye <= REACH + Math.max(0, speed); }
+
+    /**
+     * Whether the point is down this tick. At an archer it is held up, over the head, until a touch would hurt: the look's
+     * tilt changes nothing about the way the body runs, and a touch that comes too slow would spend the charge.
+     */
+    static boolean low(View v) { return v.speed() + v.coming() >= v.fast() + SURE; }
+
     static boolean leaps(double pace) { return pace > FAST; }
 
-    /** Whether a run at a mob from here, still out of the spear's reach, first touches it with the spear ready and fast enough. */
+    /**
+     * Whether a run at a mob from here, still out of the spear's reach, first touches it fast enough and not too near. What
+     * the spear reaches before it is ready does not count, for good or ill (logged live: the first touch is at use tick 12).
+     */
     static boolean lands(double eye, double speed, double coming, int readyIn, double fast) {
-        if (eye <= REACH) return false;
+        if (touches(eye, speed)) return false;
         double gap = eye, v = speed;
         for (int tick = 0; tick < 60; tick++) {
-            if (gap <= REACH) return tick >= readyIn && v + coming >= fast;
+            if (tick >= readyIn && touches(gap, v)) return gap >= OFF && v + coming >= fast;
             v = v * KEPT + PUSH;
             gap -= v + coming;
         }
@@ -82,7 +96,7 @@ final class LancePass {
      */
     static boolean leap(View v) {
         double run = v.speed() * KEPT + PUSH, hop = run + CritForecast.SPRINT_JUMP, at = v.eye() - hop - v.coming();
-        if (at <= REACH) return v.readyIn() <= 1 && run + v.coming() < v.fast() && hop + v.coming() >= v.fast() && at >= LanceLogic.NEAR;
+        if (touches(at, hop)) return v.readyIn() <= 1 && run + v.coming() < v.fast() && hop + v.coming() >= v.fast() && at >= LanceLogic.NEAR;
         return PUSH / (1 - KEPT) + v.coming() < v.fast() && v.eye() > REACH + HOP;
     }
     static Move decide(View v) {

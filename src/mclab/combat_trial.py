@@ -446,10 +446,13 @@ def summarize(events: list[dict]) -> dict:
     smash_log: list = []  # each launch: how high it rose, the fall at the blow
     pushes, push_log = 0, []  # wind charges thrown at mobs, and where each went
     killed_by = None
+    left = None  # who was still around as the last defence ended, nearest first
     for event in events:
         data = event.get("data") or {}
         if event.get("type") == "defense":
             actions.append(data.get("action"))
+        elif event.get("type") == "defense_end":
+            left = data.get("left")
         elif event.get("type") == "defense_step":
             steps += 1
             for key in STEP_SUMS:
@@ -515,6 +518,8 @@ def summarize(events: list[dict]) -> dict:
         out["hurt_by"] = {k: round(v, 1) for k, v in sorted(hurt.items())}
     if killed_by is not None:
         out["killed_by"] = killed_by
+    if left:
+        out["left"] = left
     return out
 
 
