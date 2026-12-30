@@ -2104,3 +2104,14 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
   file small.
 - **A known place comes before exploring, also one further off than the search goes.** A player who knows of a wood walks to it.
 - **A bot stores only when it is told to.** Whoever asks a bot for 16 logs usually wants them handed over.
+
+## Big builds in survival (December 29, #105)
+
+- **What the crew knows of the site may be 100 ticks old.** One map of the walks for all, made again at most that often, instead of a search for
+  each body and each far cell. A walk that has been built over since fails as any walk does; a cell that has come into reach is found by the body
+  itself. With exact answers the bots of the mansion stood thinking for up to 80% of their time.
+- **A place with no way out is remembered, not looked into again.** Only a block that changes beside it makes the crew look, from that block on.
+- **The parts stay cut by all the work left.** Cutting them by the work that is ready (twice tried in the simulator, 70,000 and 73,000 blocks into
+  the mansion) was no faster: what is ready then is a few dozen cells anywhere on the site.
+- **Boxes stay where they were set down.** Whoever handed them out knows best where they go next.
+- **More scaffolding does not help.** With 1,200 more in the chests the same stretch went no faster.
