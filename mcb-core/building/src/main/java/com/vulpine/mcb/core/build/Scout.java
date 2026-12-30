@@ -610,13 +610,17 @@ final class Scout {
         List<BuildTask> own = new ArrayList<>();
         List<BuildTask> trade = new ArrayList<>();
         boolean elsewhere = false;
+        Inventory inv = other.inventory();
         for (BuildTask t : work.pool().tasks()) {
+            // what lies out of its reach only says whether it has work elsewhere: once is enough (a large site has
+            // thousands of cells ready, and a crew of eight asked this of seven teammates)
+            if (elsewhere && !LocalOrder.near(t, other.pose().cell())) continue;
             if (crew.guarded().contains(t.cell()) || crew.deferrals.deferred(t.cell(), look.tick)) continue;
             if (crew.claims().heldByOther(ClaimKey.cell(t.cell()), other.id(), look.tick)) continue;
-            if (!peerFit(look, other, t)) continue;
+            if (!peerFit(look, other, inv, t)) continue;
             boolean ours = look.assignment == null || crew.supplies.mine(look.assignment, t, other.id())
                 || crew.supplies.canHelp(look.assignment, t, other.id());
-            boolean here = LocalOrder.fromHere(crew, work, t, other.pose().cell(), other.inventory(), look.tick)
+            boolean here = LocalOrder.fromHere(crew, work, t, other.pose().cell(), inv, look.tick)
                 && peerOpens(work, look, other, t) && peerInPlace(work, look, other, t);
             if (here) (ours ? own : trade).add(t);
             else if (ours && LocalOrder.layerOk(work, t)) elsewhere = true;
@@ -689,9 +693,10 @@ final class Scout {
             Cell otherFeet = other.pose().cell();
             if (otherFeet.equals(look.feet)) continue;
             List<BuildTask> ask = new ArrayList<>();
+            Inventory inv = other.inventory();
             for (BuildTask t : tasks) {
                 if (look.peerReached.contains(t.cell())) continue;
-                if (!peerFit(look, other, t)) continue;
+                if (!peerFit(look, other, inv, t)) continue;
                 if (peerInPlace(work, look, other, t)) {
                     look.peerReached.add(t.cell());
                     continue;
@@ -718,16 +723,16 @@ final class Scout {
      * The teammate is the kind of body that could do the task at all, wherever it stood: it carries what it takes (or its
      * share), is not shut in a pocket whose way out the task is not part of, and nothing of the task is in its way.
      */
-    private static boolean peerFit(Search look, Body other, BuildTask t) {
+    private static boolean peerFit(Search look, Body other, Inventory inv, BuildTask t) {
         Crew crew = look.crew;
-        if (!LocalOrder.affordable(t, other.inventory())) return false;
+        if (!LocalOrder.affordable(t, inv)) return false;
         if (look.assignment != null
             && !crew.supplies.mine(look.assignment, t, other.id())
             && !crew.supplies.canHelp(look.assignment, t, other.id())
             && !crew.supplies.canTrade(look.assignment, t, other)) return false;
         ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
         if (climb != null && look.egress.shut(other.pose().cell()) && !climb.cells().contains(t.cell())) return false;
-        if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(other.inventory(), t.cell())) return false;
+        if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(inv, t.cell())) return false;
         if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) return false;
         if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) return false;
         return t.kind() != BuildTask.Kind.SCAFFOLD || crew.scaffolding.ownerOf(t.cell()) == null
