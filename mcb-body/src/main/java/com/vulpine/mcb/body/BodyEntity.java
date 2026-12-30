@@ -71,8 +71,11 @@ final class BodyEntity {
 
     /** Whether a mob of a kind that is left be until it is wronged is after a player, a body or a person. */
     static boolean angry(Entity e) {
-        return e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() instanceof net.minecraft.world.entity.player.Player
-                && Hostiles.WHEN_ANGRY.contains(typeId(e));
+        return afterPlayer(e) && Hostiles.WHEN_ANGRY.contains(typeId(e));
+    }
+
+    static boolean afterPlayer(Entity e) {
+        return e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() instanceof net.minecraft.world.entity.player.Player;
     }
 
     static boolean hostile(Entity e) { return Hostiles.isHostile(typeId(e)) || angry(e); }

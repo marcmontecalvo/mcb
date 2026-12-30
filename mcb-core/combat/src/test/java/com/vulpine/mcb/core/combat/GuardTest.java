@@ -32,6 +32,18 @@ class GuardTest {
     private static final DefensePolicy POLICY = DefensePolicy.DEFAULT;
     private static final Point BASE = new Point(20, 64, 0);
 
+    /** A blaze shoots from as far as 48 blocks: once it is after somebody it is a threat, though nothing else would be from there. */
+    @Test
+    void anArcherThatIsShootingIsAThreatFromAsFarAsAFightReaches() {
+        var calm = new Sighting("b", M + "blaze", null, new Point(28.5, 64, 0.5), null, 1, false);
+        var shooting = new Sighting("b", M + "blaze", null, new Point(28.5, 64, 0.5), null, 1, true);
+        var walking = new Sighting("z", M + "zombie", null, new Point(28.5, 64, 0.5), null, 1, true);
+        assertEquals(List.of(), Guard.threats(List.of(calm, walking), HERE, POLICY, kit("iron_sword"), false));
+        var threats = Guard.threats(List.of(shooting), HERE, POLICY, kit("iron_sword"), false);
+        assertEquals(1, threats.size());
+        assertEquals(28, Guard.fightRadius(threats, POLICY));
+    }
+
     private static Sighting mob(String kind, double x, String uuid) {
         return new Sighting(uuid == null ? kind + "-" + x : uuid, M + kind, null, new Point(x, 64.0, 0.5));
     }
