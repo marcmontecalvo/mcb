@@ -106,7 +106,8 @@ The dashboard follows one arena server for its live arena panel: set `MCLAB_AREN
 A long build in survival on a server of its own: `scripts/live-build.py --survival --along x --feet X Y Z`. Each bot gets iron tools, food,
 scaffolding and its share of the materials in full shulker boxes, in a row along x or z from `--feet`; nothing is given after that. Give the
 instance room for the crew (`max-players`) and heap for a wide site (5 GB for the mansion with ten bots). Stop the script with Ctrl-C and go on with
-`--go-on <job>`; the finished world stays up until you stop its server.
+`--go-on <job>`. A build that ended with cells left is taken up by the same bots, with what they still carry and the boxes on the
+site, by `--again <job>`. The finished world stays up until you stop its server.
 
 ## Action catalog
 

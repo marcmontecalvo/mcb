@@ -9,7 +9,8 @@ computer went down too, run it again with ``--go-on <job>``, which it prints at 
 build) stop and kill the server on purpose, to check just that; ``--check`` compares every block with the plan at the end.
 
 With ``--survival`` the crew builds on foot: each bot gets iron tools, food, scaffolding and its share of the materials in full
-shulker boxes, which it sets down beside the site. Nothing is given to it after that.
+shulker boxes, which it sets down beside the site. Nothing is given to it after that. A build that ended with cells left is taken up
+by the same bots, with what they still carry, by ``--again <job>``.
 """
 
 import argparse
@@ -38,6 +39,8 @@ CARRIED = [
     {"item": "minecraft:shears", "count": 1},
 ]
 POLL_S = 0.5
+# how far round the plan an ended build's boxes are looked for, and how many boxes and scaffolds a job is told of
+ROUND, MOST_BOXES, MOST_SCAFFOLDS = 12, 64, 4096
 AIRS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
 GONE = (OSError, http.client.HTTPException, TimeoutError)
 
@@ -129,7 +132,7 @@ class Build:
         self.args, self.folder = args, folder
         self.job = args.go_on or f"live-{uuid.uuid4().hex[:6]}"
         x, y, z = args.feet or [args.origin[0] - 4, args.origin[1], args.origin[2]]
-        tag = self.job[-6:]
+        tag = (args.again or self.job)[-6:]
         dx, dz = (2, 0) if args.along == "x" else (0, 2)
         self.bots = [
             Bot(folder, f"B{i}_{tag}", [x + dx * i, y, z + dz * i])
@@ -157,11 +160,13 @@ class Build:
         lab = Bridge(self.folder / "events-lab.sqlite3")
         lab.budget = None
         lab.synchronize()
-        kits = self.kits(plan)
+        kits = None if self.args.again else self.kits(plan)
         for bot in self.bots:
-            bot.enter(first=True)
-            kit(lab, player=bot.name, **next(kits))
+            bot.enter(first=kits is not None)
+            if kits is not None:
+                kit(lab, player=bot.name, **next(kits))
         lab.close()
+        found = self.standing(plan) if self.args.again else {}
         jobs_client.start_job(
             self.bots[0].bridge,
             self.job,
@@ -172,7 +177,34 @@ class Build:
             margin=1 if self.args.survival else 0,
             survives_restart=True,
             timeout=60,
+            **found,
         )
+
+    def standing(self, plan: dict) -> dict:
+        """What an ended build left round its site: its scaffolding and its boxes. The site itself is cleared already, and a
+        clearing now would fell the trees that were drawn."""
+        cells = build_plan.Template.from_build(plan, tuple(self.args.origin), 0).cells
+        low = [min(c[i] for c in cells) - (0 if i == 1 else ROUND) for i in range(3)]
+        high = [max(c[i] for c in cells) + ROUND for i in range(3)]
+        scaffolds, boxes = [], []
+        for box in jobs_client.dump_boxes([low, high]):
+            for x, y, z, state in (
+                c[:4]
+                for c in jobs_client.region_dump(self.bots[0].bridge, box)["cells"]
+            ):
+                name = state.split("[")[0]
+                if cells.get((x, y, z), "minecraft:air").split("[")[0] == name:
+                    continue
+                if name == "minecraft:scaffolding":
+                    scaffolds.append([x, y, z])
+                elif name.endswith("shulker_box") and (x, y, z) not in cells:
+                    boxes.append([x, y, z])
+        print(f"{len(scaffolds)} scaffolds and {len(boxes)} boxes stand", flush=True)
+        return {
+            "phase": "details",
+            "scaffolds": scaffolds[:MOST_SCAFFOLDS],
+            "supply_chests": boxes[:MOST_BOXES],
+        }
 
     def back(self) -> dict:
         """The server is up again: the same bots log in, and the build goes on with all of them."""
@@ -318,6 +350,11 @@ def parse(argv=None):
     parser.add_argument("--bots", type=int, default=10)
     parser.add_argument("--survival", action="store_true")
     parser.add_argument("--go-on", metavar="JOB")
+    parser.add_argument(
+        "--again",
+        metavar="JOB",
+        help="that build has ended with cells left: its bots come back with what they have, and a new one does the rest",
+    )
     parser.add_argument("--stop-at", type=float)
     parser.add_argument("--kill-at", type=float)
     parser.add_argument("--check", action="store_true")

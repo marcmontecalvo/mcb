@@ -10,6 +10,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -37,9 +38,14 @@ public interface TaskSource {
         return out;
     }
 
-    /** A job that gave the house up: no cell of the template is work any more, only its temporary blocks. */
-    static Pool cleanupOnly(BuildBoard board, long version) {
-        return with(new Pool(version, List.of(), new LinkedHashMap<>(), false),
+    /**
+     * A job that gave the house up: its temporary blocks come down, and of the template only what has been taken out since
+     * is work, not what was {@code unbuilt} by then.
+     */
+    static Pool cleanupOnly(Plan plan, BuildBoard board, Set<Cell> unbuilt) {
+        List<BuildTask> holes = BuildOrder.pool(plan).tasks().stream()
+            .filter(t -> t.kind() == BuildTask.Kind.PLACE && !unbuilt.contains(t.cell())).toList();
+        return with(new Pool(plan.version(), holes, new LinkedHashMap<>(), false),
             Cleanup.actions(board.template(), board.world(), board.scaffolds().keySet()));
     }
 

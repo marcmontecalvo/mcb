@@ -146,6 +146,7 @@ final class Scaffolder {
             }
         }
         crew.scaffolding.add(plan);
+        crew.waysOutLeft.built(crew, plan);
         crew.ctx.hub().emit(crew.jobId, "job_tower", Map.of("body", plan.owner(), "for", plan.target().text(), "kind", plan.kind().name().toLowerCase(java.util.Locale.ROOT),
             "item", plan.item(), "foot", plan.cells().getFirst().text(), "blocks", plan.cells().size(),
             "scaffolding", most(crew), "chests_unread", crew.ledger().containers().stream().filter(c -> !c.known()).count()));
