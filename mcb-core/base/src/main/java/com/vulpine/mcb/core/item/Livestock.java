@@ -143,10 +143,10 @@ public final class Livestock {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    /** The snow a golem leaves where it walks is none of the build's to clear: it would only come back. */
-    public boolean trail(Cell c, String have) {
+    /** The snow a golem leaves where it walks is none of the build's to clear: it would only come back. No fence is needed for one, so it may be anywhere. */
+    public boolean trail(String have) {
         if (have == null || !have.startsWith("minecraft:snow[") || !"1".equals(BlockState.property(have, "layers"))) return false;
-        return heads.values().stream().flatMap(Collection::stream).anyMatch(h -> h.want.type().equals(Animal.SNOW_GOLEM) && roams(h, c));
+        return heads.values().stream().flatMap(Collection::stream).anyMatch(h -> h.want.type().equals(Animal.SNOW_GOLEM));
     }
 
     /** The grass there may have been eaten by a sheep that has come: it grows back from beside it, and is eaten again. */

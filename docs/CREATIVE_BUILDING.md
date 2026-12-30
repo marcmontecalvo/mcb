@@ -156,6 +156,7 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
   same step. Who is in the pen already counts. A bee or a squid is hatched on the floor under its cell. One that finds no room is named in
   `animals_left` and fails nothing. The snow a golem leaves behind it is let be, and so is
   the dirt where a sheep has eaten the grass.
+- **Water beside blue ice** is brittle ice in 26.4 the moment it is there (`Frost`). An older drawing's water counts as right when it has frozen.
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
 ## After a restart

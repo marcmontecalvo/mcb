@@ -88,6 +88,21 @@ class BuildBoardTest {
         assertEquals(Verdict.BREAK, kept.verdict(P));
     }
 
+    /** The game freezes it at once, however often it is taken out. */
+    @Test
+    void waterThatBlueIceFreezesIsLeftAlone() {
+        String water = "minecraft:water[level=0]", ice = "minecraft:brittle_ice[age=0]";
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        Cell far = new Cell(5, 1, 0);
+        cells.put(P, water);
+        cells.put(B, "minecraft:blue_ice");
+        cells.put(far, water);
+        MemoryWorld pond = new MemoryWorld().set(P, ice).set(B, "minecraft:blue_ice").set(far, ice);
+        BuildBoard cold = new BuildBoard(Template.of("t", P, new Cell(6, 1, 1), cells), BlockFacts.empty(), pond, new Box(new Cell(-1, 0, -1), new Cell(7, 6, 2)));
+        assertEquals(Verdict.OK, cold.verdict(P));
+        assertTrue(cold.verdict(far) != Verdict.OK, "nothing freezes it there");
+    }
+
     /** A piston pulls its column in: put right, the machine would have a block too many. */
     @Test
     void whatAPistonHasMovedIsLeftAlone() {

@@ -36,6 +36,19 @@ class LivestockTest {
         return e;
     }
 
+    /** The two of the giant base went 45 blocks from home, and ten bots swept up behind them for good (December 30). */
+    @Test
+    void theSnowOfAGolemIsLeftWhereverItWent() {
+        String snow = "minecraft:snow[layers=1]";
+        assertFalse(new Livestock(data).trail(snow));
+        wants(Animal.SNOW_GOLEM, HERE, null);
+        Livestock all = new Livestock(data);
+        assertTrue(all.trail(snow));
+        assertFalse(all.trail("minecraft:snow[layers=2]"));
+        assertFalse(all.trail("minecraft:dirt"));
+        assertFalse(all.trail(null));
+    }
+
     @Test
     void eachLivingOneCountsOnceAndOnlyInItsPen() {
         wants(COW, HERE, null);

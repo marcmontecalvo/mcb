@@ -624,6 +624,24 @@ class CreativeBuildJobTest {
         assertTrue(order.indexOf(carried) < order.indexOf(power), order.toString());
     }
 
+    /** The sea of the giant base (December 30): the bots took the ice out again and again, through the glass beside it. */
+    @Test
+    void waterThatBlueIceFreezesIsLeftAlone() {
+        String ice = "minecraft:brittle_ice[age=0]", water = "minecraft:water[level=0]";
+        Cell frozen = new Cell(1, 1, 0);
+        want(Box.of(new Cell(0, 0, -1), new Cell(3, 1, 1)), STONE);
+        targets.put(new Cell(2, 1, 0), "minecraft:blue_ice");
+        targets.put(frozen, water);
+        world.listen((cell, before, after) -> {
+            if (cell.equals(frozen) && String.valueOf(after).startsWith("minecraft:water") && "minecraft:blue_ice".equals(world.state(new Cell(2, 1, 0)))) world.set(frozen, ice);
+        });
+        body("Ada", HOME);
+        start();
+        run(600);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(ice, world.state(frozen));
+    }
+
     /** A piston pulls its column in while the crew is still at work: put right, the machine would have a block too many. */
     @Test
     void whatAPistonHasMovedIsLeftAlone() {
