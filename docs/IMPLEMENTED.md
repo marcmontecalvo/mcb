@@ -2308,6 +2308,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | 2 | nobody on; barrels moved at 505 blocks | 1,227 of 1,227 | 717 s, two minutes of them the pause |
   | 3 | Marc again, both barrels moved: known at once, with what was in them | 1,227 of 1,227 | 417 s with the clean-up |
   | 4 | nobody on; idle bots useful, then at the barrels | 1,227 of 1,227 | 410 s with the clean-up |
+  | 5 | nobody on, with the door fix, while tests ran on the same machine | 1,227 of 1,227 | about 450 s with the clean-up |
 
 - **Seen in house 4:** one bot turned back to shut the front door each time it left for the barrels. A door it goes through no longer calls it back.
 - **Beds (#82).** Marc slept in a bed near the bots, and the night passed.
