@@ -113,7 +113,7 @@ final class BuildJobs implements JobFactory {
         protectedCells.addAll(chests);
         protectedCells.addAll(furnaces);
         if (table != null) protectedCells.add(table);
-        BuildOptions options = new BuildOptions(margin, until, protectedCells, scaffolds);
+        BuildOptions options = new BuildOptions(margin, until, protectedCells, scaffolds, phase.equals("set_in"));
 
         if (blocks == null) blocks = blockTable.get();
         var world = job.world();

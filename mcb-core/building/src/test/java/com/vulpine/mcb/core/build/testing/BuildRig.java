@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.Restock;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.build.BuildOptions;
+import com.vulpine.mcb.core.build.Phase;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -105,7 +106,7 @@ public final class BuildRig {
     }
 
     public BuildJob job(Template template, BuildOptions options) {
-        return BuildJob.create(jobId, template, options, ctx);
+        return options.setIn() ? BuildJob.create(jobId, template, options, ctx, Phase.STRUCTURE) : BuildJob.create(jobId, template, options, ctx);
     }
 
     /** A hand-made template over world cells (air entries are cells that must be cleared). */

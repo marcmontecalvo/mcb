@@ -144,6 +144,28 @@ class PortalJobTest {
         assertEquals(here, leadsTo(rig.nether, there), "and back");
     }
 
+    /** The game's own end is right under the wish, far below the floor it was asked on: that is not the place. */
+    @Test
+    void theOtherEndIsOnTheFloorItWasAsked() {
+        for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) rig.nether.set(new Cell(x, 83, z), "minecraft:netherrack");
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", Map.of("pos", List.of(3, 84, 0), "dimension", Rig.NETHER)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        var there = leadsTo(rig.world, portals(rig.world).iterator().next());
+        assertEquals(84, there.stream().mapToInt(Cell::y).min().orElseThrow());
+    }
+
+    /** Lit ones are used when they are where it was asked, not on another floor over or under it. */
+    @Test
+    void oneOnAnotherFloorIsNotTheOneAskedFor() {
+        for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 83, z), "minecraft:stone");
+        Rig.portal(rig.world, 3);
+        rig.start("portal", Map.of("at", pos(0, 84, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertEquals(2, portals(rig.world).size());
+    }
+
     /** One that stood there before is somebody's: it stays, and the job says what is in the way. */
     @Test
     void anotherOnesPortalIsLeftStanding() {
@@ -214,6 +236,15 @@ class PortalJobTest {
         assertEquals("FAILED", rig.status());
         assertEquals("build_failed", rig.state().get("reason"));
         assertTrue(((String) rig.state().get("detail")).contains("gather_failed: no_source"));
+    }
+
+    /** What it could not do is named by its cell. */
+    @Test
+    void aBuildThatIsBlockedNamesTheCell() {
+        rig.buildFails = "blocked";
+        rig.start("portal", Map.of());
+        play();
+        assertTrue(((String) rig.state().get("detail")).endsWith("building the portal: blocked at 1,2,3: no_stance {no_line_of_sight=75}"), () -> rig.state().toString());
     }
 
     @Test

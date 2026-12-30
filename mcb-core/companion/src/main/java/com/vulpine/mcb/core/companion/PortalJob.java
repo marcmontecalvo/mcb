@@ -57,6 +57,8 @@ public final class PortalJob implements Job {
     private static final int FAR_REACH = 32, FAR_HEIGHT = 16;
     /** From this near a body looks for the spot, and builds. */
     private static final double NEAR = 5;
+    /** From this near it sees the frame it is to break. */
+    private static final double BESIDE = 3;
     /** How far the game reaches for a portal in the nether, less the width of two portals. */
     private static final int LINK = 14;
     /** This far apart on the level, two portals of the overworld can always be told apart from the nether; the game reaches 128 blocks there. */
@@ -74,7 +76,7 @@ public final class PortalJob implements Job {
 
     private enum End { NEAR, FAR, SECOND }
 
-    private enum Stage { PLAN, GO, BUILD, TAKE_DOWN, CROSS }
+    private enum Stage { PLAN, GO, BUILD, BACK, TAKE_DOWN, CROSS }
 
     private final String id;
     private final JobContext context;
@@ -216,6 +218,7 @@ public final class PortalJob implements Job {
         switch (stage) {
             case GO -> go(tick);
             case BUILD, TAKE_DOWN -> built(tick);
+            case BACK -> back(tick);
             case CROSS -> cross(tick);
             case PLAN -> { }
         }
@@ -235,10 +238,13 @@ public final class PortalJob implements Job {
         else if (to == null) done("lit at " + text(near));
         else if (here(at, to) && far == null) head(End.FAR);
         else if (first == null) through(here(at, to) ? far : near, null);
-        else if (second == null && !here(at, to) && level(first.gate().cell(), to.cell()) <= REACH && leads(first, near, overOr(near))) {
+        else if (second == null && !here(at, to) && beside(first.gate().cell(), to.cell()) && leads(first, near, overOr(near))) {
             done(text(near) + " leads to " + text(first) + " and back");
         } else if (second == null) head(End.SECOND);
-        else if (down) takeDown();
+        else if (down) {
+            stage = Stage.BACK;
+            walker.stop();
+        }
         else if (!checked) through(second, here(at, to) ? missing() : near);
         else if (here(at, to)) {
             Portal other = missing() == near ? far : near;
@@ -373,23 +379,24 @@ public final class PortalJob implements Job {
     /** To the place, and once the spot is chosen beside that. */
     private void go(long tick) {
         Wish place = place(building);
-        if (journey.tick(tick, place.dimension(), place.cell(), null)) {
-            if (!journey.reason().isEmpty()) fail(journey.reason(), journey.detail());
-            return;
-        }
-        Goal.Near goal = Goal.near(spot == null ? place.cell() : spot.sill(), NEAR);
-        Action ended = walker.ended();
-        if (ended != null && ended.status() == Action.Status.FAILED) {
-            fail(ended.reason(), ended.detail());
-            return;
-        }
-        if (walker.walking()) return;
-        if (ended == null && !Walker.inside(goal, body.pose())) {
-            walker.start(goal);
-            return;
-        }
+        if (!there(tick, place.dimension(), spot == null ? place.cell() : spot.sill(), NEAR)) return;
         if (spot == null) choose();
         else raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
+    }
+
+    /** The body is that near the cell; until then it is on its way, or this job has failed over it. */
+    private boolean there(long tick, String dimension, Cell cell, double near) {
+        if (journey.tick(tick, dimension, cell, null)) {
+            if (!journey.reason().isEmpty()) fail(journey.reason(), journey.detail());
+            return false;
+        }
+        Goal.Near goal = Goal.near(cell, near);
+        Action ended = walker.ended();
+        if (ended != null && ended.status() == Action.Status.FAILED) return fail(ended.reason(), ended.detail());
+        if (walker.walking()) return false;
+        if (ended != null || Walker.inside(goal, body.pose())) return true;
+        walker.start(goal);
+        return false;
     }
 
     private void choose() {
@@ -493,6 +500,11 @@ public final class PortalJob implements Job {
         stage = Stage.PLAN;
     }
 
+    /** To the portal the game made: it may be a climb from the one that takes its place. */
+    private void back(long tick) {
+        if (there(tick, first.dimension(), first.gate().cell(), BESIDE)) takeDown();
+    }
+
     /** One block of its frame is enough. */
     private void takeDown() {
         var world = gates.sides().apply(first.dimension()).world();
@@ -501,6 +513,7 @@ public final class PortalJob implements Job {
             .min(java.util.Comparator.<Cell>comparingInt(Cell::y).thenComparing(c -> c)).orElse(null);
         if (frame == null) {
             down = false;  // it has gone out by itself
+            stage = Stage.PLAN;
             return;
         }
         raise(PortalSpot.nothing(), frame, Stage.TAKE_DOWN);
@@ -508,8 +521,14 @@ public final class PortalJob implements Job {
 
     private static String said(Job build) {
         var state = build.snapshot();
-        for (String key : List.of("stall_reason", "stop")) if (state.get(key) instanceof String why && !why.isEmpty()) return why;
+        for (String key : List.of("stall_reason", "stop")) if (state.get(key) instanceof String why && !why.isEmpty()) return why + left(state);
         return build.status() == JobStatus.RUNNING ? "" : "it ended " + build.status().name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The first cell it set aside and what kept it from it. */
+    private static String left(Map<String, Object> build) {
+        if (!(build.get("deferred") instanceof List<?> cells) || cells.isEmpty() || !(cells.getFirst() instanceof Map<?, ?> cell)) return "";
+        return " at " + cell.get("cell") + ": " + cell.get("reason") + (cell.get("refusals") == null ? "" : " " + cell.get("refusals"));
     }
 
     // ---- going through
@@ -555,8 +574,9 @@ public final class PortalJob implements Job {
 
     // ---- the end, and what is told
 
-    private static double level(Cell a, Cell b) {
-        return Math.hypot(a.x() - b.x(), a.z() - b.z());
+    /** Where it was asked for, on that floor. */
+    private static boolean beside(Cell a, Cell b) {
+        return Math.hypot(a.x() - b.x(), a.z() - b.z()) <= REACH && Math.abs(a.y() - b.y()) <= HEIGHT;
     }
 
     private static String where(Cell c) {
@@ -591,7 +611,7 @@ public final class PortalJob implements Job {
         return switch (stage) {
             case PLAN, GO -> "walking";
             case BUILD -> "building";
-            case TAKE_DOWN -> "breaking";
+            case BACK, TAKE_DOWN -> "breaking";
             case CROSS -> "crossing";
         };
     }
@@ -599,7 +619,7 @@ public final class PortalJob implements Job {
     private String doing() {
         if (status.terminal()) return detail;
         if (stage == Stage.CROSS) return "through " + text(through);
-        if (stage == Stage.TAKE_DOWN) return "taking down " + text(first);
+        if (stage == Stage.BACK || stage == Stage.TAKE_DOWN) return "taking down " + text(first);
         if (spot != null) return "a portal at " + where(spot.sill());
         return "looking for a place for a portal";
     }

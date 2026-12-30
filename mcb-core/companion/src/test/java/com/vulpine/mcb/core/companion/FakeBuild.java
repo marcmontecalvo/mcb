@@ -13,11 +13,13 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
-/** A build job that has it all stand on its third tick, or fails then. Portals go out as they do in the game. */
+/** A build job that has it all stand on its third tick, or fails then: also for a body that is not beside it. Portals go out as they do in the game. */
 final class FakeBuild implements Job {
     private final JobRequest request;
     private final MemoryWorld world;
-    private final String fails;
+    private static final double BESIDE = 8;
+    private String fails;
+    private Body body;
     private JobStatus status = JobStatus.RUNNING;
     private int ticks;
 
@@ -31,17 +33,18 @@ final class FakeBuild implements Job {
     @SuppressWarnings("unchecked")
     public void tick(long tick) {
         if (++ticks < 3) return;
+        Cell start = JobPayload.cell(request.payload().get("origin"), "origin");
+        if (fails == null && body.pose().distanceTo(start) > BESIDE) fails = "no_way_to_it";
         status = fails == null ? JobStatus.DONE : JobStatus.FAILED;
         if (fails != null) return;
         var drawing = (Map<String, Object>) request.payload().get("template");
         var size = (List<Integer>) drawing.get("size");
         var palette = (List<String>) drawing.get("palette");
         byte[] raw = Base64.getDecoder().decode((String) drawing.get("blocks"));
-        Cell origin = JobPayload.cell(request.payload().get("origin"), "origin");
         int i = 0;
         for (int y = 0; y < size.get(1); y++) for (int z = 0; z < size.get(2); z++) for (int x = 0; x < size.get(0); x++, i += 2) {
             String state = palette.get(raw[i]);
-            Cell c = origin.offset(x, y, z);
+            Cell c = start.offset(x, y, z);
             if (state.equals("minecraft:structure_void")) continue;
             boolean frame = PortalFrame.obsidian(world.state(c)) && !PortalFrame.obsidian(state);
             world.set(c, state);
@@ -55,8 +58,12 @@ final class FakeBuild implements Job {
     @Override public String id() { return request.id(); }
     @Override public String kind() { return "build"; }
     @Override public JobStatus status() { return status; }
-    @Override public Map<String, Object> snapshot() { return fails == null ? Map.of() : Map.of("stop", "stalled", "stall_reason", fails); }
-    @Override public void join(Body body) { }
+    @Override public Map<String, Object> snapshot() { 
+        if (fails == null) return Map.of();
+        if (!fails.equals("blocked")) return Map.of("stop", "stalled", "stall_reason", fails);
+        return Map.of("stop", fails, "stall_reason", "", "deferred", List.of(Map.of("cell", "1,2,3", "reason", "no_stance", "refusals", Map.of("no_line_of_sight", 75))));
+    }
+    @Override public void join(Body joining) { body = joining; }
     @Override public void leave(String bodyId) { }
     @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
 }

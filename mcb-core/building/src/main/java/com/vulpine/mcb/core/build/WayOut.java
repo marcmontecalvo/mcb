@@ -26,6 +26,7 @@ final class WayOut {
     /** The body standing in {@code feet}, with this health, can still walk out of the site once {@code t} is done. */
     boolean keeps(Cell feet, BuildTask t, double health) {
         if (t.kind() != BuildTask.Kind.PLACE && t.kind() != BuildTask.Kind.SCAFFOLD) return true;
+        if (crew.options.setIn()) return true; // it closes nothing
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
         if (!room.contains(feet)) return true; // outside the site there is ground all around
         Map<Cell, String> with = placed(t);
@@ -43,6 +44,7 @@ final class WayOut {
 
     /** The body standing in {@code feet} cannot walk out of the site. */
     boolean marooned(Cell feet) {
+        if (crew.options.setIn()) return false;
         return room.contains(feet) ? crew.waysOut.from(feet, Map.of()) == null : new Egress(crew).shut(feet);
     }
 }
