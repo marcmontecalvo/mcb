@@ -29,6 +29,8 @@ final class WindLiftTask implements BodyEntity.Task {
     private final WindLogic.Launch launch;
     private final float yaw;
     private final float healthBefore;
+    /** Where it threw, for how far the launch carries the body along. */
+    private net.minecraft.world.phys.Vec3 thrownAt;
     private final LiftMeter meter = new LiftMeter();
     private final ItemStack probe = new ItemStack(Items.WIND_CHARGE);
     private int ticks;
@@ -85,11 +87,12 @@ final class WindLiftTask implements BodyEntity.Task {
             var step = launch.next(player.onGround(), player.getDeltaMovement().horizontalDistance(), WindLogic.CHARGE.equals(BodyEntity.heldId(player)), cooling);
             if (step.selectCharge()) BodyBuild.selectItem(player, WindLogic.CHARGE);
             jump = step.jump();
-            run = method == Method.SPRINT_JUMP && !meter.thrown();
+            run = method == Method.SPRINT_JUMP;  // to the jump and through the air, as a fight does
             if (step.throwNow()
                     && player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND).consumesAction()) {
                 threw = true;
                 launch.threw();
+                thrownAt = player.position();
                 cooling = player.getCooldowns().isOnCooldown(probe);
             }
             meter.observe(player.onGround(), player.getY(), threw, cooling);
@@ -114,6 +117,7 @@ final class WindLiftTask implements BodyEntity.Task {
         out.put("peak", Math.round(sample.peak() * 1000) / 1000.0);
         out.put("cooldown_ticks", sample.cooldownTicks());
         out.put("air_ticks", sample.airTicks());
+        out.put("carried", thrownAt == null ? 0 : Math.round(Math.hypot(player.getX() - thrownAt.x, player.getZ() - thrownAt.z) * 100) / 100.0);
         out.put("health_lost", Math.round((healthBefore - player.getHealth()) * 10) / 10.0);
         return out;
     }

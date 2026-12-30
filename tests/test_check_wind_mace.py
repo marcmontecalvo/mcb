@@ -69,6 +69,7 @@ def test_the_summary_counts_launches_swings_and_what_landed(check):
     kill = {"action": "fight", "style": "smash", "weapon": "mace", "end": "clear"}
     kill |= {"smash_log": [{"threw": 1, "fall": 10.0, "dealt": 0.0}]}
     base = {"target": "still", "shield_up": None, "foe_steps": []}
+    base |= {"seconds": 5.0, "health": 20.0}
     trials = [
         base
         | {
@@ -94,3 +95,47 @@ def test_the_summary_counts_launches_swings_and_what_landed(check):
 def test_a_step_is_found_in_an_events_data(check):
     assert check.step_of({"data": {"step": {"action": "fight"}}})["action"] == "fight"
     assert check.step_of({"data": {"id": "job"}}) is None
+
+
+def duel(end, seconds, health):
+    return {
+        "target": "shield",
+        "mace": "breacher",
+        "end": end,
+        "seconds": seconds,
+        "health": health,
+        "steps": [],
+        "foe_steps": [],
+        "shield_up": None,
+        "flights": [],
+    }
+
+
+def test_a_case_says_how_often_how_fast_and_how_whole_it_won(check):
+    row = check.summary(
+        [duel("killed", 4.0, 12.0), duel("killed", 6.0, 20.0), duel("died", 3.0, 0.0)]
+    )
+    assert row["won"] == 2
+    assert row["kill_s"] == [4.0, 5.0, 6.0]
+    assert row["health_left"] == [12.0, 16.0, 20.0]
+
+
+def test_the_attackers_plan_is_the_weapon_it_is_ordered(check):
+    assert check.order_of("mace") == {"weapon": "mace"}
+    assert check.order_of("iron_sword") == {"weapon": "iron_sword"}
+    assert check.order_of("free") == {}
+
+
+def test_ten_rounds_are_ten_different_duels(check):
+    rounds = [check.opening(n) for n in range(10)]
+    assert len(set(rounds)) == 10
+    assert sum(first for _, first in rounds) == 5
+    assert all(abs(apart - check.START) < 2 for apart, _ in rounds)
+
+
+def test_a_body_back_at_the_worlds_spawn_has_died(check):
+    centre = 1000
+    assert not check.gone((1003.0, 102.0, 1000.5, 8.0), centre)
+    assert check.gone((1003.0, 100.0, 1000.5, 0.0), centre)
+    assert check.gone((900.0, 100.0, 1000.5, 20.0), centre)
+    assert check.gone((1000.5, 80.0, 1000.5, 20.0), centre)  # the spawn is under it

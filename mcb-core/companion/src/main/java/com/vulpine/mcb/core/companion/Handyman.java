@@ -3,6 +3,9 @@ package com.vulpine.mcb.core.companion;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.job.Chores;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.StopRequest;
+import com.vulpine.mcb.core.job.StopTicket;
+import com.vulpine.mcb.core.job.Urgency;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,8 +25,13 @@ final class Handyman {
 
     private static final class State {
         Chores.Chore chore;
+        /** The stop it does the chore in. */
+        StopTicket stop;
         long idleSince = -1, notBefore;
     }
+
+    /** A chore takes a while: more than a short stop. */
+    private static final long CHORE_TICKS = 1200;
 
     private final JobHub hub;
     private final Chores chores;
@@ -43,10 +51,7 @@ final class Handyman {
             drop(body.id(), "new_order");
             return;
         }
-        if (s.chore != null) {
-            if (!s.chore.tick(tick)) release(body.id(), s, "done", s.chore.outcome());
-            return;
-        }
+        if (s.chore != null) return; // the stop it does it in goes on by itself
         if (body.busy()) {
             s.idleSince = -1;
             return;
@@ -55,9 +60,10 @@ final class Handyman {
         if (tick - s.idleSince < IDLE_TICKS || tick < s.notBefore) return;
         s.notBefore = tick + LOOK_TICKS;
         chores.due(body, tick).ifPresent(chore -> {
-            hub.guardHolds(body.id());
             s.chore = chore;
             events.emit(body.id(), "chore", chore.about());
+            s.stop = hub.agendas().attach(body).post(new StopRequest("chore", "guard", "guard", Urgency.WHEN_IDLE,
+                StopRequest.NO_DEADLINE, CHORE_TICKS, (hand, now) -> turn(body.id(), s, now)));
         });
     }
 
@@ -69,6 +75,23 @@ final class Handyman {
         if (s.chore == null) return;
         s.chore.cancel(why);
         release(bodyId, s, why, "");
+        s.stop.cancel();
+    }
+
+    private Turn turn(String id, State s, long now) {
+        return new Turn(now) {
+            @Override
+            boolean goesOn(long tick) {
+                if (s.chore.tick(tick)) return true;
+                release(id, s, "done", s.chore.outcome());
+                return false;
+            }
+
+            @Override
+            void dropped(String why) {
+                if (s.chore != null) drop(id, gone(why) ? "died" : "threat");
+            }
+        };
     }
 
     /** The operator's stop. */
@@ -95,7 +118,6 @@ final class Handyman {
         data.put("outcome", outcome);
         s.chore = null;
         s.idleSince = -1;
-        hub.guardReleases(id);
         events.emit(id, "chore_end", data);
     }
 }

@@ -101,7 +101,7 @@ The companion host sends the mod this setup, and sends it again when any of it c
 
 ## Self-defence
 
-`GuardLayer` looks at every body each tick, before the jobs. When a body has something to fear it is borrowed from its job, defended one step at a time, and given back when the way is clear. An arena attack fights for itself and is left alone.
+`GuardLayer` looks at every body each tick, before the jobs. When a body has something to fear it posts a `defend` stop on the body's agenda. The stop takes the body from its job, or from any other stop, defends it one step at a time, and ends when the way is clear or the operator says stop; the job then has its body back. Eating, sleeping and chores are stops of the same kind, which danger interrupts. A body in the air lands first. An arena attack fights for itself and is left alone.
 
 A threat is a hostile mob in sight, within the threat radius and within 6 blocks of the body's height. Archers count from 16 blocks. `Guard.decide` then picks the first line that fits:
 

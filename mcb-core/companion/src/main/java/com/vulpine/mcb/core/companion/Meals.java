@@ -5,6 +5,9 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.consume.Hunger;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.StopRequest;
+import com.vulpine.mcb.core.job.StopTicket;
+import com.vulpine.mcb.core.job.Urgency;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,7 +20,8 @@ final class Meals {
     private static final class State {
         Body body;
         Hunger hunger;
-        Action meal;
+        /** The stop it eats in; null while it does not. */
+        StopTicket stop;
     }
 
     private final JobHub hub;
@@ -35,39 +39,47 @@ final class Meals {
         if (s.body != body) {
             s.body = body;
             s.hunger = new Hunger(body, facts);
-            s.meal = null;
+            s.stop = null;
         }
-        if (s.meal != null) {
-            if (!s.meal.status().terminal()) return true;
-            if (s.meal.status() == Action.Status.DONE) s.hunger.ate();
-            s.meal = null;
-            hub.resume(body.id());
+        if (s.stop != null) {
+            if (!s.stop.state().terminal()) return true;
+            s.stop = null;
             return false;
         }
         if (hub.feeds(body.id())) return false;
         String food = s.hunger.due(tick);
         if (food == null) return false;
-        if (hub.jobOf(body.id()).isPresent()) {
-            if (!hub.suspend(body.id(), "eating")) return false;
-        } else {
-            if (body.busy()) return false;
-            hub.guardHolds(body.id());
-        }
-        s.hunger.attempt(food, tick);
-        s.meal = body.eat(food);
+        if (hub.jobOf(body.id()).isEmpty() && body.busy()) return false;
+        s.stop = hub.agendas().attach(body).post(StopRequest.of("eat", "guard", "guard", Urgency.NOW, (eater, now) -> meal(s.hunger, eater, food, now)));
         return true;
     }
 
-    /** The meal is dropped: a threat, a stop. The body is its job's again. */
+    private static Turn meal(Hunger hunger, Body body, String food, long now) {
+        hunger.attempt(food, now);
+        Action meal = body.eat(food);
+        return new Turn(now) {
+            @Override
+            boolean goesOn(long tick) {
+                if (!meal.status().terminal()) return true;
+                if (meal.status() == Action.Status.DONE) hunger.ate();
+                return false;
+            }
+
+            @Override
+            void dropped(String why) {
+                if (!gone(why) && !meal.status().terminal()) body.cancel();
+            }
+        };
+    }
+
+    /** The operator's stop: the meal is dropped and the body is its job's again. */
     void drop(String bodyId) {
         State s = states.get(bodyId);
-        if (s == null || s.meal == null) return;
-        if (!s.meal.status().terminal()) s.body.cancel();
-        s.meal = null;
-        hub.resume(bodyId);
+        if (s != null && s.stop != null) s.stop.cancel();
     }
 
     void gone(String bodyId) {
+        drop(bodyId);
         states.remove(bodyId);
     }
 }

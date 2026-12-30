@@ -627,7 +627,13 @@ public final class BodyHub implements AutoCloseable {
         try {
             var ready = new ArrayList<com.vulpine.mcb.core.body.Body>();
             for (String id : jobBodies.ready()) ready.add(jobBodies.body(id));
-            guard.tick(tick, ready);
+            var settling = new java.util.HashSet<String>();
+            for (var engine : bodies.all()) {
+                if (!engine.settling()) continue;
+                ready.add(engine.liveBody(walks));
+                settling.add(engine.bodyId());
+            }
+            guard.tick(tick, ready, settling);
         } catch (RuntimeException error) {
             org.slf4j.LoggerFactory.getLogger("mcb-body").error("The guard failed at tick {}", tick, error);
         }

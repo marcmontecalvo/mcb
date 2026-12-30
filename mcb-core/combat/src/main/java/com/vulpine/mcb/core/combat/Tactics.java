@@ -259,7 +259,7 @@ public final class Tactics {
         }
         if (w.kind() == Kind.SPEAR) return Optional.of(new Plan(w.item(), Tactic.LANCE));
         if (w.kind() == Kind.MACE) {
-            Plan smash = smash(kit, scene, kit.killTicks(w, Profiles.health(foe.type())));
+            Plan smash = smash(kit, scene, kit.killTicks(w, Profiles.health(foe.type())), false);
             if (smash != null) return Optional.of(smash);
         }
         return Optional.of(new Plan(w.item(), tac(Style.MELEE, true, true)));
@@ -374,8 +374,10 @@ public final class Tactics {
      * than {@code ground}, the ticks from the first hit on the ground to the kill. Null unless a mace is held and a launch is on offer (a wind launch needs a charge; the dive and the Riptide rise, which the scene offers only with their gear and a bucket to cushion a miss, need none), the scene has room to rise, no teammate is
      * in the splash, the fall passes the smash's minimum and a miss would leave the body at its health floor. The body
      * never walks to a ledge or builds a pillar for it.
+     *
+     * @param fromTheAir only a launch whose blows kill: the target is not one to stand before once the body is down
      */
-    private static Plan smash(Kit kit, Scene scene, double ground) {
+    private static Plan smash(Kit kit, Scene scene, double ground, boolean fromTheAir) {
         Weapon mace = best(kit, Kind.MACE);
         if (mace == null || scene.crowded()) return null;
         boolean charge = kit.counts().getOrDefault(Scenes.WIND_CHARGE, 0) > 0;
@@ -401,6 +403,7 @@ public final class Tactics {
                 double blow = Weapons.smashHit(mace, kit.on(mace), kit.foe(), bounce - STRIKE_SLACK, again);
                 for (; rest > 0 && blow > 0; rest -= blow) air += again;
             }
+            if (fromTheAir && rest > 0) continue;
             // the mace finishes when it is alone, or sooner than what else is held
             Weapon finisher = melee == null || rest > 0 && finishTicks(kit, mace, rest) < finishTicks(kit, melee, rest) ? mace : melee;
             double cost = SETUP_TICKS + air + (rest <= 0 ? 0 : finishTicks(kit, finisher, rest));
@@ -500,7 +503,7 @@ public final class Tactics {
         String target = kit.foe().type();
         switch (step) {
             case SMASH -> {
-                return smash(kit, scene, groundTicks(kit, Profiles.health(target)));
+                return smash(kit, scene, groundTicks(kit, Profiles.health(target)), !kit.shield() && !Profiles.metInTheOpen(target));
             }
             case SNIPE -> {
                 Weapon bow = best(kit, Kind.BOW);

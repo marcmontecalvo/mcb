@@ -59,42 +59,35 @@ class JobHubTest {
     }
 
     @Test
-    void suspendYieldsTheBodyToTheGuardAndKeepsItInTheJob() {
+    void aStopTakesTheBodyFromItsJobAndKeepsItInTheJob() {
         TestJob job = new TestJob("j1");
         hub.start(job, OVERWORLD, List.of(a, b));
         Action walk = a.goTo(com.vulpine.mcb.core.body.Goal.near(new Cell(0, 64, 0), 1));
         long cursor = hub.cursor();
-        assertFalse(hub.suspended("a"));
-        assertTrue(hub.suspend("a", "zombie"));
-        assertEquals("suspend a zombie", job.calls.getLast());
-        assertEquals("cancelled", walk.reason(), "the hub cancels what the body was doing");
+        assertEquals(Optional.empty(), hub.away("a"));
+        StopTicket stop = Held.by(hub, "defend", "a");
+        hub.tick(1);
+        assertTrue(job.calls.contains("suspend a defend"), job.calls.toString());
+        assertEquals("cancelled", walk.reason(), "what the body was doing is cancelled");
         assertFalse(a.busy());
-        assertTrue(hub.suspended("a"));
-        assertFalse(hub.suspended("b"));
+        assertEquals(Optional.of("defend"), hub.away("a"));
+        assertEquals(Optional.empty(), hub.away("b"));
         assertEquals(Optional.of("j1"), hub.jobOf("a"), "it stays a member");
-        assertEquals(List.of("job_suspended"), types(cursor));
-        assertEquals(Map.of("body", "a", "reason", "zombie"), hub.events(cursor).getFirst().data());
+        assertEquals(List.of("stop_requested", "stop_started"), types(cursor));
         Map<String, Object> snap = hub.snapshot("j1").orElseThrow();
         assertEquals(List.of("a", "b"), snap.get("bodies"));
-        assertEquals(Map.of("a", "zombie"), snap.get("suspended"));
-        assertFalse(hub.suspend("a", "again"), "already suspended");
+        assertEquals(Map.of("a", "defend"), snap.get("away"));
         assertEquals(1, job.calls.stream().filter(c -> c.startsWith("suspend")).count());
 
-        cursor = hub.cursor();
-        assertTrue(hub.resume("a"));
+        stop.cancel();
         assertEquals("resume a", job.calls.getLast());
-        assertFalse(hub.suspended("a"));
-        assertEquals(List.of("job_resumed"), types(cursor));
-        assertEquals(Map.of("body", "a"), hub.events(cursor).getFirst().data());
-        assertFalse(hub.snapshot("j1").orElseThrow().containsKey("suspended"));
-        assertFalse(hub.resume("a"), "not suspended");
+        assertEquals(Optional.empty(), hub.away("a"));
+        assertFalse(hub.snapshot("j1").orElseThrow().containsKey("away"));
     }
 
     @Test
-    void suspendIsFalseForABodyInNoJob() {
-        assertFalse(hub.suspend("a", "zombie"));
-        assertFalse(hub.resume("a"));
-        assertFalse(hub.suspended("a"));
+    void aBodyInNoJobIsGuarded() {
+        assertEquals(Optional.empty(), hub.away("a"));
         assertTrue(hub.guarded("a"), "nobody else is fighting for it");
     }
 
@@ -108,21 +101,21 @@ class JobHubTest {
     }
 
     @Test
-    void aSuspendedBodyThatLeavesOrAJobThatEndsClearsTheRecord() {
+    void aBodyAwayFromItsJobThatLeavesItIsNotGivenBackAndANewJobIsToldItIsAway() {
         TestJob job = new TestJob("j1");
         hub.start(job, OVERWORLD, List.of(a, b));
-        hub.suspend("a", "zombie");
-        hub.suspend("b", "zombie");
+        StopTicket ofA = Held.by(hub, "defend", "a");
+        Held.by(hub, "defend", "b");
+        hub.tick(1);
         hub.leave("j1", "a");
-        assertFalse(hub.suspended("a"));
-        assertFalse(hub.resume("a"));
-        assertEquals(Map.of("b", "zombie"), hub.snapshot("j1").orElseThrow().get("suspended"));
+        ofA.cancel();
+        assertFalse(job.calls.contains("resume a"), "it is not this job's any more");
+        assertEquals(Map.of("b", "defend"), hub.snapshot("j1").orElseThrow().get("away"));
         hub.cancel("j1", "operator");
-        assertFalse(hub.suspended("b"));
-        // the same body in a new job starts clean
-        hub.start(new TestJob("j2"), OVERWORLD, List.of(b));
-        assertFalse(hub.suspended("b"));
-        assertFalse(hub.snapshot("j2").orElseThrow().containsKey("suspended"));
+        assertEquals(Optional.of("defend"), hub.away("b"), "the end of a job does not end a defence");
+        TestJob next = new TestJob("j2");
+        hub.start(next, OVERWORLD, List.of(b));
+        assertTrue(next.calls.contains("suspend b defend"), next.calls.toString());
     }
 
     private final JobHub hub = new JobHub();

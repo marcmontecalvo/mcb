@@ -25,9 +25,8 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in; a meal or a fight could do the same | |
 | Several bots and a person on one build: Marc builds the large house with four bots in the game. The orders, the chat lines and the runs with a scripted meddler are done ([IMPLEMENTED.md](IMPLEMENTED.md), December 29) | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 
-**Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals, pickups, and the
-guard as stops on the agenda. Until the guard is a stop it holds the agenda
-(`JobHub.guardHolds`/`guardReleases`). Before the structure-tail hand-off of materials, a thrown
+**Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals and pickups of the workers
+as stops on the agenda. Before the structure-tail hand-off of materials, a thrown
 stack has to be identified by its thrower: `Handoffs` now hides every drop of the reserved item
 within 12 blocks of the landing cell, a gather drop included.
 
@@ -112,7 +111,7 @@ edges after wading became a walk.
 | Next | Issue |
 |---|---|
 | Bosses: Warden and Elder Guardian (the Wither and the Ender Dragon are done with one bot). Then every fight with two, four and eight bodies ([mob ladder](design/MOB_LADDER_2026-12-18.md)) | |
-| Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
+| Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing; a chain in an arena match against a person; getting round behind a shield that stays up, with no axe | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 

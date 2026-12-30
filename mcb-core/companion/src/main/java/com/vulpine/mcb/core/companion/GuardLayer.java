@@ -8,8 +8,8 @@ import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Glides;
 import com.vulpine.mcb.core.combat.Guard;
-import com.vulpine.mcb.core.combat.GuardAction;
 import com.vulpine.mcb.core.combat.GuardAction.Kind;
+import com.vulpine.mcb.core.combat.GuardAction;
 import com.vulpine.mcb.core.combat.Point;
 import com.vulpine.mcb.core.combat.Scene;
 import com.vulpine.mcb.core.combat.Scenes;
@@ -19,6 +19,9 @@ import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.Chores;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.StopRequest;
+import com.vulpine.mcb.core.job.StopTicket;
+import com.vulpine.mcb.core.job.Urgency;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
@@ -40,8 +43,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The auto-defence loop, one for the server: each tick it looks at every body, and a body with something to fear is taken
- * from its job (the job is suspended), defended step by step by a {@link Defender}, and given back when the way is clear.
+ * The auto-defence loop, one for the server: each tick it looks at every body, and for a body with something to fear it
+ * posts a {@code defend} stop on its agenda ({@link Urgency#DANGER}). The stop takes the body from its job, or from any
+ * other stop, defends it step by step with a {@link Defender}, and ends when the way is clear.
  * A body in a job that fights for itself (an arena attack) is left to it.
  *
  * <p>The loyal-trident flag is read from the body's inventory at each decision ({@link Tactics#loyal}): a carried trident
@@ -51,6 +55,8 @@ import java.util.function.Supplier;
 public final class GuardLayer {
     /** How long a stopped body rests from defending, in ticks. */
     public static final long REST_TICKS = 200;
+    /** A defence has no set length: its job gives back at once what only this body held. */
+    private static final long DEFENCE_TICKS = 1200;
     /** Weapons stocked further than this from the base are not counted on. */
     public static final double BASE_EXTENT = 16;
     /** A mob's eyes are this far up its height: the game's default ({@code EntityDimensions.eyeHeight}). */
@@ -85,7 +91,10 @@ public final class GuardLayer {
         DefensePolicy policy = DefensePolicy.DEFAULT;
         boolean enabled = true;
         long restUntil;
-        boolean defending;
+        /** The {@code defend} stop; null before the first. */
+        StopTicket stop;
+        /** The defence that runs in it; null while there is none. */
+        Defence defence;
         Kind kind;
         String reason;
         String job;
@@ -103,6 +112,7 @@ public final class GuardLayer {
     private final Map<String, State> states = new HashMap<>();
     /** The bodies of this tick. */
     private final Map<String, Body> present = new HashMap<>();
+    private Set<String> settling = Set.of();
     /** Null: the bodies stay up at night. */
     private Sleeper sleeper;
     /** Null: a body with nothing to do stands about. */
@@ -168,7 +178,7 @@ public final class GuardLayer {
     public Map<String, Object> snapshot(String bodyId) {
         State s = states.get(bodyId);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("defending", s != null && s.defending ? s.reason : null);
+        out.put("defending", s != null && s.defence != null ? s.reason : null);
         out.put("resting_ticks", s == null ? 0L : Math.max(0L, s.restUntil - now));
         out.put("policy", (s == null ? DefensePolicy.DEFAULT : s.policy).toMap());
         return out;
@@ -180,38 +190,43 @@ public final class GuardLayer {
         if (handyman != null) handyman.stop(bodyId, tick);
         meals.drop(bodyId);
         State s = states.get(bodyId);
-        if (s == null || !s.defending) return;
-        s.defender.cancel();
-        end(bodyId, s, "stopped");
+        if (s == null || s.defence == null) return;
+        s.stop.cancel();
         s.restUntil = tick + REST_TICKS;
     }
 
     // --- the loop ------------------------------------------------------------------------
 
-    /** One tick over the bodies. */
+    /** One tick over the bodies, all of them ready to act. */
     public void tick(long tick, Collection<? extends Body> bodies) {
+        tick(tick, bodies, Set.of());
+    }
+
+    /**
+     * One tick over the bodies. A body that is in neither the world nor this list has died or was retired; one a
+     * teleport has just set down is in both, and in {@code settling} until it takes orders again.
+     */
+    public void tick(long tick, Collection<? extends Body> bodies, Set<String> settling) {
         now = tick;
+        this.settling = Set.copyOf(settling);
         present.clear();
         for (Body body : bodies) present.put(body.id(), body);
         Set<String> here = new HashSet<>();
         for (Body body : bodies) {
             here.add(body.id());
             State s = stateFor(body);
-            if (s.defending) defend(body, s, tick);
-            else begin(body, s, tick);
+            if (s.stop != null && s.stop.state() == StopTicket.State.PENDING) s.stop.cancel(); // it left the ground meanwhile: look afresh
+            if (settling.contains(body.id())) continue; // it would refuse whatever is asked of it
+            if (s.stop == null || s.stop.state().terminal()) begin(body, s, tick); // else the stop goes on by itself
         }
         for (Map.Entry<String, State> e : states.entrySet()) {
             if (!here.contains(e.getKey())) gone(e.getKey(), e.getValue());
         }
     }
 
-    /** A body that is no longer here (died, retired): its defence ends as a death and its job is not given back. */
+    /** A body that is no longer here (died, retired): its defence ends as a death. Its stop ends when the body leaves the hub. */
     private void gone(String id, State s) {
-        if (s.defending) {
-            flushBeforeDeath(id, s, now);
-            s.defender.cancel();
-            end(id, s, "died");
-        }
+        if (s.defence != null) s.defence.died();
         s.body = null;
         s.defender = null;
         if (sleeper != null) sleeper.gone(id);
@@ -219,29 +234,77 @@ public final class GuardLayer {
         meals.gone(id);
     }
 
-    private void defend(Body body, State s, long tick) {
-        String id = body.id();
-        if (body.vitals().health() <= 0) {
-            flushBeforeDeath(id, s, tick);
-            s.defender.cancel();
-            end(id, s, "died");
-            return;
+    /** One defence, from the threat that began it until the way is clear. */
+    private final class Defence extends Turn {
+        private final Body body;
+        private final State s;
+        private final Defender defender;
+        /** The body died in it. It keeps the stop until it leaves the hub: a dead body is not given back to its job. */
+        private boolean dead;
+        /** Its last step has ended and been told; the next is decided once the body is ready for one. */
+        private boolean between;
+
+        Defence(Body body, State s, GuardAction first, long tick) {
+            super(tick);
+            this.body = body;
+            this.s = s;
+            this.defender = s.defender;
+            s.defence = this;
+            s.job = hub.jobOf(body.id()).orElse(null);
+            s.steps = 0;
+            step(first, tick);
         }
-        Map<String, Object> outcome = s.defender.tick(tick);
-        if (outcome == null) return;
-        emitStep(id, s, outcome);
-        GuardAction next = decide(body, s, tick);
-        if (next.kind() == Kind.NONE) {
-            s.defender.forgetDefence();
-            String job = s.job;
-            end(id, s, "clear");
-            if (job != null) hub.resume(id);
-            return;
+
+        private void step(GuardAction action, long tick) {
+            if (action.kind() != s.kind) announce(body.id(), s, action);
+            s.reason = action.reason();
+            s.kind = action.kind();
+            defender.start(action, tick);
         }
-        if (next.kind() != s.kind) announce(id, s, next);
-        s.reason = next.reason();
-        s.kind = next.kind();
-        s.defender.start(next, tick);
+
+        @Override
+        boolean goesOn(long tick) {
+            if (dead) return !(present.get(body.id()) == body && body.vitals().health() > 0 && !settling.contains(body.id()));
+            if (body.vitals().health() <= 0) {
+                died();
+                return true;
+            }
+            if (!between) {
+                Map<String, Object> outcome = defender.tick(tick);
+                if (outcome == null) return true;
+                emitStep(body.id(), s, outcome);
+                between = true;
+            }
+            if (settling.contains(body.id())) return true;
+            between = false;
+            GuardAction next = decide(body, s, tick);
+            if (next.kind() == Kind.NONE) {
+                defender.forgetDefence();
+                end(body.id(), s, "clear");
+                return false;
+            }
+            step(next, tick);
+            return true;
+        }
+
+        void died() {
+            if (dead) return;
+            dead = true;
+            Map<String, Object> outcome = defender.flushSettled(now);
+            if (outcome != null) emitStep(body.id(), s, outcome);
+            defender.cancel();
+            end(body.id(), s, "died");
+        }
+
+        @Override
+        void dropped(String why) {
+            if (gone(why)) {
+                died();
+            } else if (!dead) {
+                defender.cancel();
+                end(body.id(), s, why.equals(CANCELLED) ? "stopped" : why);
+            }
+        }
     }
 
     private void begin(Body body, State s, long tick) {
@@ -262,22 +325,8 @@ public final class GuardLayer {
             if (handyman != null && !sleeping(id)) handyman.tick(body, tick);
             return;
         }
-        if (sleeper != null) sleeper.wake(id, "threat");
-        if (handyman != null) handyman.drop(id, "threat");
-        meals.drop(id);
-        if (job.isPresent()) {
-            if (!hub.suspend(id, "defending")) return;
-        } else {
-            hub.guardHolds(id); // an idle body's stop gives it up before the guard stops its action
-            if (body.busy()) body.cancel();
-        }
-        s.job = job.orElse(null);
-        s.steps = 0;
-        s.defending = true;
-        announce(id, s, next);
-        s.reason = next.reason();
-        s.kind = next.kind();
-        s.defender.start(next, tick);
+        s.stop = hub.agendas().attach(body).post(new StopRequest("defend", "guard", "guard", Urgency.DANGER, StopRequest.NO_DEADLINE,
+            DEFENCE_TICKS, (defended, now) -> new Defence(body, s, next, now)));
     }
 
     private void announce(String id, State s, GuardAction next) {
@@ -301,11 +350,6 @@ public final class GuardLayer {
         return Math.round(v * 10) / 10.0;
     }
 
-    private void flushBeforeDeath(String id, State s, long tick) {
-        Map<String, Object> outcome = s.defender.flushSettled(tick);
-        if (outcome != null) emitStep(id, s, outcome);
-    }
-
     private void emitStep(String id, State s, Map<String, Object> outcome) {
         s.steps++;
         Map<String, Object> step = new LinkedHashMap<>(outcome);
@@ -319,10 +363,9 @@ public final class GuardLayer {
         data.put("steps", s.steps);
         data.put("job", s.job);
         events.emit(id, "defense_end", data);
-        s.defending = false;
+        s.defence = null;
         s.kind = null;
         s.reason = null;
-        hub.guardReleases(id); // however the defence ended, stops may take the body again
     }
 
     // --- the decision --------------------------------------------------------------------
@@ -470,11 +513,8 @@ public final class GuardLayer {
     private State stateFor(Body body) {
         State s = stateOf(body.id());
         if (s.body != body) { // first seen, or respawned as a new body: the old one's defence died with it
-            if (s.defending) {
-                flushBeforeDeath(body.id(), s, now);
-                s.defender.cancel();
-                end(body.id(), s, "died");
-            }
+            hub.agendas().attach(body); // a stop of the old body ends here
+            if (s.defence != null) s.defence.died();
             s.body = body;
             s.defender = null;
         }

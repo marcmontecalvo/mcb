@@ -16,7 +16,10 @@ y 99, z 1000 and up, so never run it on a world anyone keeps.
     MCLAB_INSTANCE=arena-wind uv run --locked python scripts/check-wind-mace.py \\
         --target still,run,shield --mace plain,breacher --trials 8 --pairs 4
 
---free leaves the weapon to the bot (default: ordered to use the mace).
+--weapon says what the attacker is ordered to use: mace (the default), iron_sword (the
+same kit without the launch, to compare against), or free (the bot picks). Several take
+turns, on the same floors. --axe gives the attacker an iron axe too, which takes a
+shield down (for ``guard``).
 Writes results/companion/wind-mace/<UTC stamp>.json and prints a row per case.
 """
 
@@ -49,10 +52,30 @@ ARMOR = {
     "legs": "iron_leggings",
     "feet": "iron_boots",
 }
+WEAPONS = ("mace", "iron_sword", "free")
 LEG = 18  # blocks from the floor's centre to the corners a runner goes round
 TICK = 0.05
 RISEN = 1.6  # blocks up: more than any jump, so the wind charge has lifted the body
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:E-?\d+)?")
+
+
+def gone(body, centre: float) -> bool:
+    """Whether the body died: a dead bot is whole again at the world's spawn within a
+    tick, which is off its floor to the side or, on a flat world, below it."""
+    x, y, _, health = body
+    return health <= 0 or abs(x - centre) > APART / 2 or y < FLOOR_Y - 5
+
+
+def opening(round_: int) -> tuple[float, bool]:
+    """How far apart the bots of this round start, and whether the attacker is ordered
+    first. Every plan gets the same rounds; without a difference between them the game
+    replays one duel, and ten trials say no more than one."""
+    return START + (round_ % 5 - 2) * 0.7, round_ % 2 == 1
+
+
+def order_of(weapon: str) -> dict:
+    """What the attack order says of the weapon."""
+    return {} if weapon == "free" else {"weapon": weapon}
 
 
 class Console:
@@ -80,6 +103,7 @@ class Duel:
         self.a, self.b = bot_of(2 * index), bot_of(2 * index + 1)
         self.x, self.z, self.seconds = 1000 + index * APART, 1000, seconds
         self.health = health
+        self.axe = False
 
     def floor(self) -> None:
         x, z = self.x, self.z
@@ -118,7 +142,7 @@ class Duel:
         if shield:
             self.rcon(f"item replace entity {name} weapon.offhand with shield")
 
-    def ready(self, target: str, mace: str) -> None:
+    def ready(self, target: str, mace: str, apart: float) -> None:
         for bot_id, _ in (self.a, self.b):
             self.api.call("stop", {}, source="api", bot=bot_id)
         for _ in range(200):  # one that died is back when the server knows its health
@@ -129,7 +153,7 @@ class Duel:
         else:
             raise RuntimeError("a bot did not come back")
         for side, (_, name) in ((-1, self.a), (1, self.b)):
-            at = self.x + 0.5 + side * START / 2
+            at = self.x + 0.5 + side * apart / 2
             turn = 90 * side  # face to face
             self.rcon(f"tp {name} {at} {FLOOR_Y} {self.z + 0.5} {turn} 0")
             self.rcon(f"effect clear {name}")
@@ -137,7 +161,8 @@ class Duel:
             self.rcon(f"attribute {name} max_health base set {most}")
             self.rcon(f"effect give {name} instant_health 1 9 true")
             self.rcon(f"effect give {name} saturation 1 10 true")
-        self.dress(self.a[1], [MACES[mace], "iron_sword", "wind_charge 16"], True)
+        kit = [MACES[mace], "iron_sword", "wind_charge 16"]
+        self.dress(self.a[1], kit + ["iron_axe"] * self.axe, True)
         fighter = target == "shield"
         shield = target in ("shield", "guard")
         self.dress(self.b[1], ["iron_sword"] if fighter else [], shield)
@@ -170,30 +195,31 @@ class Duel:
         steps = map(step_of, events)
         return [s for s in steps if s and s.get("action") == "fight"]
 
-    def _gone(self, body) -> bool:
-        return body[3] <= 0 or abs(body[0] - self.x) > APART / 2
-
     @staticmethod
     def _ordered(reply: dict) -> dict:
         if not reply.get("ok"):
             raise RuntimeError(f"order refused: {reply.get('error')}")
         return reply
 
-    def trial(self, target: str, mace: str, free: bool) -> dict:
-        self.ready(target, mace)
+    def trial(self, target: str, mace: str, weapon: str, round_: int) -> dict:
+        apart, first = opening(round_)
+        self.ready(target, mace, apart)
         after = int(self.api.events(0, bot=self.a[0]).get("latest", 0))
         foes = int(self.api.events(0, bot=self.b[0]).get("latest", 0))
+        order = {"player": self.b[1]} | order_of(weapon)
+        if first:
+            self._ordered(self.api.call("attack", order, source="api", bot=self.a[0]))
         self.order_target(target)
-        if target == "run":
+        if target == "run" and not first:
             time.sleep(0.5)  # it is on its way when the attacker starts
-        order = {"player": self.b[1]} | ({} if free else {"weapon": "mace"})
-        self._ordered(self.api.call("attack", order, source="api", bot=self.a[0]))
+        if not first:
+            self._ordered(self.api.call("attack", order, source="api", bot=self.a[0]))
         begun, seen, end, up = time.monotonic(), [], "time", None
         while time.monotonic() - begun < self.seconds:
             now = self.look()
-            gone = [k for k in "ab" if now and self._gone(now[k])]
-            if gone:  # a dead bot is back at the world's spawn within a tick
-                end = "died" if "a" in gone else "killed"
+            dead = [k for k in "ab" if now and gone(now[k], self.x)]
+            if dead:  # a dead bot is back at the world's spawn within a tick
+                end = "died" if "a" in dead else "killed"
                 break
             if now:
                 seen.append(now)
@@ -209,6 +235,9 @@ class Duel:
         return {
             "target": target,
             "mace": mace,
+            "weapon": weapon,
+            "apart": apart,
+            "attacker_first": first,
             "end": end,
             "seconds": round(seen[-1]["t"] - begun, 2) if seen else None,
             "health": seen[-1]["a"][3] if seen else None,
@@ -283,8 +312,12 @@ def summary(trials: list[dict]) -> dict:
     up = [f for t in trials for f in t["flights"]]
     hits = [f for f in up if f["dealt"] > 0]
     first = [t["flights"][0] for t in trials if t["flights"]]
+    won = [t for t in trials if t["end"] == "killed"]
     return {
         "trials": len(trials),
+        "won": len(won),
+        "kill_s": middle([t["seconds"] for t in won if t["seconds"] is not None]),
+        "health_left": middle([t["health"] for t in won if t["health"] is not None]),
         "trials_launched": len(first),
         "first_flight_hit": sum(f["dealt"] > 0 for f in first),
         "first_flight_killed": sum("killed" in f for f in first),
@@ -330,12 +363,17 @@ def main() -> int:
     parser.add_argument(
         "--health", type=int, default=20, help="the target's (more: several blows)"
     )
-    parser.add_argument("--free", action="store_true", help="the bot picks its weapon")
+    parser.add_argument("--weapon", default="mace", help="mace, iron_sword, free")
+    parser.add_argument("--axe", action="store_true", help="an axe for the attacker")
     args = parser.parse_args()
-    cases = list(itertools.product(args.target.split(","), args.mace.split(",")))
-    for target, mace in cases:
-        if target not in TARGETS or mace not in MACES:
-            parser.error(f"unknown case {target}/{mace}")
+    cases = list(
+        itertools.product(
+            args.target.split(","), args.mace.split(","), args.weapon.split(",")
+        )
+    )
+    for target, mace, weapon in cases:
+        if target not in TARGETS or mace not in MACES or weapon not in WEAPONS:
+            parser.error(f"unknown case {target}/{mace}/{weapon}")
     api = ApiClient.from_runtime()
     have = {b["id"] for b in api.bots()}
     for i in range(2 * args.pairs):
@@ -344,19 +382,20 @@ def main() -> int:
             if not reply.get("ok"):
                 raise RuntimeError(f"no bot: {reply.get('error')}")
     console = Console()
-    todo = [case for _ in range(args.trials) for case in cases]
+    todo = [(*case, n) for n in range(args.trials) for case in cases]
     done, failed, lock = [], [], threading.Lock()
 
     def work(index: int) -> None:
         try:
             duel = Duel(index, console, args.seconds, args.health)
+            duel.axe = args.axe
             duel.floor()
             while True:
                 with lock:
                     if not todo or failed:
                         return
                     case = todo.pop(0)
-                row = duel.trial(*case, args.free)
+                row = duel.trial(*case)
                 with lock:
                     done.append(row)
         except Exception as error:  # noqa: BLE001 - said below, and ends the check
@@ -368,16 +407,15 @@ def main() -> int:
     for thread in threads:
         thread.join()
     rows = {
-        f"{target}/{mace}": summary(
-            [t for t in done if (t["target"], t["mace"]) == (target, mace)]
+        "/".join(case): summary(
+            [t for t in done if (t["target"], t["mace"], t["weapon"]) == case]
         )
-        for target, mace in cases
+        for case in cases
     }
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = ROOT / "results" / "companion" / "wind-mace" / f"{stamp}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     record = {
-        "free": args.free,
         "health": args.health,
         "summary": rows,
         "trials": done,

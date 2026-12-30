@@ -8,7 +8,9 @@ import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.Pause;
 import com.vulpine.mcb.core.job.Route;
+import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.Ward;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
@@ -99,16 +101,23 @@ public final class BuildAndTryJob implements Job {
     @Override public void part(String bodyId, String part) { if (trial == null) build.part(bodyId, part); }
     @Override public void died(String bodyId, String killedBy) { now().died(bodyId, killedBy); }
     @Override public void cancel(String why) { now().cancel(why); }
-    @Override public void suspend(String bodyId, String reason) { now().suspend(bodyId, reason); }
-    @Override public void resume(String bodyId) { now().resume(bodyId); }
     @Override public boolean guarded(String bodyId) { return now().guarded(bodyId); }
     @Override public boolean feeds(String bodyId) { return now().feeds(bodyId); }
     @Override public Optional<Ward> ward(String bodyId) { return now().ward(bodyId); }
 
-    /** The builder's own while it builds; during the trial the body is busy, as in any job without a route. */
+    /** The builder's own while it builds; during the trial the body is busy, as in any job without a route, and the trial is told. */
     @Override
     public Optional<Route> route(String bodyId) {
-        return build.route(bodyId).map(route -> new DelegatingRoute(() -> trial != null ? null : route));
+        return build.route(bodyId).map(route -> new DelegatingRoute(() -> trial != null ? new Trying(trial, bodyId) : route));
+    }
+
+    private record Trying(Job trial, String bodyId) implements Route {
+        @Override public Pause pause() { return Pause.BUSY; }
+        @Override public void yieldBody(StopTicket stop) { trial.suspend(bodyId, stop.request().kind()); }
+        @Override public void letGo(String reason) { }
+        @Override public void rejoin(StopTicket last) { trial.resume(bodyId); }
+        @Override public void end(String reason) { }
+        @Override public boolean guarded() { return trial.guarded(bodyId); }
     }
 
     /** What was built is guarded from others while it is tried, too. */

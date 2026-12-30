@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,17 @@ class GotoJobTest {
         assertThrows(IllegalArgumentException.class, () -> rig.start("goto",
             Map.of("target", Map.of("place", "farm", "pos", List.of(1, 64, 0)))));
         assertThrows(IllegalArgumentException.class, () -> rig.start("goto", Map.of("target", Map.of("place", " "))));
+    }
+
+    /** Zero would read as being there: a caller that stops it on that number stops it at the start. */
+    @Test
+    void howFarItIsIsLeftOutUntilItHasLooked() {
+        rig.start("goto", to(30));
+        assertFalse(rig.state().containsKey("gap"));
+        assertFalse(rig.state("bot").containsKey("gap"));
+        rig.tick();
+        assertEquals(30.0, rig.state().get("gap"));
+        assertEquals(30.0, rig.state("bot").get("gap"));
     }
 
     @Test
@@ -271,12 +283,13 @@ class GotoJobTest {
     void aSuspendedTravellerIsNotDrivenAndWalksAgainWhenResumed() {
         rig.start("goto", to(30)).tick();
         assertEquals(1, bot.calls().size());
-        assertTrue(rig.hub.suspend("bot", "defending"));
+        var stop = Held.by(rig.hub, "defend", "bot");
+        rig.tick();
         assertEquals("cancelled", bot.last().reason());
         rig.ticks(5);
         assertEquals(1, bot.calls().size(), "no walk while the guard has the body");
         assertEquals("RUNNING", rig.status());
-        rig.hub.resume("bot");
+        stop.cancel();
         rig.tick();
         assertEquals(2, bot.calls().size(), "the walk is planned again");
         assertEquals(near(30), bot.calls().getLast().args().getFirst());

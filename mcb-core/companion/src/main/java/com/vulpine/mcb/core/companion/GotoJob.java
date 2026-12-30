@@ -35,7 +35,8 @@ public final class GotoJob implements Job {
         final Walker walker;
         String status = "walking";
         String reason = "", detail = "";
-        double gap;
+        /** Blocks to go as of its last tick; null before the first, since zero would read as being there. */
+        Double gap;
         /** The tick the body got beside the goal, or the goal last moved while it was, -1 while it is not beside. */
         long reachedAt = -1;
         /** The goal as of the last tick, to see a player move a step while the body waits. */
@@ -241,14 +242,16 @@ public final class GotoJob implements Job {
             out.put("online", target.online());
             if (target.elsewhere() != null) out.put("target_dimension", target.elsewhere());
         }
-        if (!travellers.isEmpty()) out.put("gap", Walker.tenths(travellers.getFirst().gap));
+        if (!travellers.isEmpty() && travellers.getFirst().gap != null) out.put("gap", Walker.tenths(travellers.getFirst().gap));
         long idle = travellers.stream().mapToLong(t -> t.walker.idle()).max().orElse(0);
         out.put("idle_ticks", idle);
         out.put("stalled", idle >= Walker.STALL_TICKS);
         var bodies = new LinkedHashMap<String, Object>();
         for (Traveller t : travellers) {
-            bodies.put(t.walker.body().id(), Map.of("status", t.status, "reason", t.reason,
-                "gap", Walker.tenths(t.gap), "end_pose", Walker.at(t.walker.body().pose())));
+            var body = new LinkedHashMap<String, Object>(Map.of("status", t.status, "reason", t.reason,
+                "end_pose", Walker.at(t.walker.body().pose())));
+            if (t.gap != null) body.put("gap", Walker.tenths(t.gap));
+            bodies.put(t.walker.body().id(), body);
         }
         out.put("bodies", bodies);
         return out;

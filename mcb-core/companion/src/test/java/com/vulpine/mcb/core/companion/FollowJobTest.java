@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Players;
 import java.util.List;
@@ -34,6 +35,16 @@ class FollowJobTest {
     void itsWalksLeaveAloneWhatOtherJobsOwn() {
         rig.steve(20.5).start("follow", follow(3)).tick();
         rig.assertWalkLeavesOthersCellsAlone(bot);
+    }
+
+    @Test
+    void howFarTheyAreIsLeftOutUntilItHasLooked() {
+        rig.steve(20.5).start("follow", follow(3));
+        assertFalse(rig.state().containsKey("gap"));
+        assertFalse(rig.state("bot").containsKey("gap"));
+        rig.tick();
+        assertEquals(20.0, rig.state().get("gap"));
+        assertEquals(20.0, rig.state("bot").get("gap"));
     }
 
     @Test
@@ -353,11 +364,12 @@ class FollowJobTest {
     void aSuspendedFollowerIsNotDrivenAndFollowsAgainWhenResumed() {
         rig.steve(20.5).start("follow", follow(3)).tick();
         assertEquals(1, bot.calls().size());
-        assertTrue(rig.hub.suspend("bot", "defending"));
+        var stop = Held.by(rig.hub, "defend", "bot");
+        rig.tick();
         rig.ticks(5);
         assertEquals(1, bot.calls().size(), "no walk while the guard has the body");
         assertEquals("RUNNING", rig.status());
-        rig.hub.resume("bot");
+        stop.cancel();
         rig.tick();
         assertEquals(2, bot.calls().size(), "the walk is planned again");
         assertEquals(near(20, 3), bot.calls().getLast().args().getFirst());

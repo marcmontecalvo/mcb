@@ -203,7 +203,6 @@ public final class JobHub {
         Entry entry = running.get(jobId);
         Body body = entry == null ? null : entry.bodies.remove(bodyId);
         if (body == null) return false;
-        entry.suspended.remove(bodyId);
         free(bodyId);
         if (run(entry, "leave", () -> entry.job.leave(bodyId))) emit(jobId, "job_left", Map.of("body", bodyId));
         else halt(body); // it left a job that could not tidy up after it
@@ -241,54 +240,9 @@ public final class JobHub {
         agendas.detach(bodyId);
     }
 
-    /**
-     * The guard takes the body from its job for a while: the job forgets what the body does and gives back the work only it
-     * held ({@link Job#suspend}), then the body's action is cancelled. The body stays a member. False when the body is in
-     * no job or already suspended.
-     */
-    public boolean suspend(String bodyId, String reason) {
-        Entry entry = entryOf(bodyId);
-        if (entry == null || entry.suspended.containsKey(bodyId)) return false;
-        entry.suspended.put(bodyId, reason);
-        guardHolds(bodyId);
-        if (!run(entry, "suspend", () -> entry.job.suspend(bodyId, reason))) {
-            guardReleases(bodyId);
-            return false;
-        }
-        halt(entry.bodies.get(bodyId));
-        emit(entry.job.id(), "job_suspended", Map.of("body", bodyId, "reason", reason));
-        settle(entry);
-        return true;
-    }
-
-    /** The body is back in its job's hands ({@link Job#resume}); false when it was not suspended. */
-    public boolean resume(String bodyId) {
-        guardReleases(bodyId);
-        Entry entry = entryOf(bodyId);
-        if (entry == null || entry.suspended.remove(bodyId) == null) return false;
-        if (!run(entry, "resume", () -> entry.job.resume(bodyId))) return false;
-        emit(entry.job.id(), "job_resumed", Map.of("body", bodyId));
-        settle(entry);
-        return true;
-    }
-
-    /**
-     * The guard drives the body from now on: the stop that has it ends {@code preempted:guard} and no stop starts until
-     * {@link #guardReleases}. {@link #suspend} does this for a body in a job; the guard calls it itself for an idle body.
-     */
-    public void guardHolds(String bodyId) {
-        agendas.hold(bodyId, "guard");
-    }
-
-    /** The guard is done with the body: stops start again. {@link #resume} does this too; calling it twice is harmless. */
-    public void guardReleases(String bodyId) {
-        agendas.release(bodyId);
-    }
-
-    /** The guard has this body for now. */
-    public boolean suspended(String bodyId) {
-        Entry entry = entryOf(bodyId);
-        return entry != null && entry.suspended.containsKey(bodyId);
+    /** The kind of the stop that has this body ({@code defend}, {@code eat}...); empty while its job, or nothing, has it. */
+    public Optional<String> away(String bodyId) {
+        return agendas.of(bodyId).flatMap(BodyAgenda::current).map(stop -> stop.request().kind());
     }
 
     /** The guard may defend this body: true for a body in no job, else the job's say ({@link Job#guarded}). */
@@ -379,7 +333,6 @@ public final class JobHub {
         entry.close();
         entry.bodies.keySet().forEach(this::free);
         entry.bodies.clear();
-        entry.suspended.clear();
         emit(jobId, "job_parked", Map.of("why", why));
         setAside(saved.get(), state);
         return true;
@@ -752,19 +705,23 @@ public final class JobHub {
         // The job drives the body through its agenda's view; the entry keeps the plain body (halting, claims, snapshots).
         if (!run(entry, "join", () -> entry.job.join(agenda.view()))) return;
         emit(jobId, "job_joined", Map.of("body", body.id()));
-        run(entry, "route", () -> agendas.bind(body.id(), entry.job.route(body.id()).orElseGet(() -> new JobRoute(body.id()))));
+        run(entry, "route", () -> agendas.bind(body.id(), entry.job.route(body.id()).orElseGet(() -> new JobRoute(entry.job, body.id()))));
     }
 
-    /** The route of a job that has no worker of its own to take the body from: it never says it is at a break. */
+    /** The route of a job that gives none ({@link Job#route}): never at a break, and the job itself is told when a stop has the body. */
     private final class JobRoute implements Route {
+        private final Job job;
         private final String bodyId;
 
-        JobRoute(String bodyId) { this.bodyId = bodyId; }
+        JobRoute(Job job, String bodyId) {
+            this.job = job;
+            this.bodyId = bodyId;
+        }
 
         @Override public Pause pause() { return Pause.BUSY; }
-        @Override public void yieldBody(StopTicket stop) { }
+        @Override public void yieldBody(StopTicket stop) { job.suspend(bodyId, stop.request().kind()); }
         @Override public void letGo(String reason) { }
-        @Override public void rejoin(StopTicket last) { }
+        @Override public void rejoin(StopTicket last) { job.resume(bodyId); }
         @Override public void end(String reason) { stop(bodyId, reason); }
         @Override public boolean guarded() { return JobHub.this.guarded(bodyId); }
     }
@@ -836,7 +793,6 @@ public final class JobHub {
         entry.close();
         entry.bodies.keySet().forEach(this::free);
         entry.bodies.clear();
-        entry.suspended.clear();
         finish(jobId, status);
     }
 
@@ -875,7 +831,14 @@ public final class JobHub {
     private void record(Entry entry, JobStatus status, Map<String, Object> state) {
         String jobId = entry.job.id();
         if (entry.over && !finished.contains(jobId)) return; // forgotten already
-        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status.name(), state, entry.suspended);
+        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status.name(), state, awayOf(entry));
+    }
+
+    /** The bodies of the job that a stop has, with its kind. */
+    private Map<String, String> awayOf(Entry entry) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String id : entry.bodies.keySet()) away(id).ifPresent(kind -> out.put(id, kind));
+        return out;
     }
 
     private void record(String jobId, String kind, List<String> bodies, JobStatus status, Map<String, Object> state) {
@@ -883,14 +846,14 @@ public final class JobHub {
     }
 
     private void record(String jobId, String kind, List<String> bodies, String status, Map<String, Object> state,
-                        Map<String, String> suspended) {
+                        Map<String, String> away) {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("id", jobId);
         snap.put("kind", kind);
         snap.put("status", status);
         snap.put("bodies", bodies);
         snap.put("tick", tick);
-        if (!suspended.isEmpty()) snap.put("suspended", Collections.unmodifiableMap(new LinkedHashMap<>(suspended)));
+        if (!away.isEmpty()) snap.put("away", Collections.unmodifiableMap(away));
         snap.put("state", state);
         snapshots.put(jobId, Collections.unmodifiableMap(snap));
     }
@@ -898,8 +861,6 @@ public final class JobHub {
     /** One job, the bodies in it and the watches it opened; what its factory sees as its context. */
     private final class Entry implements JobContext {
         final Map<String, Body> bodies = new LinkedHashMap<>();
-        /** Bodies the guard has, with why. */
-        final Map<String, String> suspended = new LinkedHashMap<>();
         private final WorldFeed feed;
         private final List<WorldFeed.Watch> watches = new ArrayList<>();
         /** The one dimension the job works in; never null. */

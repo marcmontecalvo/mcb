@@ -62,7 +62,7 @@ The table is `Profiles`.
 | Evoker (taken before the others) | shoot, throw, melee |
 | Skeleton, stray, bogged, pillager, illusioner | shoot, throw, melee |
 | Creeper | shoot, spear charge, throw, hit and back off |
-| Ravager | smash, behind the shield, shoot, throw |
+| Ravager | smash (with no shield, only when the smashes alone kill it), behind the shield, shoot, throw |
 | Phantom, blaze, ghast | shoot, throw |
 | Enderman | melee, and it is never looked at |
 | Warden, guardian, elder guardian, ender dragon, wither | never engaged in self-defence |
@@ -195,6 +195,27 @@ the usual rules still apply, so an enemy in the bot's face always comes first. A
 - `stack` and `kite` (strategies set through `team_note`) make foes far from the leader count as twice as far. They do not hold
   the bots near the leader: that leash cost the old Python squad its tempo and was not ported.
 
+## Chains against single moves
+
+`COMBAT_LIFT=chains-*` of `scripts/check-combat-lifts.py` fights the same foe from 18 blocks with the same kit, ten times with each plan,
+turn about. `scripts/check-wind-mace.py --weapon mace,iron_sword` does the same bot against bot, every round from another distance
+and with the other bot ordered first in half of them. December 29, 2026, iron armor (runs `20261230T010549450077Z`,
+`20261230T010914616144Z`, `20261230T011943655615Z`, `20261230T012554804474Z`, `wind-mace/20261230T014230Z`):
+
+| Foe | Sword | Wind jump, smash, sword | Rocket climb, dive, smash |
+|---|---|---|---|
+| Vindicator, plain mace | **10 of 10, 82 ticks**, 0 health lost | 10 of 10, 91 ticks, 0 | 10 of 10, 118 ticks, 0 |
+| Ravager, plain mace (two runs) | **20 of 20, 211 ticks, 1.5** | 18 of 20, 185 ticks, 8.1 | 18 of 20, 202 ticks, 7.7 |
+| Ravager, Density IV and Wind Burst II | 10 of 10, 201 ticks, 1.5 | **10 of 10, 121 ticks, 0** | 10 of 10, 117 ticks, 4.6 |
+| Bot with sword and shield, Density IV and Wind Burst II | 5 of 10, 4.8 s | **9 of 10, 2.7 s** | |
+
+- A blow the foe survives sets the body down beside it, inside its reach. A Wind Burst mace throws it up again, which is why it takes no hit.
+- After its own blow the target takes no lesser one for ten ticks. A body that is down before then takes the melee weapon in the
+  air and backs off (`SmashLogic.decide`).
+- Left to choose against a bot, the attacker opened with the mace every time and won 9 of 10 (Wind Burst) and 10 of 10 (plain).
+- A pearl or a lunge into the elytra is not built. A pearl covers at most 1.4 blocks a tick, costs 5 health and sets the body down standing,
+  so there is no speed left for the wings to use, and the flight's own rocket takeoff costs no health.
+
 ## Measuring a fight
 `scripts/combat-trial.py` runs one weapon against one target over and over on a test server and writes the
 result to `results/companion/trials/<stamp>.json`: win rate, time to kill, damage taken and critical hits.
@@ -202,21 +223,32 @@ The operation under it is `trial`, in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), 
 call it. A plain trial refuses bosses.
 
 `scripts/check-wind-mace.py` measures the wind-charge launch into a mace smash, bot against bot, on a server of
-its own. On December 29, 2026 (26.4.1, iron armor, flat ground, the bot ordered to use the mace or left to choose):
+its own (26.4.1, iron armor, flat ground). "Before" is December 29, 2026, "after" December 30, with the launch in the run,
+the shield rule and the clock below:
 
-| Target | Plain mace: first launch hits / kills | Density IV, Wind Burst II mace: hits / kills | Leaving the ground to the blow |
+| Target | First launch hits before, plain and enchanted mace | After | Kills after |
 |---|---|---|---|
-| Stands still | 14 / 14 of 14 | 14 / 14 of 14 | 1.70 s, 1.15 s |
-| Fights back, sword and shield | 28 / 28 of 28 | 28 / 3 of 28 (17.5 of its 20 health) | 1.70 s, 1.08 s |
-| Holds its shield up at the attacker | 0 of 10, all blocked | 0 of 10, all blocked | |
-| Runs away | 0 of 22 | 0 of 22 | |
+| Stands still | 14 of 14, 14 of 14 | 6 of 6, 6 of 6 | 6 of 6, 6 of 6 |
+| Fights back, sword and shield | 28 of 28, 28 of 28 | 12 of 12, 11 of 12 (one never launched) | 12 of 12, 11 of 12 |
+| Runs away | 0 of 22, 0 of 22 | 14 of 15, 12 of 15 | 14 of 15, 13 of 15 |
+| Holds its shield up, an axe in the pack | not run | 6 of 6, 6 of 6 | 6 of 6, 6 of 6 |
+| Holds its shield up, no axe | 0 of 10, 0 of 10 (all blocked) | no launch, no charge spent | 0 of 6, 0 of 6 |
 
-A runner is 4.0 blocks off at the launch and 5.8 at the landing (medians): the launch goes straight up from a stand.
-The enchanted mace is launched from a stand (6 blocks up, not 12): against a fighter the blow comes after 3.1 blocks of
-fall, less than the 3.57 `Tactics.smash` prices, and leaves it 2.5 health. No miss cost any health on the flat. In 44 arena matches the breacher kit launched in 47 of its 49 matches, 97 times: 68
-hit, 15 ended because the bot died first, 7 missed and 7 were cut off in the air by the 60-tick look at a player,
-which waits for a dive or a Riptide rise (`FightLogic.endReason`) but not for a wind launch. `smash_log` reads
-`dealt` 0 for a blow that kills a bot, which is back with full health at once.
+- **A runner** (`WindLogic.Course`, `WindLogic.lead`). A launch from a stand goes straight up and comes down behind it. At one
+  that runs off or past, the body forecasts where each launch lands and throws the charge in the run, which carries it 10
+  blocks on and 8.6 up; it steers at the runner on the way down. When none would reach, it keeps the charge and runs on. One
+  that fled and stops for a moment is followed until it goes on, since most misses were launches at a pause at a corner.
+- **A raised shield** stops a smash as it stops any blow, so none is launched at one that faces the body
+  (`ShieldLogic.stops`). An axe, if carried, takes the shield down for five seconds, and the smash goes then. With no axe the
+  melee weapon fights on, and a shield that never comes down is not beaten: nobody walks round behind it yet.
+- **The clock** of a fight (60 ticks against a player) waits once the charge has gone, until the body is down
+  (`WindLogic.lifted`), as it does for a dive. In 44 arena matches before, 7 of 97 launches were cut off in the air; after, 9
+  launches of these duels ran past the look and all 9 hit. Falling into water ends the fall.
+
+The enchanted mace (Density IV, Wind Burst II) is launched from a stand at one that does not run, 6 blocks up and not 12:
+against a fighter the blow comes after 3.1 blocks of fall, less than the 3.57 `Tactics.smash` prices, and leaves it 2.5
+health. No miss cost any health on the flat. `smash_log` reads `dealt` 0 for a blow that kills a bot, which is back with
+full health at once.
 
 A combat change is compared with the same trials before and after. A result from one fight is not
 evidence, because the game's rolls differ each time.

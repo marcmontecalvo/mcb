@@ -63,9 +63,7 @@ public final class BuildJob implements Job {
     private final Crew crew;
     private final BuildContext ctx;
     private final Map<String, Worker> workers = new LinkedHashMap<>();
-    /** The bodies the guard has: still of the job (and tracked), with no worker until they are handed back. */
-    private final Map<String, Body> parked = new LinkedHashMap<>();
-    /** One route per body for its whole stay: a parked body takes work again as a new worker, the agenda keeps the same route. */
+    /** One route per body for its whole stay, whatever becomes of its worker. */
     private final Map<String, Route> routes = new HashMap<>();
     private final Map<String, WorkerStats> stats = new LinkedHashMap<>();
     private final Map<String, Long> milestones = new LinkedHashMap<>();
@@ -359,41 +357,10 @@ public final class BuildJob implements Job {
         ctx.ledger().track(body);
     }
 
-    /**
-     * The guard has the body: its claims, wants and walk are given back as when a stalled worker leaves, and the crew
-     * plans without it, but it stays of the job.
-     */
-    @Override
-    public void suspend(String bodyId, String why) {
-        shareDone.remove(bodyId);
-        Worker w = workers.remove(bodyId);
-        if (w == null) return;
-        w.stop("suspended");
-        longStops.addAll(w.longStops());
-        crew.remove(bodyId);
-        parked.put(bodyId, w.body());
-    }
-
-    /** The body takes work again like a fresh joiner: a new worker, planned for from the board as it is. */
-    @Override
-    public void resume(String bodyId) {
-        Body body = parked.remove(bodyId);
-        if (body == null || status.terminal()) return;
-        stats.computeIfAbsent(bodyId, k -> new WorkerStats()).state = "idle";
-        workers.put(bodyId, new Worker(crew, body, stats.get(bodyId)));
-        crew.add(body);
-    }
-
     @Override
     public void leave(String bodyId) {
         shareDone.remove(bodyId);
         routes.remove(bodyId);
-        Body away = parked.remove(bodyId);
-        if (away != null) {
-            ctx.ledger().untrack(bodyId);
-            if (workers.isEmpty() && parked.isEmpty()) crewGone = away.vitals().health() <= 0 ? DIED : "left";
-            return;
-        }
         Worker w = workers.remove(bodyId);
         if (w == null) return;
         String why = w.body().vitals().health() <= 0 ? DIED : "left";
@@ -402,7 +369,7 @@ public final class BuildJob implements Job {
         crew.remove(bodyId);
         ctx.ledger().furnaces().left(bodyId);
         ctx.ledger().untrack(bodyId);
-        if (workers.isEmpty() && parked.isEmpty()) crewGone = why;
+        if (workers.isEmpty()) crewGone = why;
     }
 
     @Override
@@ -417,7 +384,6 @@ public final class BuildJob implements Job {
     public void tick(long tick) {
         if (status.terminal()) return;
         this.tick = tick;
-        if (workers.isEmpty() && !parked.isEmpty()) return; // every body is with the guard: the job waits
         // The server took the last body out (it died or went): nobody is left to build. The stall rule and a
         // broken worker name their own end in progress() the tick they drop the last one.
         if (workers.isEmpty() && crewGone != null && !stalledOut) {

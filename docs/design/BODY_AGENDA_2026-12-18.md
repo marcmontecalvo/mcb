@@ -1,7 +1,9 @@
 # Body agenda: one owner per body, stops posted into its plan (2026-12-18)
 
-Status: design. Interfaces in `mcb-core/base/src/main/java/com/vulpine/mcb/core/job/` (`BodyAgenda`, `BodyAgendas`,
-`Route`, `Pause`, `Urgency`, `StopRequest`, `StopWork`, `StopTicket`, `Rendezvous`). No worker uses them yet.
+Status: slices 1 and 4 are built. The guard, its meals, its nights and its chores are stops; build and gather give a
+`Route`, and any other job is told through `Job.suspend`/`resume`, which only its route calls. `defend` is posted as
+`DANGER`, one step above NOW, so that it also takes the body from a NOW stop (a night, a meal). Interfaces in `mcb-core/base/src/main/java/com/vulpine/mcb/core/job/` (`BodyAgenda`, `BodyAgendas`,
+`Route`, `Pause`, `Urgency`, `StopRequest`, `StopWork`, `StopTicket`, `Rendezvous`).
 
 ## The model
 
@@ -134,7 +136,7 @@ Litmus: **serves the body or the team → stop; serves the job's own plan → jo
    member (its fail-fast moves into the watcher, which calls `endRoute("no_food")`).
 3. **Pickups.** `crew.fallen` due pickups and site drops become stops the build posts on its own bodies.
    **Deletes:** the `pickUp` field, its settle block and `startPickUp` in `Worker.step`, the `decideOrPickUp` detour.
-4. **Guard.** `GuardLayer` posts `defend` NOW stops. **Deletes:** `JobHub.suspend/resume/suspended`, the hub's
+4. **Guard (built December 29, 2026).** `GuardLayer` posts `defend` NOW stops. **Deletes:** `JobHub.suspend/resume/suspended`, the hub's
    `suspended` map, `Job.suspend/resume` (replaced by `Route.yieldBody/letGo/rejoin`), `Job.guarded` (→
    `Route.guarded`).
 
