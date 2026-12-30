@@ -1550,7 +1550,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   These are single runs, not a qualification.
 - **Beds:** two bots slept side by side and the night was skipped. A husk woke a sleeper, which killed it at full health, walked back and
   picked its bed up. A gathering bot turned to a husk and then finished 40 of 40.
-- **Not covered:** beds with a real person asleep in the same world.
+- **Beds with a real person** (December 30): Marc slept near four bots. The guard and the idle ones went to bed too, and all got up in the morning.
 
 ## The build job pours water and lava (December 23, #102)
 
@@ -2287,7 +2287,32 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | undisturbed | 466 | 1,227 of 1,227 | `20261229T220842125148Z` |
 
   `scripts/check-build-together.py` passed 9 of 9 (`20261229T215005719390Z`).
-- **Not done yet.** Marc building with four bots in the game. The parts bots were asked for are not kept over a server restart.
+- **With Marc in the game:** see December 30 below. The parts bots were asked for are not kept over a server restart.
+
+## Large houses with Marc in the game (December 30, #78 and #82)
+
+- **Setup.** `house-large`, four bots, 26.4.1, survival. Marc misplaced blocks, put the smokers up in the wrong place and moved the barrels. The bots put
+  every block right.
+- **Materials that move.** Barrels a person had moved were never found: three bots waited and one went mining. "The materials are in the chests here" now lets
+  the build look round its site when it is short, and what a person puts into a chest there is known the moment they close it (`CrewStock.left`).
+- **One in the way of another.** An idle bot stood on a ledge ahead of the one with the last block, who waited for it for two minutes. A walk that
+  somebody holds up now names the rest of its way, and the crew leaves it (`Crew.askThrough`).
+- **Nothing to do.** Bots stopped where their last block was, on the roof, and looked broken. Now they take down scaffolding no teammate needs: what is
+  within 6 blocks of the last work stays, and so does all that a way to it, to the chests or out of the house goes over (`LastWays`). They pick up what fell, and after five seconds without work wait together by the material chest nearest the house (`Crew.meetingStand`).
+- **Tests.** `SupplyCasesTest`, `ServerCrewsTest.person`, `IdleOccupantTest`, `LastWaysTest`, `MeetingPointTest`, `CleanupTasksTest`. Parity rows 317 to 321.
+- **Live:**
+
+  | House | What was done to it | Blocks | Time |
+  |---|---|---|---|
+  | 1 | Marc: blocks misplaced, barrels moved, before the fixes | 1,227 of 1,227 | long wait for materials |
+  | 2 | nobody on; barrels moved at 505 blocks | 1,227 of 1,227 | 717 s, two minutes of them the pause |
+  | 3 | Marc again, both barrels moved: known at once, with what was in them | 1,227 of 1,227 | 417 s with the clean-up |
+  | 4 | nobody on; idle bots useful, then at the barrels | 1,227 of 1,227 | 410 s with the clean-up |
+  | 5 | nobody on, with the door fix, while tests ran on the same machine | 1,227 of 1,227 | about 450 s with the clean-up |
+
+- **Seen in house 4:** one bot turned back to shut the front door each time it left for the barrels. A door it goes through no longer calls it back.
+- **Beds (#82).** Marc slept in a bed near the bots, and the night passed.
+- **Still slow:** the last few scaffolding items lying on ledges take one bot 30 to 60 s to fetch after the house is done.
 
 ## The chests at the base and the memory of resources (December 29, #80)
 

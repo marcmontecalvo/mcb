@@ -43,6 +43,8 @@ Limits that apply to every walk:
 
 A walk that does not arrive ends with one reason: `unreachable`, `no_spot`, `no_progress`, `stuck`, `body_in_way`, `cells_taken`, `deadline`, `cancelled` or `refused`.
 
+While somebody stands in the way of a walk, `Action.heldUp()` names the rest of its way. A build job asks its other bodies to leave those cells (`Crew.askThrough`), as a player says "let me through".
+
 A placed block counts once the world shows it, not once the item has left the bag (`EditCheck`): the world is what the next step stands on.
 
 ## Terrain

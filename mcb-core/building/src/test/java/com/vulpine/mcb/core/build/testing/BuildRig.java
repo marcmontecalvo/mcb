@@ -106,6 +106,11 @@ public final class BuildRig {
     }
 
     public BuildJob job(Template template, BuildOptions options) {
+        return job(template, options, ctx);
+    }
+
+    /** The same in a context of the test's own. */
+    BuildJob job(Template template, BuildOptions options, BuildContext ctx) {
         return options.setIn() ? BuildJob.create(jobId, template, options, ctx, Phase.STRUCTURE) : BuildJob.create(jobId, template, options, ctx);
     }
 

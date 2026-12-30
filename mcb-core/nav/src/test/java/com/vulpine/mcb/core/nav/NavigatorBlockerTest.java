@@ -114,6 +114,20 @@ class NavigatorBlockerTest {
         }
     }
 
+    /** The one who sent the walk can ask its own to leave the way; a walk nobody hinders has nothing to ask for. */
+    @Test
+    void aWalkATeammateHoldsUpNamesTheRestOfItsWay() {
+        NavRig rig = corridor();
+        rig.entities.add(new Entity("ours", "minecraft:player", 3.5, 64, 0.5, .6, 1.8, "bot2", true, false));
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        assertEquals(List.of(), walk.heldUp());
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_body_ahead", 3, List.of(), List.of());
+        rig.tick();
+        assertEquals(new Cell(2, 64, 0), walk.heldUp().getFirst());
+        assertEquals(new Cell(8, 64, 0), walk.heldUp().getLast());
+    }
+
     @Test
     void anAnimalWedgedBesideAPersonIsLeftAlone() {
         NavRig rig = corridor();

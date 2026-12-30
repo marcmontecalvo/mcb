@@ -189,7 +189,7 @@ final class BodyContainer {
         return empty;
     }
 
-    private static List<Map<String, Object>> contents(ServerPlayer player, AbstractContainerMenu menu, int boxSlots) {
+    static List<Map<String, Object>> contents(ServerPlayer player, AbstractContainerMenu menu, int boxSlots) {
         var out = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < boxSlots; i++) {
             var s = menu.getSlot(i).getItem();

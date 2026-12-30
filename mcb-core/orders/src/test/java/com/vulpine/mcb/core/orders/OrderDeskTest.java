@@ -522,8 +522,10 @@ class OrderDeskTest {
         world.chests = json("{'c':[[5,64,5],[6,64,5]]}").getAsJsonArray("c");
         ok(OWNER, "build", "{'template':'hut','chests':true}");
         assertEquals(world.chests, world.started.getLast().get("supply_chests"));
+        assertTrue(Json.yes(world.started.getLast(), "chests_here"), "and in those that come to stand here later");
         ok(OWNER, "build", "{'template':'hut','chests':false}");
         assertFalse(world.started.getLast().has("supply_chests"), "nobody's chests are emptied without a word");
+        assertFalse(world.started.getLast().has("chests_here"));
         assertEquals("chests must be true or false", no(OWNER, "build", "{'template':'hut','chests':'yes'}"));
     }
 

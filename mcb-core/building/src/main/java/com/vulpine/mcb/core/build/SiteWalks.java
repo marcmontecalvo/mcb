@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * What of the site a body that comes from outside walks to, found once for the crew. Late in a wide build the few cells
@@ -132,6 +134,18 @@ final class SiteWalks {
             return way;
         }
         return null;
+    }
+
+    /** The cells of a walk from outside to each place of the map {@code to} names; null when there is no map from {@code edge}. */
+    Set<Cell> routes(Cell edge, Predicate<Cell> to) {
+        if (!mapped(edge)) return null;
+        Set<Cell> out = new HashSet<>();
+        for (Cell c : steps.costs().keySet()) {
+            if (!to.test(c) || out.contains(c)) continue;
+            List<Cell> way = steps.route(c);
+            if (way != null) out.addAll(way);
+        }
+        return out;
     }
 
     private void forget() {

@@ -508,7 +508,7 @@ final class Following {
                 if (w.cleared && clearedScaffoldShaft(w, f, edge, w.from + s.nextIndex() - 1)) return;
                 // Another body standing in the way says nothing against the edge: leave it out of this walk only.
                 w.edges.excludeForNow(edge[0], edge[1]);
-                w.hindered(GoToAction.BODY_IN_WAY);
+                w.heldUp(w.from + s.nextIndex() - 1);
             }
         } else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();

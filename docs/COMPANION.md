@@ -57,7 +57,7 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 
 **Several bots on one build.** `build` takes `helpers` (names, or `["all"]`), and `help` sends a bot to a build that is under way. Both take a `part`: `north`, `south`, `east`, `west`, `upstairs`, `downstairs` or `roof`. It is a wish: the bot does what is ready of it first and helps elsewhere until then. Each bot has a record of its own. When the bot that was told to build is stopped, the others go on and one of them says when the build is finished. The parts are not kept over a server restart; the build is.
 
-**Your chests.** A bot takes materials only from chests it has opened before. Say that they are in the chests here (`chests: true`) and the build uses the chests, barrels and shulker boxes within 16 blocks of you. With none there the order is refused.
+**Your chests.** A bot takes materials only from chests it has opened before. Say that they are in the chests here (`chests: true`) and the build uses the chests, barrels and shulker boxes within 16 blocks of you. With none there the order is refused. When something runs out, the bots also look within 16 blocks of the building site, so chests moved or added while they build are found. When you close a chest there, they know at once what is in it, without opening it themselves. Chests that belong to the building itself are left alone.
 
 **Into the base.** `gather` with `store: true` (`/mcb gather <item> <count> store`) brings the haul to the chests at the base instead of keeping it: the place named `base`, else the bot's `home`. When they are full it makes another beside them ([GATHERING.md](GATHERING.md#the-chests-at-the-base)). `remember_place base` names the base. Without either place the order is refused.
 

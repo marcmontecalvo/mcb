@@ -134,7 +134,7 @@ public final class BuildJob implements Job {
         board.walkers(this::walker);
         // the crew's chests near the site are the job's to read; one inside the template is in the way, not a store
         Box site = BuildBoard.watchBox(template, 0);
-        ctx.ledger().scope(c -> !site.contains(c) && near(site, c, CHEST_RANGE));
+        ctx.ledger().scope(c -> !site.contains(c) && site.near(c, CHEST_RANGE));
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
         siteReady = first != Phase.SITE;
         crew.phase(first);
@@ -146,14 +146,6 @@ public final class BuildJob implements Job {
             Map<String, Integer> plain = ItemKey.plainOnly(items);
             if (!plain.isEmpty()) ctx.hub().emit(id, "job_shortfall", Map.of("items", plain));
         });
-    }
-
-    /** Whether {@code c} is within {@code range} blocks (straight line) of the nearest cell of {@code box}. */
-    static boolean near(Box box, Cell c, int range) {
-        long dx = Math.max(0, Math.max(box.min().x() - c.x(), c.x() - box.max().x()));
-        long dy = Math.max(0, Math.max(box.min().y() - c.y(), c.y() - box.max().y()));
-        long dz = Math.max(0, Math.max(box.min().z() - c.z(), c.z() - box.max().z()));
-        return dx * dx + dy * dy + dz * dz <= (long) range * range;
     }
 
     public static BuildJob create(String id, Template template, BuildOptions options, BuildContext ctx) {
@@ -352,7 +344,10 @@ public final class BuildJob implements Job {
         // every walk the job sends the body on is watched: the ground it digs out is put back in cleanup
         Set<String> free = new java.util.HashSet<>(crew.templateItems);
         free.add("scaffolding"); // a creative player has scaffolding too
-        Body traced = new TracedBody(body, crew.restores::watch, free, crew.board.template().exactItems());
+        Body traced = new TracedBody(body, walk -> {
+            crew.restores.watch(walk);
+            crew.sent(body.id(), walk);
+        }, free, crew.board.template().exactItems());
         workers.put(body.id(), new Worker(crew, traced, s));
         crew.add(traced);
         ctx.ledger().track(body);
@@ -935,6 +930,7 @@ public final class BuildJob implements Job {
         // a job that ends with its structure leaves what it loaded cooking for the details; any other end lets it go
         if ("until_structure".equals(why)) ctx.ledger().furnaces().handOver();
         else ctx.ledger().furnaces().releaseAll();
+        crew.supplies.ends();
         status = to;
         stop = why;
     }
