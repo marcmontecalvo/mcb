@@ -21,8 +21,11 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | Next | Issue |
 |---|---|
 | Large-house speed: on the 26.4 site three bots take 53 to 55% of the one-bot time (512 and 527 s against 966 s). The goal is a third, which needs three bots that together walk no further than one and never wait; they walk half as far again and wait an eighth of their time. The numbers and what was tried are in [DECISIONS.md](DECISIONS.md) (December 29). Open: whether to go on with this goal | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
-| Single decisions of a build crew still take up to half a second in the simulator (a stand search over the whole house: eight floods of 2,500 cells for each of up to eight zones). They no longer follow each other every tick ([IMPLEMENTED.md](IMPLEMENTED.md), December 29), so a tick is late now and then | |
-| The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in; a meal or a fight could do the same | |
+| Single decisions of a build crew still take up to half a second in the simulator (up to eight zones, each with its stands and their sight lines). They no longer follow each other every tick ([IMPLEMENTED.md](IMPLEMENTED.md), December 29), so a tick is late now and then | |
+| The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in, and once with another order of the zones; a meal or a fight could do the same | |
+| A bot that slides onto the outer edge of a gallery, outside its railing of iron bars, does not get back: the feet are in the bars' own cell, on an upside-down stair, and the route planner has no start there (`boxed_in`, 0 expanded). After four failed walks the build goes on without it. Live in the mansion, December 29, at `180 -48 162`, run `20261230T040950893638Z`, bot 9, tick 13,389 | |
+| A house on ground that ends within the site's room round it (an island) stops with `blocked`: no walk leads out of the room, so each body counts as shut in | |
+| Details wait until the whole structure stands. On a wide site a wing that is finished could have its details while the roof of the next goes up | |
 | Several bots and a person on one build: Marc builds the large house with four bots in the game. The orders, the chat lines and the runs with a scripted meddler are done ([IMPLEMENTED.md](IMPLEMENTED.md), December 29) | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals and pickups of the workers
