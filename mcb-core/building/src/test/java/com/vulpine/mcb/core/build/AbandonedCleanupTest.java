@@ -79,6 +79,22 @@ class AbandonedCleanupTest {
         assertTrue(tasks.stream().allMatch(t -> TOWER.contains(t.cell())), tasks.toString());
     }
 
+    /** Twenty blocks of the mansion's walls and floors stayed out after the way to its last scaffolds had gone through them. */
+    @Test
+    void whatIsTakenOutAfterTheBuildWasGivenUpGoesBackIn() {
+        w.set(GROUND_CELL, ScaffoldingTest.STONE);
+        standTower();
+        crew.phase(Phase.CLEANUP);
+        crew.abandoned(true);
+        assertFalse(crew.holesLeft(), "the target was never in");
+        w.set(GROUND_CELL, "minecraft:air");
+        assertTrue(crew.holesLeft());
+        assertEquals(List.of(GROUND_CELL), crew.work(2).pool().tasks().stream().filter(t -> t.kind() == BuildTask.Kind.PLACE)
+            .map(BuildTask::cell).toList());
+        w.set(GROUND_CELL, ScaffoldingTest.STONE);
+        assertFalse(crew.holesLeft());
+    }
+
     @Test
     void anAbandonedJobGoesOnWithNoPlanAndMakesNone() {
         crew.scaffolding.add(ScaffoldPlans.Plan.reach("b0", TARGET, TOWER));

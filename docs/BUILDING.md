@@ -108,7 +108,10 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
 - **What nobody can reach holds up nothing.** A cell found without a stand three times is stuck (`Deferrals.stuck`): it is
   still looked at, less and less often, but details no longer wait for it. When everybody idles, what is left of the
   structure is stuck at once, then what is left of the details, so that the doors go in last and the build ends.
-- **Scaffolding that is out of reach waits for the clean-up.** Until then no tower goes up to take another one down.
+- **Scaffolding that is out of reach waits for the clean-up.** Until then no tower goes up to take another one down. In the
+  clean-up a way out that was put up and taken down twice in one place stays the third time (`WaysOutLeft`): a balcony that
+  only scaffolding leads off cannot be left without one.
+- **A build that has given cells up still puts back what it takes out** on the way to its last scaffolds.
 
 The slowest stretch is the last of the walls: thousands of roof blocks wait for a few dozen cells that lie far apart.
 
