@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -110,6 +111,17 @@ final class Deferrals {
      */
     boolean stuck(Cell cell) {
         return lost.getOrDefault(cell, 0) >= STUCK;
+    }
+
+    /** Nobody finds anything to do any more, so these are {@link #stuck} at once; false when all of them were already. */
+    boolean stick(Collection<Cell> cells) {
+        boolean any = false;
+        for (Cell c : cells) if (!stuck(c)) {
+            lost.put(c, STUCK);
+            any = true;
+        }
+        if (any) generation++;
+        return any;
     }
 
     /** The cell's stance now exists (a tower or bridge for it stands): look at it again at once. */

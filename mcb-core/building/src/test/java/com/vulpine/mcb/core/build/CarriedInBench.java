@@ -59,7 +59,7 @@ final class CarriedInBench {
             from.bodies.forEach((id, at) -> {
                 boolean stands = b.sim.rules().standable(world, cell(at)) && b.sim.bodies().stream().noneMatch(x -> x.feet().distanceSquared(cell(at)) <= 2);
                 if (!stands) System.out.println("MOVED " + id + " from " + cell(at) + " on " + world.state(cell(at).offset(0, -1, 0)) + " in " + world.state(cell(at)));
-                b.add(id, stands ? cell(at) : new Cell(low.x() - 40, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
+                b.add(id, stands ? cell(at) : new Cell(low.x() - 20, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
             });
             b.job.goOn(from.progress);
         }
@@ -157,6 +157,16 @@ final class CarriedInBench {
         Map<String, Integer> why = new TreeMap<>();
         work.plan().places().forEach(c -> why.merge(c.status() + "/" + c.gate(), 1, Integer::sum));
         System.out.println("ASK plan " + why);
+        Map<String, Integer> pours = new TreeMap<>();
+        work.plan().pours().forEach(c -> pours.merge(c.status().toString(), 1, Integer::sum));
+        crew.members().values().forEach(m -> m.inventory().counts().forEach((item, n) -> { if (item.contains("bucket")) System.out.println("ASK bag " + m.id() + " at " + m.pose().cell() + " " + item + " " + n + " shut " + new Egress(crew).shut(m.pose().cell())); }));
+        open.stream().filter(t -> t.kind() == BuildTask.Kind.USE || t.item() != null && t.item().contains("bucket")).limit(6).forEach(t -> System.out.println("ASK use " + t + " due " + a.due(t.cell())
+            + " spots from " + body.feet() + " " + crew.reach().spots(body.feet(), List.of(t), Set.of()).spots().size()));
+        System.out.println("ASK pours " + pours + " scoops " + work.plan().scoops() + " buckets " + crew.stock().entrySet().stream().filter(e -> e.getKey().contains("bucket")).toList()
+            + " short " + work.plan().shortfall());
+        work.plan().pours().stream().filter(c -> !c.status().toString().startsWith("WAIT")).limit(12).forEach(c -> System.out.println("ASK pour " + c));
+        work.pool().tasks().stream().collect(java.util.stream.Collectors.groupingBy(t -> t.kind() + (crew.deferrals.deferred(t.cell(), now) ? " deferred" : ""), java.util.stream.Collectors.counting()))
+            .forEach((k, n) -> System.out.println("ASK pool " + k + " " + n));
     }
 
     private static Cell cell(int[] at) {

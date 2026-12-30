@@ -732,6 +732,10 @@ public final class BuildJob implements Job {
                 end(JobStatus.DONE, "done");
                 return;
             }
+            if (!abandoned && crew.goOnWithoutStuck(plan)) {
+                idleTicks = 0;
+                return;
+            }
             // short of a material: it is gone for before the job is called blocked
             if (restock(plan)) return;
             // the structure cannot go on: its towers come down before the job ends, not after

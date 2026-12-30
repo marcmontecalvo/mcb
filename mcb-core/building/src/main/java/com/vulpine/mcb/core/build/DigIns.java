@@ -15,7 +15,7 @@ import java.util.TreeSet;
 
 /**
  * The way to a cell that can only be done from a place the build has closed: a post that hangs from a ceiling over a
- * sealed space, a log of a shaft with walls all round. No stand, no scaffolding and no single block taken out reaches it.
+ * sealed space, a log of a shaft with walls all round, the water of a tank in a closed attic. No stand, no scaffolding and no single block taken out reaches it.
  * A player digs in through a few of his own blocks, does it and puts them back. So does a body: its planner may break
  * plain blocks of the build close to the cell, at a price, and what it broke goes back in by the ordinary rules. It comes
  * out again as any body does that is shut in ({@link ShutIn}, {@link BreakOut}). Only on a wide site: a small one is built
@@ -42,9 +42,10 @@ final class DigIns {
     }
 
     /** The walk in for {@code t}; null when it was tried, somebody digs close by, or there is nowhere in there to do it from. */
-    Scout.Dig make(String self, BuildTask t, long tick) {
+    Scout.Dig make(String self, Cell feet, BuildTask t, long tick) {
         Cell target = t.cell();
-        if (!crew.wide() || t.kind() != BuildTask.Kind.PLACE || !t.structure() || tried.getOrDefault(target, 0) >= TRIES) return null;
+        if (!Egress.room(crew).contains(feet)) return null; // from out there the way in is not found: it comes for something else first
+        if (!crew.wide() || t.kind() != BuildTask.Kind.PLACE && !t.bucket() || tried.getOrDefault(target, 0) >= TRIES) return null;
         byBody.keySet().retainAll(crew.members().keySet());
         if (byBody.entrySet().stream().anyMatch(e -> !e.getKey().equals(self) && near(e.getValue().target(), target, APART))) return null;
         Set<Cell> stands = stands(t);
@@ -99,7 +100,7 @@ final class DigIns {
             free.add(c); // where something is still to come a spare block may stand for now
             if (stands) priced.put(c, PRICE);
         }
-        return rules.withProtected(rules.fixed().but(free, Set.of())).withCostly(priced);
+        return rules.withProtected(rules.fixed().but(free, Set.of())).withCostly(priced).withNoFallDamage();
     }
 
     private static boolean near(Cell a, Cell b, int within) {

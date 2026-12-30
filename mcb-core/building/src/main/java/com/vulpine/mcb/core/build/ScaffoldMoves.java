@@ -119,7 +119,7 @@ final class ScaffoldMoves {
         // the last way: in through a few of its own blocks
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || prop.lacksFace(t) || !LocalOrder.affordable(t, inv) || !crew.openings.quiet(t, tick)) continue;
-            Scout.Dig in = crew.digIns.make(self, t, tick);
+            Scout.Dig in = crew.digIns.make(self, look.feet, t, tick);
             if (in != null) return in;
         }
         return null;

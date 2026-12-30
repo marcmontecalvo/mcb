@@ -118,7 +118,8 @@ class WideSiteTest {
         crew.siteWalks.at(0);
         assertEquals(95, crew.siteWalks.walk(under, end));
         assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
-        assertEquals(-1, crew.siteWalks.walk(over, end), "it does not say where one on the roof gets to");
+        assertEquals(Batch.NEVER, crew.siteWalks.walk(over, end), "nor does one who is up there get down");
+        assertEquals(-1, crew.siteWalks.walk(over, new Cell(50, ROOF + 1, 50)), "it does not say where on the roof that one gets to");
         long reads = crew.reach().effort().reads();
         assertEquals(95, crew.siteWalks.walk(end, under));
         assertTrue(crew.reach().effort().reads() - reads < 20_000, "the map is there");

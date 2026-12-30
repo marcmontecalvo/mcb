@@ -135,7 +135,9 @@ final class Scout {
         Walk clear = vacate(crew, work, egress, body, tick);
         if (clear != null) return clear;
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
+        boolean kept = crew.wide() && egress.shut(feet); // shut in: the other end of the site is no concern of its
         for (BuildTask t : open) {
+            if (kept && !inPocket(feet, t.cell())) continue;
             // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it
             if (LocalOrder.layerOk(work, t)) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
         }
@@ -261,6 +263,13 @@ final class Scout {
         if (tower == null) return far;
         missed.over(); // its first cell is work in a zone that had none
         return tower;
+    }
+
+    /** On a wide site a body that cannot walk out of where it is does nothing further off than this. */
+    private static final int POCKET = 24;
+
+    private static boolean inPocket(Cell feet, Cell c) {
+        return Math.abs(feet.x() - c.x()) <= POCKET && Math.abs(feet.y() - c.y()) <= POCKET && Math.abs(feet.z() - c.z()) <= POCKET;
     }
 
     /** The zone a trip to the chests is held for: the best ranked, else the one the body stands in. */
@@ -770,6 +779,7 @@ final class Scout {
             }
             if (ask.isEmpty() || only != null && !only.contains(otherFeet) && crew.reach().world().standable(otherFeet)) continue;
             boolean otherMarooned = look.egress.shut(otherFeet);
+            if (otherMarooned && crew.wide() && ask.stream().noneMatch(t -> inPocket(otherFeet, t.cell()))) continue;
             WorkReach.Spots peerSpots = crew.reach().spots(otherFeet, ask, crew.taken(other.id(), look.tick));
             for (WorkReach.Spot s : peerSpots.spots()) {
                 if (s.stand().equals(otherFeet)) continue;

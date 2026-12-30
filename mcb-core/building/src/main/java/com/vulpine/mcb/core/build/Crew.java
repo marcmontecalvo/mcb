@@ -1163,6 +1163,14 @@ final class Crew {
         return since != null && maroonedAt - since > OUT_SOON && wide() && maroonedSince.size() < members.size();
     }
 
+    /**
+     * Everybody stands idle, and what is left of the structure of a wide site holds up its details: they go in without
+     * it. False when they do already.
+     */
+    boolean goOnWithoutStuck(Plan plan) {
+        return wide() && deferrals.stick(plan.places().stream().filter(PlaceCell::structure).map(PlaceCell::cell).toList());
+    }
+
     private boolean awaited(Cell c) {
         return structure(c) && !stuck(c);
     }
