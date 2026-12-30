@@ -2484,8 +2484,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | Piglin with a golden sword | 4 of 4, 2 to 3 s, unhurt; 0 of 5 before the bot saw that it was after it |
   | The same piglin, a golden helmet in the bot's pack | put on, and left alone |
 
-- **Not done.** End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins. Zombified
-  piglins and several mobs at once were not fought live.
+- **Not done.** End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins.
 
 ## Bots build their own Nether portals (December 30)
 
@@ -2512,3 +2511,23 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | Bottom to top of a tower, 140 blocks | 8 of 8 on the final build, 131 to 216 s (`20261230T170807Z`, `20261230T171119Z`) |
   | The same with the Nether one cave over lava | 5 passed; 3 failed, each of which led to a fix above, and none since |
   | Restart with the bot in the Nether | back where it stood, unhurt |
+
+## Fights with several Nether mobs (December 30)
+
+- **An order finds its mob as far as one sees** (`AttackJob.SIGHT`, 64 blocks). "Attack the zombified piglin" looked within 8 blocks and called the
+  job done, target lost. The old Python took whatever the body was aware of.
+- **A blaze that shoots from afar is a threat** (`Guard.threats`). How: [COMBAT.md](COMBAT.md#blazes).
+- **Known, and meant so.** An operator's `stop` in the middle of a fight has the bot rest from defending itself for ten seconds, whoever hits it.
+- **Tests.** `AttackJobTest`, `GuardTest`.
+- **Live**, 26.4.1, hard, iron armor, sword and shield, no bow, in a closed pen, `scripts/check-nether.py`:
+
+  | Case | Won |
+  |---|---|
+  | Hoglin | 14 of 14 |
+  | Hoglin and piglin | 12 of 12 |
+  | Three piglins, one with a crossbow | 14 of 14 |
+  | Three zombified piglins, attacked by order | 29 of 30 |
+  | Zombified piglins nobody has struck | let be, unhurt |
+  | Two blazes | 18 of 19; once a blaze hung three blocks up, out of the sword's reach, and the bot backed off from it, burning, until time was up |
+  | Two wither skeletons and a blaze | 32 of 33 |
+  | A blaze 28 blocks off | 16 of 16; 0 of 8 before |

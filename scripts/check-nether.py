@@ -148,7 +148,13 @@ class Lab:
             raise RuntimeError(f"{name} did not come back")
         x, y, z = at
         self.rcon(f"clear {name}")
-        self.there(dimension, f"tp {name} {x} {y} {z} -90 0")
+        for _ in range(100):  # one that has just died is not back yet
+            self.there(dimension, f"tp {name} {x} {y} {z} -90 0")
+            if self.dimension(name) == dimension and near(self.at(name), at, 2):
+                break
+            time.sleep(0.2)
+        else:
+            raise RuntimeError(f"{name} did not get to {at}")
         for slot, item in armor.items():
             self.rcon(f"item replace entity {name} armor.{slot} with {item}")
         for item in items:
@@ -292,9 +298,14 @@ def fight(lab: Lab, number: int, mobs, items, *, up=0, apart=9, most=45, hit=Fal
     if hit:
         time.sleep(0.5)  # they have to be seen first
         lab.order("attack", {"mob": mobs[0][0]})
-    begun, low, end = time.monotonic(), 20.0, "time"
+    begun, low, end, hurt = time.monotonic(), 20.0, "time", []
     while time.monotonic() - begun < most:
-        low = min(low, lab.health(name))
+        now = lab.health(name)
+        if now < low:  # from how far off it was hurt
+            foes = NUMBER.findall(lab.rcon(WHERE.format(tag)).replace("d", ""))
+            me = lab.at(name)
+            hurt.append((round(time.monotonic() - begun, 1), now, me, foes[-9:]))
+        low = min(low, now)
         if lab.dimension(name) != NETHER or low <= 0:
             end = "died"
             break
@@ -305,16 +316,19 @@ def fight(lab: Lab, number: int, mobs, items, *, up=0, apart=9, most=45, hit=Fal
     seconds = round(time.monotonic() - begun, 1)
     left = len(re.findall(r"\bhas the following", lab.rcon(LEFT.format(tag))))
     lab.rcon(f"kill @e[tag={tag}]")
+    time.sleep(1.5)  # a stop in a fight has the bot rest from defending for ten seconds
     return {
         "end": end,
         "ok": end == "killed",
         "left": left,
+        "hurt": [] if end == "killed" else hurt,
         "seconds": seconds,
         "lowest_health": round(low, 1),
         "worn": lab.rcon(f"data get entity {name} equipment.head").rpartition(":")[2],
     }
 
 
+WHERE = "execute as @e[tag={}] run data get entity @s Pos"
 LEFT = "execute as @e[tag={}] run data get entity @s Health"
 SWORD = ["iron_sword", "shield"]
 STAYS = ",IsImmuneToZombification:1b"  # out of the Nether's own air it would turn
@@ -367,6 +381,11 @@ def piglins(lab: Lab, _: int) -> dict:
     """Two with swords and one with a crossbow."""
     arms = ("golden_sword", "golden_sword", "crossbow")
     return fight(lab, 8, [("piglin", held(a) + STAYS) for a in arms], SWORD)
+
+
+def sniper(lab: Lab, _: int) -> dict:
+    """A blaze that shoots from the far end of the pen."""
+    return fight(lab, 12, [("blaze", "")], SWORD, apart=28)
 
 
 def blazes(lab: Lab, _: int) -> dict:
@@ -536,6 +555,7 @@ CASES = {
     "zombified": zombified,
     "peace": peace,
     "piglins": piglins,
+    "sniper": sniper,
     "blazes": blazes,
     "fortress": fortress,
     "hunt": hunt,
