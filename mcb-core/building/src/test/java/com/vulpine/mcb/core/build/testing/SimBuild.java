@@ -32,7 +32,12 @@ public final class SimBuild {
 
     /** {@code restock}: where a short builder goes for what no chest has. */
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests, Restock restock) {
-        this(world, -1, template, options, chests, restock);
+        this(world, -1, template, options, chests, restock, false);
+    }
+
+    /** As ordered with "the materials are in the chests here": the crew may look round for more than {@code chests}. */
+    public static SimBuild chestsHere(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests, Restock restock) {
+        return new SimBuild(world, -1, template, options, chests, restock, true);
     }
 
     /**
@@ -40,17 +45,17 @@ public final class SimBuild {
      * own (as {@code LiveWorld} reads null for an unloaded chunk). The bodies themselves move in the whole world.
      */
     public static SimBuild sighted(SimWorld world, int chunks, Template template, BuildOptions options, Collection<Cell> chests) {
-        return new SimBuild(world, chunks, template, options, chests, BuildRig.NOWHERE);
+        return new SimBuild(world, chunks, template, options, chests, BuildRig.NOWHERE, false);
     }
 
-    private SimBuild(SimWorld world, int chunks, Template template, BuildOptions options, Collection<Cell> chests, Restock restock) {
+    private SimBuild(SimWorld world, int chunks, Template template, BuildOptions options, Collection<Cell> chests, Restock restock, boolean here) {
         this.sim = new Simulation(world);
         sim.hub().onError((job, where, error) -> {
             throw error; // a job that broke is a failed test with a stack trace, not a run that ended "cancelled"
         });
         WorldView view = chunks < 0 ? world : c -> seen(c, chunks) ? world.state(c) : null;
         this.rig = new BuildRig(view, sim.hub(), (c, except) -> sim.occupant(c).filter(id -> !id.equals(except)).isPresent(), restock);
-        this.job = rig.job(template, options);
+        this.job = rig.job(template, options, here ? rig.ctx.withChests(world::containersNear) : rig.ctx);
         this.changes = job.changes();
         world.listen(changes);
         for (Cell c : chests) rig.ledger.addContainer(c);

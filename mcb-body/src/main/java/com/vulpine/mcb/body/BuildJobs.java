@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.vulpine.mcb.core.build.BuildContext;
 import com.vulpine.mcb.core.build.BuildJob;
 import com.vulpine.mcb.core.build.BuildOptions;
+import com.vulpine.mcb.core.build.ChestView;
 import com.vulpine.mcb.core.build.Phase;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
@@ -99,6 +100,9 @@ final class BuildJobs implements JobFactory {
             default -> null;
         };
         Set<Cell> chests = cells(payload, "supply_chests", MAX_CHESTS);
+        if (!(payload.getOrDefault("chests_here", false) instanceof Boolean chestsHere)) throw JobPayload.bad("chests_here");
+        // whoever says "the chests here" beside a house half built sees its own barrels too: those are furniture
+        if (chestsHere) chests.removeIf(template.cells()::containsKey);
         Set<Cell> scaffolds = cells(payload, "scaffolds", BuildJob.MAX_SCAFFOLDS);
         Set<Cell> protectedCells = cells(payload, "protected_cells", MAX_PROTECTED);
         // the crew's furnaces of an earlier phase (a stage's "furnaces"): smelted in again, kept standing
@@ -125,7 +129,8 @@ final class BuildJobs implements JobFactory {
         BuildJob build = BuildJob.create(request.id(), template, options,
             BuildContext.live(world, job.drops(), pack.blocks(), job.hub(), ledger, shapes, blocks,
                 (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id()))
-                .withEntities(job.entities()), first);
+                .withEntities(job.entities())
+                .withChests(chestsHere && world instanceof LiveWorld live ? (site, near) -> LiveChests.near(live.level(), site, near) : ChestView.NONE), first);
         build.adoptScaffolds(scaffolds);
         if (!request.progress().isEmpty()) build.goOn(request.progress());
         job.watch(build.watchBox(), build.changes());

@@ -35,6 +35,14 @@ public record Box(Cell min, Cell max) implements Iterable<Cell> {
             && c.z() >= min.z() && c.z() <= max.z();
     }
 
+    /** Whether {@code c} is within {@code range} blocks (straight line) of the nearest cell of the box. */
+    public boolean near(Cell c, int range) {
+        long dx = Math.max(0, Math.max(min.x() - c.x(), c.x() - max.x()));
+        long dy = Math.max(0, Math.max(min.y() - c.y(), c.y() - max.y()));
+        long dz = Math.max(0, Math.max(min.z() - c.z(), c.z() - max.z()));
+        return dx * dx + dy * dy + dz * dz <= (long) range * range;
+    }
+
     /** Extent along each axis, in cells. */
     public Cell size() {
         return new Cell(max.x() - min.x() + 1, max.y() - min.y() + 1, max.z() - min.z() + 1);

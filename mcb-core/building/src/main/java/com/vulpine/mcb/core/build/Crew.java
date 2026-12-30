@@ -1533,6 +1533,7 @@ final class Crew {
         out.add(ledger().reservations(tick).stream().map(r -> List.of(r.body(), r.cell(), r.item(), r.count())).toList());
         out.add(supplies.waitsForChest(self, tick));
         out.add(supplies.old(tick));
+        out.add(supplies.mayLookRound(tick));
         out.add(wantedByOthers(self));
         out.add(Set.copyOf(moving)); // a door held shut for a body under way is let go when it stops
         out.add(Set.copyOf(active));

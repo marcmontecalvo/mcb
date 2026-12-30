@@ -42,6 +42,9 @@ final class Supplies {
      */
     static final long MAX_LOOK_AGAIN = 1600;
 
+    /** How far from the house a chest still is one of "the chests here": as far as one from the player who says so. */
+    static final int HERE = 16;
+
     static ClaimKey surveyKey(Cell chest) {
         return new ClaimKey(SURVEY, chest.text());
     }
@@ -89,6 +92,8 @@ final class Supplies {
     private List<Object> key;
     /** How long after the chests were last read they are looked into again: doubles with each look that found nothing new. */
     private long lookInterval = LOOK_AGAIN;
+    /** Nobody looks round for more chests before this tick. */
+    private long nextRound;
     /** The job's first tick: what a chest held before that is hearsay. */
     private long began;
 
@@ -594,12 +599,14 @@ final class Supplies {
 
     /**
      * A body with nothing to do whose cells nobody can pay for looks into the chests again: what is in them
-     * is known only from the last time one was opened. True when some chest counts as unopened now. Not while the
-     * crew's furnaces already cook what it waits for: that comes out of them, not the chests.
+     * is known only from the last time one was opened. First it looks round for a chest the crew does not know
+     * ({@link #lookRound}). True when some chest counts as unopened now. Not while the crew's furnaces already cook
+     * what it waits for: that comes out of them, not the chests.
      */
     boolean lookAgain(String id, Assignment a, long tick) {
         List<Assignment.Want> unpaid = a.unpaid(id).stream().filter(w -> !w.later()).toList();
         if (unpaid.isEmpty() || waitsForChest(id, tick) || cooked(unpaid)) return false;
+        if (lookRound(tick)) return true;
         List<Cell> old = old(tick);
         if (old.isEmpty()) return false;
         SupplyLedger ledger = crew.ledger();
@@ -615,6 +622,30 @@ final class Supplies {
         // the next look waits twice as long, unless this one finds something else in them
         if (any) lookInterval = Math.min(MAX_LOOK_AGAIN, lookInterval * 2);
         return any;
+    }
+
+    /** It is time to look round for more chests again: a waiting body wakes for it. */
+    boolean mayLookRound(long tick) {
+        return crew.ctx.chests() != ChestView.NONE && tick >= nextRound;
+    }
+
+    /**
+     * Looks for chests that came to stand by the house since the order: a person who moves the materials puts them in
+     * another one. True when the crew knows of more than before. What the drawing has a place for is furniture.
+     */
+    private boolean lookRound(long tick) {
+        if (!mayLookRound(tick)) return false;
+        nextRound = tick + LOOK_AGAIN;
+        SupplyLedger ledger = crew.ledger();
+        Set<Cell> known = new HashSet<>();
+        for (CrewStock.Container c : ledger.containers()) known.add(c.cell());
+        boolean more = false;
+        for (Cell c : crew.ctx.chests().near(BuildBoard.box(crew.board.template()), HERE)) {
+            if (known.contains(ledger.stock().key(c)) || crew.board.index(c) >= 0 || crew.ownedByOther(c)) continue;
+            ledger.addContainer(c);
+            more = true;
+        }
+        return more;
     }
 
     /** What the furnaces still give covers every item of {@code unpaid}, or is what the item is made of. */

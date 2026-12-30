@@ -158,7 +158,10 @@ public final class OrderDesk {
         if (intent.equals("help")) return help(bot, args, who, keyed, key);
         var at = world.position(bot);
         var plan = JobPlans.of(intent, args, who, at == null ? null : JobPlans.cellOf(at), drawings);
-        if (Json.yes(args, "chests")) plan.payload().add("supply_chests", shown(bot, who.position() != null ? who.position() : at));
+        if (Json.yes(args, "chests")) {
+            plan.payload().add("supply_chests", shown(bot, who.position() != null ? who.position() : at));
+            plan.payload().addProperty("chests_here", true); // and those put here while it builds
+        }
         if (Json.yes(args, "store")) plan.payload().add("deliver", Json.of("base", base(bot)));
         var order = new Order(ids.get(), bot, intent, args, who, key, plan, clock.getAsDouble());
         if (world.ready(bot) && (order.now() || waiting(bot).isEmpty())) send(order);

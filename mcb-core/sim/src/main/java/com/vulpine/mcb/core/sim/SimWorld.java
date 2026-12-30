@@ -417,6 +417,11 @@ public final class SimWorld implements WorldView, WorldFeed {
         return Optional.ofNullable(containers.get(c));
     }
 
+    /** Where the containers within {@code blocks} (straight line) of {@code place} are. */
+    public List<Cell> containersNear(Box place, int blocks) {
+        return containers.keySet().stream().filter(c -> place.near(c, blocks)).sorted().toList();
+    }
+
     /** Places a container block with these contents. */
     public SimWorld putContainer(Cell c, String state, Map<String, Integer> contents) {
         // Checked before set() so a rejected call leaves the world as it was.

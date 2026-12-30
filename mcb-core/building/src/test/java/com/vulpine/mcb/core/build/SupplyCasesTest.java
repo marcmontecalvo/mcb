@@ -170,6 +170,84 @@ class SupplyCasesTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 
+    /** A gather nobody should have been sent on. */
+    private static Restock none(List<Map<String, Integer>> sent) {
+        return (body, items, protectedCells, keep) -> {
+            sent.add(items);
+            return away(20_000).errand(body, items, protectedCells, keep);
+        };
+    }
+
+    /** A person takes the crew's chest away and puts what was in it in a barrel at the back of the house. */
+    private SimHuman moves(Cell to, int tick) {
+        SimHuman person = SimHuman.scripted("person", new Cell(-4, 65, -3));
+        person.at(tick).take(CHEST, Map.of(PLANKS, 64)).breakBlock(CHEST);
+        person.at(tick + 40).place(to, "minecraft:barrel[facing=up,open=false]").put(to, Map.of(PLANKS, 64));
+        return person;
+    }
+
+    /** #78: three bots stood short of materials for minutes with the new barrels a few blocks away. */
+    @Test
+    void aChestAPersonMovedIsFoundWhereItStandsNow() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 64));
+        List<Map<String, Integer>> sent = new java.util.ArrayList<>();
+        SimBuild b = SimBuild.chestsHere(world, BuildRig.template(wall(20, PLANKS)), BuildOptions.defaults(), List.of(CHEST), none(sent));
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.add("c", new Cell(-8, 65, 4), Map.of());
+        Cell barrel = new Cell(9, 65, 12);
+        b.sim.addHuman(moves(barrel, 5));
+        b.start();
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(world.container(barrel).orElseThrow().count(PLANKS) < 64, "it was used");
+    }
+
+    /** Nobody said where the materials are: what a person keeps in a barrel near by is theirs. */
+    @Test
+    void aChestNobodyPointedAtIsLeftAlone() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 4));
+        Cell barrel = new Cell(9, 65, 12);
+        world.putContainer(barrel, "minecraft:barrel[facing=up,open=false]", Map.of(PLANKS, 64));
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(8, PLANKS)), BuildOptions.defaults(), List.of(CHEST));
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.start();
+        b.run(3000);
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
+        assertEquals(64, world.container(barrel).orElseThrow().count(PLANKS));
+    }
+
+    /** The barrel the drawing has in the house is furniture, and one too far off to be "here" is not looked for. */
+    @Test
+    void furnitureAndFarChestsAreNotSupplies() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 4));
+        Map<Cell, String> cells = wall(8, PLANKS);
+        Cell furniture = new Cell(3, 65, 3), far = new Cell(40, 65, 3);
+        cells.put(furniture, "minecraft:barrel[facing=up,open=false]");
+        world.putContainer(furniture, "minecraft:barrel[facing=up,open=false]", Map.of(PLANKS, 64));
+        world.putContainer(far, "minecraft:chest", Map.of(PLANKS, 64));
+        SimBuild b = SimBuild.chestsHere(world, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST), BuildRig.NOWHERE);
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.start();
+        b.run(3000);
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
+        assertEquals(64, world.container(furniture).orElseThrow().count(PLANKS));
+        assertEquals(64, world.container(far).orElseThrow().count(PLANKS));
+    }
+
+    /** Found before anybody is sent off to gather what stands in a chest beside the site. */
+    @Test
+    void nobodyGathersWhatAChestHereHas() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 4));
+        world.putContainer(new Cell(9, 65, 12), "minecraft:barrel[facing=up,open=false]", Map.of(PLANKS, 64));
+        List<Map<String, Integer>> sent = new java.util.ArrayList<>();
+        SimBuild b = SimBuild.chestsHere(world, BuildRig.template(wall(8, PLANKS)), BuildOptions.defaults(), List.of(CHEST), none(sent));
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(), sent);
+    }
+
     @Test
     void twoBodiesNeedingTheOneCraftingTableBothFinish() {
         String lantern = "minecraft:lantern[hanging=false,waterlogged=false]";

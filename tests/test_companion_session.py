@@ -367,6 +367,17 @@ def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     assert bridge is made and bridge.scoped is True
 
 
+def test_the_host_bridge_stays_off_the_lab(monkeypatch, tmp_path):
+    """On a server with the lab mod too, /state would tell of the lab's episode, which
+    never runs for a companion: each session gave up waiting for its body."""
+    made = SimpleNamespace(lab=True)
+    monkeypatch.setattr(cs, "open_bridge", lambda folder, budget, **kw: made)
+    from mclab import recorded_bridge
+
+    monkeypatch.setattr(recorded_bridge, "new_identity", lambda client, prefix: None)
+    assert cs.open_host_bridge(tmp_path).lab is False
+
+
 # --- trials --------------------------------------------------------------------------
 
 ZOMBIE = "minecraft:zombie"

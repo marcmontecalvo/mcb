@@ -13,12 +13,14 @@ import com.vulpine.mcb.core.orders.Commands;
 import com.vulpine.mcb.core.orders.OrderDesk;
 import com.vulpine.mcb.core.orders.Refused;
 import com.vulpine.mcb.core.orders.World;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Type;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,21 +129,11 @@ final class ServerOrders implements World {
     }
 
     @Override public JsonArray chests(String bot, List<Double> near, int blocks) {
-        var level = present(bot).level();
-        var here = net.minecraft.core.BlockPos.containing(near.get(0), near.get(1), near.get(2));
-        var found = new java.util.ArrayList<net.minecraft.core.BlockPos>();
-        for (int x = here.getX() - blocks >> 4; x <= here.getX() + blocks >> 4; x++) for (int z = here.getZ() - blocks >> 4; z <= here.getZ() + blocks >> 4; z++) {
-            var chunk = level.getChunkSource().getChunkNow(x, z);
-            if (chunk == null) continue;
-            chunk.getBlockEntities().forEach((pos, entity) -> {
-                boolean chest = entity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity || entity instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity
-                        || entity instanceof net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
-                if (chest && pos.distSqr(here) <= (double) blocks * blocks) found.add(pos.immutable());
-            });
-        }
-        found.sort(java.util.Comparator.comparingDouble((net.minecraft.core.BlockPos pos) -> pos.distSqr(here)).thenComparing(java.util.Comparator.naturalOrder()));
+        var here = new Cell((int) Math.floor(near.get(0)), (int) Math.floor(near.get(1)), (int) Math.floor(near.get(2)));
         var out = new JsonArray();
-        for (var pos : found.subList(0, Math.min(found.size(), BuildJobs.MAX_CHESTS))) out.add(GSON.toJsonTree(List.of(pos.getX(), pos.getY(), pos.getZ())));
+        LiveChests.near(present(bot).level(), new Box(here, here), blocks).stream()
+                .sorted(Comparator.comparingLong(here::distanceSquared).thenComparing(Comparator.naturalOrder())).limit(BuildJobs.MAX_CHESTS)
+                .forEach(c -> out.add(GSON.toJsonTree(List.of(c.x(), c.y(), c.z()))));
         return out;
     }
 
