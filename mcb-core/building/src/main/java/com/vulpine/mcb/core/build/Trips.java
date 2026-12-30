@@ -31,7 +31,15 @@ final class Trips {
     /** Blocks a stand is looked for at once: about what two stands reach. The search takes the square of it. */
     private static final int AT_ONCE = 24;
 
+    /** A body does the blocks this far over and under its feet from the floor it is at: a storey and a bit. */
+    static final int FLOOR = 8;
+
     private Trips() {}
+
+    /** To {@code to} it goes from one floor to another. */
+    static boolean far(Cell feet, Cell to) {
+        return Math.abs(feet.y() - to.y()) > FLOOR;
+    }
 
     /**
      * The blocks of one zone in the parts a stand is looked for: the one of its layer that is nearest to {@code feet} with
@@ -57,8 +65,14 @@ final class Trips {
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
     static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting) {
         double way = Double.MAX_VALUE;
-        for (BuildTask t : tasks) if (!t.reachOnly()) way = Math.min(way, way(feet, t.cell()));
-        return way == Double.MAX_VALUE ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting);
+        Cell next = null;
+        for (BuildTask t : tasks) {
+            double w = t.reachOnly() ? Double.MAX_VALUE : way(feet, t.cell());
+            if (w >= way) continue;
+            way = w;
+            next = t.cell();
+        }
+        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, opens(waiting, feet, next));
     }
 
     /**
@@ -70,6 +84,14 @@ final class Trips {
         int n = Math.min(blocks, MOST);
         double opens = Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
         return (held ? 0.5 : 1) * (BLOCK * (n + opens) + LAYER) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
+    }
+
+    /**
+     * How many of the {@code waiting} blocks of a zone, which is a column of the whole height, a block at {@code to} opens. What is
+     * floors off holds only the few layers over it up ({@code PlaceRules.layersHeld}).
+     */
+    static int opens(int waiting, Cell feet, Cell to) {
+        return far(feet, to) ? 0 : waiting;
     }
 
     private static double way(Cell feet, Cell to) {

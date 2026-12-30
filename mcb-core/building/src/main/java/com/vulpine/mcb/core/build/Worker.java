@@ -1391,6 +1391,7 @@ final class Worker implements Route {
             if (out.landed()) {
                 last = task.cell();
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();
+                if (task.kind() == BuildTask.Kind.PLACE) crew.supplies.placed(id, last);
             }
             ok = out.ok();
             task = null;

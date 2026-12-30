@@ -55,6 +55,25 @@ class AssignmentTest {
         assertEquals(Map.of(PLANK, 5), a.load("b", true, i -> true));
     }
 
+    /** The owner of a stretch of ground had all 157 blocks over it, and ten bodies went from floor to floor for a few blocks each (live tower, December 30). */
+    @Test
+    void aBodyPaysFirstForTheCellsOfTheFloorItIsAt() {
+        List<Want> wants = new ArrayList<>(row(5, PLANK));
+        for (int x = 0; x < 5; x++) wants.add(new Want(new Cell(x, 125, 0), Map.of(PLANK, 1)));
+        Assignment a = Assignment.of(wants, purses("a", Map.of(PLANK, 5), "b", Map.of()), c -> "a", Map.of(PLANK, 5), false,
+            (body, c) -> body.equals("a") == c.y() > 100);
+        assertEquals(new Due("a", Assignment.How.CARRIED), a.due(new Cell(0, 125, 0)));
+        assertEquals(new Due("a", Assignment.How.FETCH), a.due(cell(0)), "the floor it is not at comes after");
+        assertFalse(a.fetchesBeside("a"), "it has all it needs for the floor it is at");
+        assertEquals(Map.of(PLANK, 5), a.refill("a", load -> load.get(PLANK) <= 5), "and what it packs anew is for that floor");
+
+        Assignment empty = Assignment.of(wants, purses("a", Map.of(POT, 1), "b", Map.of(PLANK, 2)), c -> "a", Map.of(PLANK, 8), false,
+            (body, c) -> body.equals("a") == c.y() > 100);
+        assertTrue(empty.fetchesBeside("a"));
+        assertEquals(new Due("b", Assignment.How.CARRIED), empty.due(cell(0)), "who is there with the blocks does it, whosever ground it is");
+        assertEquals(Map.of(PLANK, 5), empty.load("a", true, load -> load.get(PLANK) <= 5));
+    }
+
     /** What a body holds beyond every cell it pays for is its spare: what it puts into another's cell without a hand-off. */
     @Test
     void whatABodyHoldsBeyondItsCellsIsItsSpare() {

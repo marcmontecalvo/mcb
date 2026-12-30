@@ -189,6 +189,11 @@ final class Scout {
             Trip trip = trip(work, ranked, worth, score, look, missed);
             if (trip.more()) return new Planned();
             if (trip.best() != null) {
+                // the boxes have work for the floor it is at: that comes before the stairs to a few blocks on another
+                if (!look.marooned && Trips.far(feet, trip.best().spot().stand()) && assignment.fetchesBeside(self)) {
+                    Map<String, Integer> stock = crew.supplies.load(body, assignment, false, tick);
+                    if (!stock.isEmpty()) return new Load(loadZone(crew, ranked, feet), stock);
+                }
                 if (!look.marooned && crew.lifts.plan(body, trip.best().spot().stand(), tick)) {
                     missed.over();
                     return new Planned();
@@ -303,7 +308,7 @@ final class Scout {
             }
             WorkReach.Spot spot = found.walk().spot();
             double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
-                waiting(work, z, mine));
+                Trips.opens(waiting(work, z, mine), look.feet, spot.stand()));
             if (best != null && is <= most) continue;
             best = found.walk();
             most = is;

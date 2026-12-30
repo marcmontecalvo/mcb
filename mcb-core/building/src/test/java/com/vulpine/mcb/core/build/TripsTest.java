@@ -57,6 +57,15 @@ class TripsTest {
         assertTrue(Trips.walk(5, 50, 20, false, 500) < Trips.walk(5, 5, 20, false, 500), "a few of many do not open the next layer");
     }
 
+    /** Zones are columns of the whole height: a block missing far down seemed to open everything over it (live tower, December 30). */
+    @Test
+    void whatIsFloorsFurtherDownHoldsNothingUp() {
+        assertEquals(Trips.zone(row(1, 20, 50), FEET, false, 0), Trips.zone(row(1, 20, 50), FEET, false, 500));
+        assertTrue(Trips.zone(row(1, 20, 72), FEET, false, 500) > Trips.zone(row(1, 20, 72), FEET, false, 0), "the floor below still does");
+        assertTrue(Trips.far(FEET, new Cell(0, 71, 0)) && Trips.far(FEET, new Cell(0, 89, 0)));
+        assertTrue(!Trips.far(FEET, new Cell(90, 72, 0)) && !Trips.far(FEET, new Cell(0, 88, 0)));
+    }
+
     @Test
     void aStandIsLookedForForTheNearestBlocksOfTheLayer() {
         List<BuildTask> all = new ArrayList<>(row(60, 0, 80));

@@ -96,6 +96,8 @@ final class Supplies {
     void begins(long tick) {
         began = tick;
     }
+    /** The height each body last placed something at: the floor it is at, wherever it is on its way to. */
+    private final Map<String, Integer> floors = new HashMap<>();
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -104,6 +106,17 @@ final class Supplies {
     }
 
     // ---- who does what ----
+
+    /** {@code id} placed something at {@code c}. */
+    void placed(String id, Cell c) {
+        floors.put(id, c.y());
+    }
+
+    /** The cell is on the floor the body works at. */
+    private boolean beside(String id, Cell c) {
+        Integer floor = floors.get(id);
+        return floor != null && Math.abs(c.y() - floor) <= Trips.FLOOR;
+    }
 
     /** Whose part the cell is in, or null. */
     String owner(Cell c) {
@@ -135,6 +148,7 @@ final class Supplies {
         crew.members().forEach((id, b) -> {
             if (!onSite(id) || crew.keptIn(id)) return;
             at.put(id, b.pose().cell());
+            if (b.pose().onGround()) floors.putIfAbsent(id, b.pose().cell().y());
             purses.put(id, b.inventory().counts());
         });
         boolean cut = regions.update(at, work.left(), crew.phase(), tick);
@@ -143,7 +157,7 @@ final class Supplies {
             wishes = crew.parts.wishes();
             live = crew.parts.live(work.pool().tasks().stream().filter(t -> !t.reachOnly()).map(BuildTask::cell).toList(), at.keySet());
         }
-        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened(), live);
+        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened(), live, crew.wide() ? Map.copyOf(floors) : Map.of());
         if (assignment != null && !cut && work == assigned && now.equals(key)) return assignment;
         Map<String, Map<String, Integer>> spoken = new LinkedHashMap<>();
         purses.forEach((id, held) -> {
@@ -156,7 +170,7 @@ final class Supplies {
             });
             spoken.put(id, all);
         });
-        assignment = Assignment.of(work.wants(), spoken, this::owner, stored, unopened());
+        assignment = Assignment.of(work.wants(), spoken, this::owner, stored, unopened(), crew.wide() ? this::beside : null);
         assigned = work;
         key = now;
         return assignment;

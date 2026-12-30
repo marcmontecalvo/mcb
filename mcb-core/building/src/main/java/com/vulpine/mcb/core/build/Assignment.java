@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -24,7 +25,10 @@ import java.util.function.Predicate;
  * <li>the body that carries most of it, when the bodies (and chests) hold it all between them: the others
  *     hand the rest over through a chest ({@link #gives}).</li>
  * </ol>
- * What the chests give is never more than the cells use beyond what the bodies already carry, so the
+ * On a tall site the cells of the floor a body is at go first, all five steps of them: who has the ground has every floor
+ * over it too, and paid for a block fifty below before those beside it.
+ *
+ * <p>What the chests give is never more than the cells use beyond what the bodies already carry, so the
  * bodies together never carry more than the job needs. Worked out anew from what is carried and stored
  * now; nothing is remembered, so a death, a thief or a person placing blocks only changes the next answer.
  *
@@ -65,6 +69,8 @@ final class Assignment {
         private Map<String, Integer> kept;
         int carriedLater;
         int fetchesLater;
+        /** It fetches for a cell of the floor it is at that can go in. */
+        boolean fetchesBeside;
         /** The cells of another's part it does, by the owner. */
         final Map<String, List<Want>> helping = new HashMap<>();
         final Map<String, Integer> gives = new TreeMap<>();
@@ -111,6 +117,8 @@ final class Assignment {
 
     private final WantList wants;
     private final Due[] due;
+    /** The places of the cells in {@link #wants} in the order they were given out. */
+    private int[] order;
     private final Map<String, Payer> byId = new HashMap<>();
     private final Payer[] payers;
     private final int[] store;
@@ -148,9 +156,15 @@ final class Assignment {
      */
     static Assignment of(List<Want> wants, Map<String, Map<String, Integer>> purses, Function<Cell, String> owner,
                          Map<String, Integer> stored, boolean unopened) {
+        return of(wants, purses, owner, stored, unopened, null);
+    }
+
+    /** @param beside whether the cell is on the floor the body is at; null: the site has but one */
+    static Assignment of(List<Want> wants, Map<String, Map<String, Integer>> purses, Function<Cell, String> owner,
+                         Map<String, Integer> stored, boolean unopened, BiPredicate<String, Cell> beside) {
         Assignment a = new Assignment(WantList.of(wants), purses);
         a.fillStore(stored, unopened);
-        a.assign(owner);
+        a.assign(owner, beside);
         return a;
     }
 
@@ -176,36 +190,57 @@ final class Assignment {
         }
     }
 
-    private void assign(Function<Cell, String> owner) {
+    private void assign(Function<Cell, String> owner, BiPredicate<String, Cell> beside) {
         int size = wants.size();
         String[] owners = new String[size];
         Payer[] owning = new Payer[size];
-        int[] rest = new int[size]; // the cells nobody has yet, by their place in the list
-        int left = 0;
         for (int i = 0; i < size; i++) {
-            Want w = wants.get(i);
-            owners[i] = owner.apply(w.cell());
+            owners[i] = owner.apply(wants.get(i).cell());
             // neighbours in the order are mostly one body's
             owning[i] = i > 0 && owners[i] != null && owners[i].equals(owners[i - 1]) ? owning[i - 1] : byId.get(owners[i]);
-            if (!pays(owning[i], i, How.CARRIED, owners[i])) rest[left++] = i;
         }
-        for (int step = 0; step < 4 && left > 0; step++) {
+        order = new int[size];
+        int first = 0;
+        if (beside != null) {
+            boolean[] near = new boolean[size];
+            for (int i = 0; i < size; i++) {
+                for (Payer p : payers) near[i] |= beside.test(p.id, wants.get(i).cell());
+                if (near[i]) order[first++] = i;
+            }
+            int n = first;
+            for (int i = 0; i < size; i++) if (!near[i]) order[n++] = i;
+            give(order, first, owners, owning, beside);
+        } else for (int i = 0; i < size; i++) order[i] = i;
+        int[] rest = new int[size]; // the cells nobody has yet, by their place in the list
+        int left = 0;
+        for (int i : order) if (due[i] == null) rest[left++] = i;
+        give(rest, left, owners, owning, null);
+        for (int i : order) if (due[i] == null) unpaid.computeIfAbsent(String.valueOf(owners[i]), k -> new ArrayList<>()).add(wants.get(i));
+    }
+
+    /** The five steps, for the first {@code n} of {@code cells}; with {@code beside} only to bodies the cell is on the floor of, and nothing is handed over. */
+    private void give(int[] cells, int n, String[] owners, Payer[] owning, BiPredicate<String, Cell> beside) {
+        int[] rest = new int[n];
+        int left = 0;
+        for (int k = 0; k < n; k++) if (!pays(there(owning[cells[k]], cells[k], beside), cells[k], How.CARRIED, owners[cells[k]], beside != null)) rest[left++] = cells[k];
+        for (int step = 0; step < (beside == null ? 4 : 3) && left > 0; step++) {
             int kept = 0;
             for (int r = 0; r < left; r++) {
                 int i = rest[r];
                 boolean paid = switch (step) {
-                    case 0 -> pays(owning[i], i, How.FETCH, owners[i]);
-                    case 1 -> pays(most(i), i, How.CARRIED, owners[i]);
-                    case 2 -> pays(most(i), i, How.FETCH, owners[i]);
+                    case 0 -> pays(there(owning[i], i, beside), i, How.FETCH, owners[i], beside != null);
+                    case 1 -> pays(most(i, beside), i, How.CARRIED, owners[i], beside != null);
+                    case 2 -> pays(most(i, beside), i, How.FETCH, owners[i], beside != null);
                     default -> handover(i, owning[i]);
                 };
                 if (!paid) rest[kept++] = i;
             }
             left = kept;
         }
-        for (int r = 0; r < left; r++) {
-            unpaid.computeIfAbsent(String.valueOf(owners[rest[r]]), k -> new ArrayList<>()).add(wants.get(rest[r]));
-        }
+    }
+
+    private Payer there(Payer p, int i, BiPredicate<String, Cell> beside) {
+        return p == null || beside == null || beside.test(p.id, wants.get(i).cell()) ? p : null;
     }
 
     /** Who is to do the cell and how it gets the items; null: nobody can pay it. */
@@ -218,6 +253,12 @@ final class Assignment {
     List<Want> fetches(String id) {
         Payer p = byId.get(id);
         return p == null ? List.of() : p.fetches;
+    }
+
+    /** The chests have something for {@code id} to place on the floor it is at. */
+    boolean fetchesBeside(String id) {
+        Payer p = byId.get(id);
+        return p != null && p.fetchesBeside;
     }
 
     /** The cells of {@code id}'s part nobody can pay: only crafting or a person can help. */
@@ -329,7 +370,7 @@ final class Assignment {
     Map<String, Integer> refill(String id, Predicate<Map<String, Integer>> fits) {
         Map<String, Integer> out = new LinkedHashMap<>();
         Set<Bill> tooMuch = new HashSet<>();
-        for (int i = 0; i < due.length; i++) {
+        for (int i : order) {
             Due d = due[i];
             if (d == null || d.how() == How.HANDOVER || !d.body().equals(id)) continue;
             Want w = wants.get(i);
@@ -354,13 +395,13 @@ final class Assignment {
     }
 
     /** The body that has most of the cell's items left (the first of equals); null: none has any. */
-    private Payer most(int i) {
+    private Payer most(int i, BiPredicate<String, Cell> beside) {
         Bill bill = wants.get(i).bill();
         Payer best = null;
         int most = 0;
         for (Payer p : payers) {
             int has = p.held(bill);
-            if (has > most) {
+            if (has > most && there(p, i, beside) != null) {
                 best = p;
                 most = has;
             }
@@ -369,7 +410,7 @@ final class Assignment {
     }
 
     /** Gives the cell to the body if it can pay: all from its purse, or (FETCH) what it lacks from the chests. */
-    private boolean pays(Payer p, int i, How how, String owner) {
+    private boolean pays(Payer p, int i, How how, String owner, boolean beside) {
         if (p == null) return false;
         Want w = wants.get(i);
         Bill bill = w.bill();
@@ -384,6 +425,7 @@ final class Assignment {
         }
         due[i] = p.dues[how.ordinal()];
         p.add(w, how);
+        p.fetchesBeside |= beside && how == How.FETCH && !w.later();
         if (owner != null && !owner.equals(p.id)) p.helping.computeIfAbsent(owner, k -> new ArrayList<>()).add(w);
         return true;
     }
@@ -392,7 +434,7 @@ final class Assignment {
     private boolean handover(int i, Payer owner) {
         Want w = wants.get(i);
         Bill bill = w.bill();
-        Payer to = most(i);
+        Payer to = most(i, null);
         if (to == null) return false;
         if (owner != null && owner.held(bill) == to.held(bill)) to = owner;
         for (int k = 0; k < bill.items.length; k++) {
