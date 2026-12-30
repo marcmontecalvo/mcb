@@ -633,7 +633,9 @@ final class StepMotor {
                     aim=new Vec3(side.getX()+.5+sx*.499,side.getY()+.5,side.getZ()+.5+sz*.499);
                 } else {
                     face=dx==1?"EAST":dx==-1?"WEST":dz==1?"SOUTH":"NORTH";
-                    aim=new Vec3(source.getX()+.5+dx*.499,op.point.getY()+.5,source.getZ()+.5+dz*.499);
+                    // A scaffolding's side is open but for the plate under its top: a look at the middle goes through.
+                    double high=scaffolding(read(reader,expected))?.94:.5;
+                    aim=new Vec3(source.getX()+.5+dx*.499,op.point.getY()+high,source.getZ()+.5+dz*.499);
                 }
             }
             // Full input while sneaking: sneak alone already slows to 30% and the
@@ -653,7 +655,8 @@ final class StepMotor {
                 else if(approachTick<0) approachTick=tick;
                 if(!issued && tick-approachTick>60) return stopInput(tick,"native_placement_no_progress");
                 double turn=wrap(Math.toDegrees(Math.atan2(-dx,dz))-p.getYRot());
-                return input(tick,Math.abs(turn)<8?1:0,Math.max(-45,Math.min(45,turn)),0,false,sneakOk,false,false,Math.max(0,selected));
+                // On scaffolding it goes as slowly as if it sneaked: at full speed it ran over the rim (two bots died, December 30).
+                return input(tick,Math.abs(turn)<8?(sneakOk?1:.3):0,Math.max(-45,Math.min(45,turn)),0,false,sneakOk,false,false,Math.max(0,selected));
             }
             if(!pillar && op.point.getY()>=source.getY() && progress>.1) {
                 double turn=wrap(Math.toDegrees(Math.atan2(-(source.getX()+.5-p.getX()),source.getZ()+.5-p.getZ()))-p.getYRot());

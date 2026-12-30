@@ -51,6 +51,18 @@ final class Planning {
         }
         // Changes before the search began are in the map it reads; later ones may not be.
         if (w.planner != null) w.heard.addAll(env.changes);
+        if (w.planner != null && w.input != null && w.stale < STALE_SEARCHES) {
+            Node start = w.input.start();
+            Cell beside = w.heard.stream().filter(c -> touches(start, c)).findFirst().orElse(null);
+            if (beside != null) {
+                // The first steps are from ground that has changed: a search of thousands of nodes would find that out at its end.
+                env.emit("plan_stale", "plan_id", w.planId, "cell", beside.text(), "why", "start", "cut", -1);
+                w.planner = null;
+                w.stale++;
+                w.replan();
+                return;
+            }
+        }
         if (w.planner == null && !begin(w, f)) return;
         RoutePlanner.Result r = w.planner.advance(w.terms.nodeLimit(), env.ports.budget().sliceDeadlineNanos());
         if (r.status().equals("searching")) return;
@@ -97,6 +109,11 @@ final class Planning {
             }
             default -> deadEnd(w, f, r, planner);
         }
+    }
+
+    /** The cell is in the way of a body that steps off {@code start}, or under it there. */
+    private static boolean touches(Node start, Cell c) {
+        return Math.abs(c.x() - start.x()) + Math.abs(c.z() - start.z()) <= 1 && c.y() >= start.y() - 1 && c.y() <= start.y() + 1;
     }
 
     /** False when the walk ended instead (the body is already where it wanted to be, or has nowhere to stand) or takes to the air. */

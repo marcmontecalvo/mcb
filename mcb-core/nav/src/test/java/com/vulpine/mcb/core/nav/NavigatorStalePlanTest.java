@@ -100,20 +100,6 @@ class NavigatorStalePlanTest {
     }
 
     @Test
-    void aBlockOnTheFirstEdgeOfAPartialRouteIsPlannedAgainAtOnce() {
-        NavRig rig = walled();
-        GoToAction walk = walk(rig);
-        searchBegun(rig);
-        rig.block(1, 64, 0, "minecraft:stone");
-        rig.block(1, 65, 0, "minecraft:stone");
-        searchOn(rig);
-        assertEquals(1, rig.count("plan_stale"));
-        assertTrue(rig.motor.routes.isEmpty(), "nothing to walk up to: the search began again");
-        assertEquals(2, rig.count("plan_accepted"));
-        assertEquals(Action.Status.RUNNING, walk.status());
-    }
-
-    @Test
     void aBlockBesideARouteThatReachedItsGoalPlansAgainAsEver() {
         NavRig rig = NavRig.walking().floor(0, 200, -3, 3, 64);
         rig.deadline = 0;
@@ -150,6 +136,22 @@ class NavigatorStalePlanTest {
         assertFalse(rig.motor.routes.isEmpty());
         rig.run(walk, 3000);
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+    }
+
+    /** What stood round the body when a long search began has changed: it begins again now, not when it is through. */
+    @Test
+    void aBlockPutDownRightBesideTheStartBeginsALongSearchAgainAtOnce() {
+        NavRig rig = walled();
+        walk(rig);
+        searchBegun(rig);
+        rig.block(1, 64, 0, "minecraft:stone");
+        rig.block(1, 65, 0, "minecraft:stone");
+        rig.tick();
+        rig.tick();
+        assertEquals(2, rig.count("plan_accepted"), "begun again");
+        assertEquals(0, rig.count("plan_finished"), "the first was not brought to its end");
+        searchOn(rig);
+        assertFalse(rig.motor.routes.isEmpty());
     }
 
     /** A teammate digs its way beside the route: blocks change there in every search, and the body would stand for good. */

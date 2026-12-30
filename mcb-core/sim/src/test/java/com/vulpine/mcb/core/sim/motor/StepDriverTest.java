@@ -319,6 +319,19 @@ class StepDriverTest {
         assertFalse(high.player.y() < 63.9, "sneaking would have dropped the body through its floor");
     }
 
+    /** No sneaking on scaffolding, for that drops the body: two bots of the live tower ran over the rim and died (December 30). */
+    @Test
+    void leansOutFromAScaffoldingColumnWithoutRunningOverItsRim() {
+        MotorRig high = new MotorRig();
+        for (int y = 40; y <= 63; y++) high.block(0, y, 0, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]").block(1, y, -1, "minecraft:dirt");
+        high.give(COBBLE, 2).settle();
+        Cell next = new Cell(1, 63, 0);
+        assertEquals("", high.motors.startStep(MotorRig.step("step", HERE, EAST, List.of(), List.of(next))));
+        ready(high.run(200));
+        assertEquals(COBBLE, high.state(1, 63, 0));
+        assertEquals(64, high.player.y(), .01);
+    }
+
     @Test
     void pillarFailsFastWhenPlacedBlockDisappearsMidJump() {
         rig.give(SCAFFOLD, 1);
