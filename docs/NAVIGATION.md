@@ -75,6 +75,8 @@ A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma,
   with the height counted, within 16 blocks in the Nether and 128 in the Overworld. `PortalSpot` looks for where one can stand: on ground, nobody's
   blocks and no lava beside it, the least to dig. `PortalJob` tries every place against that rule for all portals known, both ways, before it builds,
   and goes through at the end to see that it is so.
+- For the top of a tower only a few places in the Nether will do. Where all of them are over nothing, the bot bridges to one and lays its floor
+  (eight blocks), so it needs cobblestone or the like for that. It never builds on the Nether's roof.
 - `goto`, `follow` and `guard` all go through (docs/COMPANION.md, "Between dimensions").
 
 ## Iron doors

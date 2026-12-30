@@ -2135,6 +2135,9 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **The corner of a frame is a plain block.** The row on top has nothing else to be placed against. A full frame would take four obsidian more.
 - **A frame shuts nobody in** (`BuildOptions.setIn`). A house closes round its builder, so a builder with no way out leaves before it goes on. In a cave a
   portal's builder dug its way out of the cave, saw nothing of the frame from there and gave up. It came in by itself, and its next walk leads it out.
+- **The bot walks to the very front of the spot before the build begins.** From a few steps off, a frame that goes into solid rock has no cell to be seen.
+- **Over nothing the walk lays the floor, not the build.** A walk leans over an edge to place the next block; a builder places only what it sees from a
+  stand it has.
 - **The game's own portal comes down last,** when the one that takes its place is lit: until then it is the way home.
 - **Hitting a fireball back belongs to the body, not to a fight.** It has to happen on a bridge too, and takes one tick.
 - **A neutral mob is a threat when it is after any player,** not only the bot itself: the bots share one view of the world, and a friend would help too.

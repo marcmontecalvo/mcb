@@ -133,4 +133,23 @@ class CompanionBookTest {
         assertThrows(IllegalArgumentException.class, () -> book.position("Rex", new Cell(40_000_000, 64, 0)));
         assertFalse(book.known("Rex"));
     }
+
+    /** A place in the nether is no place in the overworld. */
+    @Test
+    void thePlaceHasItsDimension() {
+        var book = new CompanionBook();
+        assertEquals(CompanionBook.OVERWORLD, book.dimension("Ada"));
+        var changes = new int[1];
+        book.onChange(() -> changes[0]++);
+        book.position("Ada", new Cell(1, 80, 2), "minecraft:the_nether");
+        book.position("Ada", new Cell(1, 80, 2), "minecraft:the_nether");
+        assertEquals(1, changes[0]);
+        var again = new CompanionBook();
+        again.load(book.save());
+        assertEquals("minecraft:the_nether", again.dimension("Ada"));
+        assertEquals(new Cell(1, 80, 2), again.position("Ada"));
+        book.position("Ada", new Cell(1, 80, 2));
+        assertEquals(2, changes[0], "the same numbers in another world");
+        assertEquals(CompanionBook.OVERWORLD, book.dimension("Ada"));
+    }
 }
