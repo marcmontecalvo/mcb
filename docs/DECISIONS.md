@@ -2123,4 +2123,9 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **It charges, runs off and charges again.** Jabbing in the crowd took three zombies 17 seconds; the passes take six, unhurt.
 - **It does not run from archers.** They shoot it in the back. It stays on them and jumps at the touch.
 - **It hands no fight to the bow that it wins itself.** With both, mobs that press in get the spear, archers the bow.
+- **It holds the point up until a touch would hurt.** The game's own contacts were logged: 24 of 56 at two skeletons came too slow and spent the charge.
+- **No sidestep before an arrow.** Tried as a skeleton's bow came to full draw: 23 of 25 won with it and 21 of 25 without, arrow damage 11.7 and
+  12.7 with a spread of 3.9. That is no clear gain, so it was taken out.
+- **Several fast mobs are hit at a sprint and run from** (`PushPass`), with a sword or axe. A plain hit holds one off for less time than a sword takes to charge.
+- **A mob just fought is a threat to 16 blocks, not 12.** Otherwise the bot's own run ended the fight with a vindicator 14 blocks off.
 - **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.

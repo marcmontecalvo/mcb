@@ -103,7 +103,7 @@ The companion host sends the mod this setup, and sends it again when any of it c
 
 `GuardLayer` looks at every body each tick, before the jobs. When a body has something to fear it posts a `defend` stop on the body's agenda. The stop takes the body from its job, or from any other stop, defends it one step at a time, and ends when the way is clear or the operator says stop; the job then has its body back. Eating, sleeping and chores are stops of the same kind, which danger interrupts. A body in the air lands first. An arena attack fights for itself and is left alone.
 
-A threat is a hostile mob in sight, within the threat radius and within 6 blocks of the body's height. Archers count from 16 blocks. `Guard.decide` then picks the first line that fits:
+A threat is a hostile mob in sight, within the threat radius and within 6 blocks of the body's height. Archers count from 16 blocks, and so does a mob that fights hand to hand and was fought in the last 30 seconds. `Guard.decide` then picks the first line that fits:
 
 0. **A creeper within 4 blocks:** it is the target before anything else, hit and backed off from. Nobody digs in beside one.
 1. **Health at or below the floor:** go to an ally, else go home, else burrow (at night, or when health can come back), else escape. It never fights here.

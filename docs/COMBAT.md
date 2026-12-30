@@ -91,16 +91,16 @@ With a sword or axe beside it, a spear only opens the fight. Alone it is the wea
 
 - **Against mobs that press in:** charge, run off from all of them, turn, and charge again. A charge hurts only when the spear
   comes on fast enough (4.6 blocks a second between the two), and a slow touch uses up the half second in which no other
-  counts. So the bot turns only where its run-up makes the first touch a good one.
+  counts. So the bot turns only where its run-up makes the first touch a good one. A moving body reaches on by the length
+  of its last move, and what the spear touches before it is ready does not count at all.
 - **Against archers:** no running off, arrows are faster. The bot stays on them. One that backs off is a little too quick for
-  a run, so the bot jumps right at the touch: the first tick of a sprint jump is the fastest there is.
+  a run, so the bot jumps right at the touch: the first tick of a sprint jump is the fastest there is. Until it is fast
+  enough to hurt, it holds the point up over their heads (`LancePass.low`), so no slow touch spends the charge.
 - **Too near for either:** it jabs.
 - With a creeper near, against a player, in water, or too hungry to sprint, the older charge (`LanceLogic`) does it.
 
 With a bow as well, the bow takes the archers and the spear takes what presses in. An archer that comes within four blocks
 is stabbed, from the spear's own reach.
-
-Two skeletons at once still beat a lone iron spear more often than not on hard. A bow or a sword wins that.
 
 ## Shields and armor
 
@@ -134,6 +134,15 @@ With two or more melee mobs on it, a bot that carries a sword stops hopping for 
 still for a sweep that hits everything beside the target. It leaves this again when fewer than two are near. It does not
 do so against players, in a hunt, while kiting or with a creeper close by. Sweeping Edge matters here: at level III each
 other mob takes three quarters of the blow.
+
+Mobs that walk as fast as a player runs, such as vindicators, are not shaken off by stepping back, and in a duel with one
+the other walks up and hits. Against two or more of them (`PushPass`) a bot with a sword or axe hits the nearest at a
+sprint, which throws it about three blocks back, runs from them all while the weapon charges, turns, and hits whoever is
+nearest then. Not against players, with a creeper close by, in water, or too hungry to sprint.
+
+These runs can take the bot more than the usual 12 blocks (the threat radius) from a mob it is fighting. A mob that fights
+hand to hand and was fought in the last 30 seconds therefore counts as a threat out to 16 blocks (`Guard.FOUGHT_RANGE`),
+so the fight is not called over with one still coming.
 
 ## Food and potions
 

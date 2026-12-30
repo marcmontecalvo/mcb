@@ -47,6 +47,8 @@ public final class Guard {
     /** Bow-wielding mobs shoot from 15 blocks: a threat that far, whatever the threat radius. */
     public static final Set<String> ARCHERS = Set.of(M + "skeleton", M + "stray", M + "bogged");
     public static final double ARCHER_RANGE = 16.0;
+    /** A mob that fights hand to hand and was just fought counts this far: a hit and a run away from it is not the end. */
+    public static final double FOUGHT_RANGE = 16.0;
     /** Mobs with a bow or a crossbow: a body that stands digging in their sight is shot. */
     private static final Set<String> SHOOTERS = Set.of(M + "skeleton", M + "stray", M + "bogged", M + "pillager", M + "illusioner");
     /** The fight op's radius bound. */
@@ -153,7 +155,8 @@ public final class Guard {
 
     /**
      * The threats, with a summoner already fought ({@link Profiles#first}) kept as far as a fight reaches: it backs off
-     * and sends the next vexes, so out of the threat radius is not over.
+     * and sends the next vexes, so out of the threat radius is not over. One that fights hand to hand and was just fought
+     * counts to {@link #FOUGHT_RANGE}.
      */
     public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal,
                                        Set<String> fought) {
@@ -165,7 +168,10 @@ public final class Guard {
             double d = e.at().dist(position);
             double limit = policy.threatRadius();
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
-            if (Profiles.first(e.type()) && fought.contains(String.valueOf(e.uuid()))) limit = Math.max(limit, FIGHT_RADIUS_MAX);
+            if (fought.contains(String.valueOf(e.uuid()))) {
+                if (Profiles.first(e.type())) limit = Math.max(limit, FIGHT_RADIUS_MAX);
+                else if (Profiles.presses(e.type())) limit = Math.max(limit, FOUGHT_RANGE);
+            }
             if (d > limit && !inventory.counts().isEmpty()) {
                 boolean ranged = shoots.computeIfAbsent(e.foe(), f -> {
                     Tactic tactic = Tactics.tactic(f, inventory, loyal).tactic();
