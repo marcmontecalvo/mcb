@@ -115,6 +115,7 @@ bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n
 shortfall {item: n}, unreachable_chests ["x,y,z"], waits [{for, on (job id), cells ["x,y,z"]}], held, foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans,
 not_tended [{cell, reason no_frame | no_support | barren}],
+bent_rails [cell] (rails that lie another way than drawn; the job ends `rails_lie_wrong` when one of them could lie right),
 furnaces [[x, y, z]]
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack;
 site_blocked: rows {cell, block, reason}; special_items: item -> count the template needs of items with data of their own;

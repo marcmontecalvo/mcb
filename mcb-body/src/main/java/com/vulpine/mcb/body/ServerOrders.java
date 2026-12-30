@@ -145,6 +145,11 @@ final class ServerOrders implements World {
         return out;
     }
 
+    @Override public JsonArray base(String bot) {
+        var base = hub.baseOf(body(bot).bodyId(), LiveWorlds.name(present(bot).level()));
+        return base == null ? null : GSON.toJsonTree(List.of(base.x(), base.y(), base.z())).getAsJsonArray();
+    }
+
     @Override public JsonObject look(String bot) {
         var body = hub.companion(bot);
         return body == null ? new JsonObject() : GSON.toJsonTree(BodyLook.of(body.snapshot())).getAsJsonObject();

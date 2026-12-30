@@ -211,6 +211,11 @@ final class Supplies {
         // they hold of the cells nobody can pay (Python's refill took the whole phase's bill, not the next cell's).
         Map<String, Integer> want = crafted(id, a, ahead && !a.carriesLater(id), a.load(id, ahead, fits), fits, tick);
         if (want.isEmpty()) want = tool(body);
+        String helper = crew.rails.lacks(body);
+        if (helper != null) {
+            want = new LinkedHashMap<>(want);
+            want.merge(helper, 1, Math::max);
+        }
         want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
         // Scaffolding rides a visit the job calls for, never one of its own (Python's _scaffold_topup rode the restock):
         // on its own it took all three bodies off a site's open fills together, their dirt still in hand.

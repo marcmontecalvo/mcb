@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 /** One body's trips to the job's chest: what it owes there, what it puts away and what it takes of the help. */
 final class Deliveries {
     static final String CHEST = "minecraft:chest";
-    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery";
+    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery", COME_HOME = "come_home";
     static final String THROW = "throw_away";
     private static final Choice NOTHING = new Choice(null, null, null, List.of());
 
@@ -61,7 +61,12 @@ final class Deliveries {
 
     /** Puts these items into the chest, or places the one held when there is none. */
     Choice deliver(Map<String, Integer> items, long tick) {
-        Cell chest = job.chest.current(job.home(), tick);
+        Cell chest = job.chest.current(due(), tick);
+        if (chest == null && job.chest.outOfSight()) {
+            Block rest = chooser.resting(null, COME_HOME, tick);
+            if (rest != null) return new Choice(null, null, null, List.of(rest));
+            return new Choice(new ComeHome(ops, job.chest.base(), job.rules()), COME_HOME, null, List.of());
+        }
         if (chest == null) return placeChest(items.getOrDefault(CHEST, 0), tick);
         // Sized again where it is handed over: a share divided anew on the way is what is delivered, not the old one.
         return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, this::due, tick);
@@ -90,12 +95,12 @@ final class Deliveries {
 
     /** Puts away what the job has no use for; where there is no chest, throws away what came in unwanted. */
     Choice makeRoom(Map<String, Integer> open, List<GatherStep> steps, long tick) {
-        Cell chest = job.chest.current(job.home(), tick);
+        var surplus = chooser.surplus(remaining(), steps);
+        Cell chest = job.chest.current(surplus, tick);
         if (chest == null) {
             var place = placeChest(open.getOrDefault(CHEST, 0), tick);
             return place.equals(NOTHING) ? throwAway(steps, tick) : place;
         }
-        var surplus = chooser.surplus(remaining(), steps);
         return surplus.isEmpty() ? NOTHING : trip(Delivery.Why.MAKE_ROOM, ROOM, chest, () -> surplus, tick);
     }
 
@@ -136,8 +141,10 @@ final class Deliveries {
 
     /** Takes what helpers brought of what the plan would gather. */
     Choice fetchHelp(List<GatherStep> steps, long tick) {
-        Cell chest = job.chest.chosen();
-        if (chest == null || helps()) return NOTHING;
+        if (helps()) return NOTHING;
+        var gathered = steps.stream().filter(GatherStep.Gather.class::isInstance).map(s -> ((GatherStep.Gather) s).item()).toList();
+        Cell chest = job.help.holding(gathered).orElse(null);
+        if (chest == null) return NOTHING;
         var ask = new LinkedHashMap<String, Integer>();
         for (GatherStep planned : steps) {
             if (planned instanceof GatherStep.Gather mine && job.help.credit(chest, mine.item()) > 0) {
@@ -163,8 +170,10 @@ final class Deliveries {
         if (ops.body.inventory().count(CHEST) <= owed) return NOTHING;
         Block rest = chooser.resting(null, PLACE, tick);
         if (rest != null) return new Choice(null, null, null, List.of(rest));
-        return new Choice(GatherStation.shared(ops, job.supply, job.pack, CHEST, () -> Optional.ofNullable(job.chest.chosen()), job.rules()),
-            PLACE, null, List.of());
+        var station = GatherStation.shared(ops, job.supply, job.pack, CHEST, () -> Optional.ofNullable(job.chest.chosen()), job.rules());
+        // What is delivered goes to the base; a chest to make room with stands where the body works.
+        if (required()) station.by(job.chest.base(), tried -> job.chest.spot(job.reach(), ops.body.pose().cell(), tried));
+        return new Choice(station, PLACE, null, List.of());
     }
 
     /** Books what a trip moved and gives up a chest that cannot serve; true when anything was moved. */
@@ -193,6 +202,7 @@ final class Deliveries {
             }
             case DELIVER -> {
                 moved.forEach((item, n) -> delivered.merge(item, n, Integer::sum));
+                job.chest.deliveredInto(chest);
                 job.delivered(moved);
             }
             case MAKE_ROOM -> { }

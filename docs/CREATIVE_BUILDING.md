@@ -141,6 +141,7 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
 - **Signs** are written from in front of each side. One that is waxed with other words is broken and put up again.
 - **Frames, stands and carts** wait for the block they hang or stand on and their own cells, paintings for the wall around them and
   the frames on it. They are looked at once a second, and what somebody knocks down goes up again.
+  A cart comes last of all: it leaves as soon as its rails let it, and stops for good on a track that is not finished.
 - **An armor stand on a trapdoor** or a slab comes down onto it from the cell above. The leaf of an open trapdoor beside it leaves
   the floor free (`ReachWorld.opensToFloor`).
   A trapdoor that lies across the stand, or across its way down, is opened until the stand is there, then shut over it.

@@ -226,6 +226,15 @@ final class Fittings {
         return step != null && step.kind() == Step.Kind.FILL && INSIDE.equals(step.what()) && runsOut(cell);
     }
 
+    /** A cart leaves as soon as its rails let it, so the whole track and all that drives it come first. */
+    boolean cart(Cell cell, Step step) {
+        if (step == null || step.kind() != Step.Kind.FILL || !HANG.equals(step.what())) {
+            return false;
+        }
+        Fixture want = contents.lacking(cell);
+        return want != null && want.cart();
+    }
+
     private boolean runsOut(Cell cell) {
         return hopper(cell) || hopper(cell.offset(0, -1, 0));
     }

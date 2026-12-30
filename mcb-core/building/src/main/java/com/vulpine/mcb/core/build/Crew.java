@@ -233,14 +233,15 @@ final class Crew {
     private final Machines machines;
     private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>();
     final PulseWork pulses;
+    final RailWork rails;
     private Cell workPulse;
     private Set<Cell> heldBack = Set.of();
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
     /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
-    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3;
+    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3, RAIL_WAIT = 55;
     private long restedAt = -1;
-    private int resets;
+    private int resets, relays;
     /** How often in a row bone meal has done nothing for a plant that stands. */
     private final Map<Cell, Integer> fruitless = new HashMap<>();
     private final Set<Cell> barren = new HashSet<>();
@@ -262,12 +263,14 @@ final class Crew {
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
         this.pulses = new PulseWork(this);
+        this.rails = new RailWork(this);
         this.latches = new Latches(board.template().cells(), board.world());
         this.machines = new Machines(board.template().cells(), latches);
         board.template().cells().forEach((c, state) -> {
             if (Machines.tnt(state)) tnt.add(c);
         });
         late.addAll(latches.parts());
+        late.addAll(rails.parts());
         late.addAll(machines.waiting());
         late.addAll(tnt);
         this.specials = new SpecialItems(board);
@@ -760,6 +763,7 @@ final class Crew {
         }
         Set<Cell> held = new HashSet<>(heldScaffolds(tick));
         if (pulse != null) held.add(pulse);
+        held.addAll(rails.holds());
         workPulse = pulse;
         if (!held.isEmpty()) {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
@@ -1244,16 +1248,21 @@ final class Crew {
         if (idleTicks >= LATCH_WAIT) {
             Set<String> lacking = work(tick).plan().shortfall().keySet();
             for (Cell c : heldBack) {
-                if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2) && !machines.settling(c) && !toCome(c, lacking)) freed.add(c);
+                if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2) && !machines.settling(c) && !toCome(c, lacking)
+                    && !(rails.early(c) && (rails.toCome(lacking) || idleTicks < RAIL_WAIT && rails.goOn(tick)))) freed.add(c);
             }
         }
+        relay();
         Set<Cell> early = new HashSet<>();
         machines.look(c -> board.verdict(c) == Verdict.PLACE || board.verdict(c) == Verdict.BREAK, c -> board.verdict(c) != Verdict.OK, tick);
         boolean only = board.count(Verdict.PLACE) == tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE).count()
             && board.count(Verdict.USE) + board.count(Verdict.BREAK) + board.count(Verdict.POUR) + board.count(Verdict.TEND) == 0;
         for (Cell c : late) {
-            if (board.verdict(c) == Verdict.PLACE && !freed.contains(c) && (latches.early(c) || machines.early(c) || !only && tnt.contains(c))) early.add(c);
+            // a rail that comes out is held already: its place is not to be filled before the last of them is out
+            if (board.verdict(c) == Verdict.BREAK && rails.early(c)) early.add(c);
+            if (board.verdict(c) == Verdict.PLACE && !freed.contains(c) && (latches.early(c) || rails.early(c) || machines.early(c) || !only && tnt.contains(c))) early.add(c);
         }
+        rails.help(tick);
         // never where it would go off at once, and take the build with it
         early.addAll(live());
         if (early.equals(heldBack)) return;
@@ -1289,6 +1298,7 @@ final class Crew {
      * remembers the wrong signal comes out again, or what locks it does.
      */
     boolean latchesLeft(long tick) {
+        if (relay()) return true;
         if (latches.none() || resets >= MAX_RESETS) return false;
         if (restedAt < 0) restedAt = tick + LATCH_REST;
         if (tick < restedAt) return true;
@@ -1296,6 +1306,17 @@ final class Crew {
         List<Cell> wrong = latches.wrong();
         if (wrong.isEmpty()) return false;
         resets++;
+        board.takeOut(wrong);
+        return true;
+    }
+
+    /** Rails that lie wrong when all of theirs are in come out at once and go in in their order: later a cart stands on them. */
+    private boolean relay() {
+        if (relays >= MAX_RESETS) return false;
+        List<Cell> wrong = rails.wrong();
+        if (wrong.isEmpty()) return false;
+        relays++;
+        freed.removeAll(rails.parts());
         board.takeOut(wrong);
         return true;
     }

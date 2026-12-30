@@ -732,6 +732,7 @@ public final class BuildJob implements Job {
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) {
             if (crew.latchesLeft(tick) || animalsLeft(tick)) idleTicks = 0;
+            else if (!crew.rails.amiss().isEmpty()) end(JobStatus.FAILED, "rails_lie_wrong");
             else {
                 List<Map<String, Object>> left = crew.herd.stock().left();
                 if (!left.isEmpty()) ctx.hub().emit(id, "job_animals_left", Map.of("animals", left));

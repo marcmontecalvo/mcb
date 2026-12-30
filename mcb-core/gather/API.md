@@ -52,9 +52,9 @@ finish_deposits: bool (default true)        a body that has begun a vein or tree
                                             begun still comes down whole). Not a boolean = rejected
 grab_ores:      bool (default true)         ore passed on the way that nobody wants is mined, kept and delivered
                                             too (job_ore_grabbed). Not a boolean = rejected
-deliver:        {container: [x,y,z]|null}   present = deposit the wanted items into that chest
-                                            (null: nearest chest within 24 of home, else place one);
-                                            a full or destroyed chest is given up for another
+deliver:        {container: [x,y,z]|null,   present = deposit the wanted items into that chest, then into the others
+                 base: [x,y,z]|null}        within 24 of the base (`base`, else the container, else home): the nearest
+                                            with room by what the crew knows, else a new one in their row
 protected_cells: [[x,y,z]...]               up to 32768 cells never taken, built on or cut through
 keep:           [items]                     never put away to make room; delivery only sends wanted items. Up to 4096 ids
                                             or item keys; a special item keeps all of its id
@@ -151,6 +151,8 @@ a deposit; moving along it says nothing more).
   an ore's height with 100 uses, making a stone pickaxe if it can. When the last pickaxe breaks more than 16 blocks under
   the ground the walk ends (`pickaxe_worn_out`, not a failure) and another is made from what is at hand.
 - A station's niche is dug by hand when no tool is held, and before the last uses of a tool that is awaiting its new copy.
+- Remembered places (`GatherWorker.remembered`): before a search place is taken, the nearest of the crew's `Sightings` of the step's
+  sources within 4 x `explore_cap` of home that no teammate is on the way to. One is tried once a body and job.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
   way. A hungry body without food hunts the animals and harvests the ripe fields it sees, the cheapest food first
   (`GatherWorker.feed`), fetches food when it sees neither, then searches for game, and goes on working when there is nothing.
@@ -245,6 +247,7 @@ judged, nothing is counted as collected. Where finishing is the clean point, the
 | `LoadFurnace` | Walking: stops, the batch is closed. Fuel and load finish. |
 | `CraftItems` | Walking to a table or placing a local one: stops. A craft under way finishes. |
 | `TransformBlocks` | Walking: stops and the station claim is released. A transform under way finishes. |
+| `ComeHome` | Stops. |
 | `GatherStation` | Walking: stops. Placing or digging for it finishes. |
 | `Delivery` | Walking: stops, the items stay held. At the chest it finishes. |
 | `ThrowAway` | Before the throw: stops. The throw finishes. |

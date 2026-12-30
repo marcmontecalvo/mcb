@@ -30,6 +30,10 @@ public final class PlacementLogicTest {
                 "a straight rail's shape must match");
         check(PlacementLogic.matches(eastWest, PlacementLogic.parse("minecraft:detector_rail[powered=false,shape=east_west,waterlogged=false]")),
                 "the same straight rail matches");
+        check(PlacementLogic.stands(eastWest, PlacementLogic.parse("minecraft:detector_rail[powered=false,shape=north_south]")),
+                "the rails beside it may turn it once it lies");
+        check(!PlacementLogic.stands(eastWest, PlacementLogic.parse("minecraft:rail[shape=east_west]")), "another rail is another block");
+        check(!PlacementLogic.stands(PlacementLogic.parse("minecraft:oak_log[axis=x]"), PlacementLogic.parse("minecraft:oak_log[axis=y]")), "any other block as before");
         // Curves and slopes come from the neighbouring rails, not from the click.
         check(PlacementLogic.matches(PlacementLogic.parse("minecraft:rail[shape=north_east]"),
                 PlacementLogic.parse("minecraft:rail[shape=north_south]")), "a curved rail target takes a straight rail");

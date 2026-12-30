@@ -49,6 +49,8 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 
 **Your chests.** A bot takes materials only from chests it has opened before. Say that they are in the chests here (`chests: true`) and the build uses the chests, barrels and shulker boxes within 16 blocks of you. With none there the order is refused.
 
+**Into the base.** `gather` with `store: true` (`/mcb gather <item> <count> store`) brings the haul to the chests at the base instead of keeping it: the place named `base`, else the bot's `home`. When they are full it makes another beside them ([GATHERING.md](GATHERING.md#the-chests-at-the-base)). `remember_place base` names the base. Without either place the order is refused.
+
 A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
 
 Every call carries an actor, which says where it came from: `mcp`, `api`, `chat`, `command` or `bot`. Chat and command speakers are checked against the owner and allowlist in `config/companion.json`; an edit counts at once. Anyone else gets only `status` and `list_places`, and `/mcb stop`, which is open to every player. Naming a player as an attack target needs the owner or someone on the allowlist.
@@ -59,7 +61,7 @@ A bot whose host died stays in the world and takes `/mcb` and chat orders. The s
 |---|---|
 | `status` | What the first bot is doing, in a line |
 | `stop [name\|all]` | Ends all a bot does; without a name the only one |
-| `goto <x> <y> <z>`, `gather <item> <count>`, `build <name>`, `device <name> <action>` | The job of that name |
+| `goto <x> <y> <z>`, `gather <item> <count> [store]`, `build <name>`, `device <name> <action>` | The job of that name |
 | `join <bot\|all> [part]` | Sends a bot to the build that is under way, or gives it another part of it |
 | `attack <player\|mob\|hostile\|arena> [weapon]` | Fights: a word that is somebody online means them |
 | `defense [floor <hearts>\|radius <blocks>]` | Shows or changes the guard's settings |

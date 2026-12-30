@@ -290,6 +290,7 @@ public final class PlaceRules {
     /**
      * Glazing goes in after the details round it: low panes went in first and flower pots, out of sight behind
      * them, were reached by way of a tree (run 20261120T141244368734Z). Only a detail ready now holds a pane.
+     * Those that a rail is to lie on do not wait for a detail that is itself held back: rails wait for one another, and so for just these.
      * And whatever closes a basin from above goes in once that is full, or nobody gets a bucket to it any more.
      */
     private void markGlazing() {
@@ -299,7 +300,7 @@ public final class PlaceRules {
             boolean held = false;
             if (rows.present[table.panes[p]]) {
                 for (int d : table.paneDecor[p]) {
-                    if (rows.present[d] && ready[d]) {
+                    if (rows.present[d] && ready[d] && !(table.railBed[table.panes[p]] && heldBack.contains(table.cell[d]))) {
                         held = true;
                         break;
                     }

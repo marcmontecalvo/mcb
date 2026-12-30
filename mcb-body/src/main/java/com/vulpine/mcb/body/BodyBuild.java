@@ -217,7 +217,7 @@ final class BodyBuild {
         if (player.containerMenu != player.inventoryMenu) player.closeContainer();
         BodySign.close(player, pos);
         String placed = render(level.getBlockState(pos));
-        if (!PlacementLogic.matches(target, PlacementLogic.parse(placed))) {
+        if (!PlacementLogic.stands(target, PlacementLogic.parse(placed))) {
             // The failure event carries the state found in the world.
             throw new PlacedWrong(placed);
         }

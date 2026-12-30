@@ -188,6 +188,15 @@ class StatesTest {
     }
 
     @Test
+    void howARailLiesIsNotAskedOfTheOneRail() {
+        String slope = "minecraft:powered_rail[powered=true,shape=ascending_east,waterlogged=false]";
+        assertEquals("minecraft:powered_rail[powered=true,waterlogged=false]", States.placeState(slope));
+        assertEquals("minecraft:rail[shape=east_west,waterlogged=false]", States.placeState("minecraft:rail[shape=east_west,waterlogged=false]"));
+        assertEquals(Verdict.OK, States.classify(slope, "minecraft:powered_rail[powered=false,shape=north_south,waterlogged=false]", false));
+        assertEquals(Verdict.BREAK, States.classify(slope, "minecraft:rail[shape=ascending_east,waterlogged=false]", false));
+    }
+
+    @Test
     void potsAndTools() {
         assertEquals(new UseFix(true, "minecraft:cactus"), States.useItem("minecraft:potted_cactus", Materials.POT));
         assertEquals("minecraft:flower_pot", States.placeState("minecraft:potted_cactus"));

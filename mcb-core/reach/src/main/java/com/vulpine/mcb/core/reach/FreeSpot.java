@@ -35,13 +35,17 @@ public final class FreeSpot {
         for (int[] o : offsets) {
             Cell c = center.offset(o[0], o[2], o[1]);
             if (taken.contains(c) || c.equals(bodyFeet)) continue;
-            if (!BlockState.isAir(world.state(c))) continue;
-            if (!BlockState.isAir(world.state(c.offset(0, 1, 0)))) continue;
-            Cell under = c.offset(0, -1, 0);
-            String below = world.state(under);
-            if (below != null && hasFace(world, under, below) && !lidBelow(below)) return Optional.of(c);
+            if (free(world, c)) return Optional.of(c);
         }
         return Optional.empty();
+    }
+
+    /** An air cell with a face to click under it that is not a chest's lid, and air above. */
+    public static boolean free(ReachWorld world, Cell c) {
+        if (!BlockState.isAir(world.state(c)) || !BlockState.isAir(world.state(c.offset(0, 1, 0)))) return false;
+        Cell under = c.offset(0, -1, 0);
+        String below = world.state(under);
+        return below != null && hasFace(world, under, below) && !lidBelow(below);
     }
 
     /**
