@@ -33,8 +33,13 @@ final class HerdProof extends Proof {
      * @param floors blocks on top of which one can be let in
      * @param box    where they are
      * @param hides  ticks in which each of them is out of its house once, where one sees it; 0 for those that have none
+     * @param mixed  others of their kind live next to it, and nobody can tell them apart: those are not counted
      */
-    record Herd(String type, int count, List<Cell> floors, Box box, int hides) {}
+    record Herd(String type, int count, List<Cell> floors, Box box, int hides, boolean mixed) {
+        Herd(String type, int count, List<Cell> floors, Box box, int hides) {
+            this(type, count, floors, box, hides, false);
+        }
+    }
 
     /**
      * What has to come of it.
@@ -77,6 +82,7 @@ final class HerdProof extends Proof {
     protected void begin() {
         look(new ArrayDeque<>(harvest.stores()), true, () -> {
             if (had.isEmpty()) closed();
+            else if (herd.mixed()) let();
             else watch(Math.max(1, herd.hides()), () -> seen.size() >= herd.count(), this::settle);
         });
     }

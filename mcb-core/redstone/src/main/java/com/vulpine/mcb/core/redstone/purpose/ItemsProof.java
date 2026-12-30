@@ -51,11 +51,25 @@ final class ItemsProof extends SwitchProof {
         }
     }
 
-    /** What has to stay where it is: a filter that lets go of its item sorts nothing any more. */
-    record Kept(Cell place, String item) {}
+    /**
+     * What has to stay where it is: a filter that lets go of its item sorts nothing any more.
+     *
+     * @param stack  how many of the item are a full stack
+     * @param beyond where it comes once the filter opens; empty when that is not looked at
+     * @param feed   how it gets there; null when that is not looked at
+     */
+    record Kept(Cell place, String item, int stack, Collection<Cell> beyond, Feed feed) {
+        Kept(Cell place, String item) {
+            this(place, item, STACK, List.of(), null);
+        }
 
-    /** With so many of its item, and place holders in its other slots, a filter hopper opens its lock. */
-    private static final int FULL = 41;
+        /** With so many of its item, and place holders in its other slots, a filter hopper opens its lock. */
+        int opens() {
+            return (FULL * stack + STACK - 1) / STACK;
+        }
+    }
+
+    private static final int STACK = 64, FULL = 41;
     /** How often it is looked for, each time after as long a wait. */
     private static final int LOOKS = 4;
     /** Blocks within which a box comes to lie. */
@@ -77,6 +91,8 @@ final class ItemsProof extends SwitchProof {
     private Feed latest;
     private int full;
     private Supplier<String> flaw = () -> "";
+    /** Filters that have been filled up. */
+    private final Set<Cell> filled = new LinkedHashSet<>();
     private Scene riders;
     private Supplier<String> lost = () -> "";
     private List<Cell> track = List.of();
@@ -241,7 +257,17 @@ final class ItemsProof extends SwitchProof {
                 clear(gains(), () -> end(Verdict.FAILS, "the hopper at " + k.place.text() + " does not hold on to its " + said(k.item) + ": " + is + " of " + was + " are left"));
                 return;
             }
-            if (missing.isEmpty()) {
+            Kept shut = missing.isEmpty() ? shut() : null;
+            if (shut != null) {
+                if (filled.add(shut.place)) {
+                    // it may only have been too empty to open: now it gets all it can hold, and some more
+                    int more = shut.stack - inside(shut) + shut.feed.items.getOrDefault(shut.item, 1);
+                    feeds.add(new Feed(shut.feed.into, shut.feed.thrown, Map.of(shut.item, more), false));
+                    looks = 0;
+                    feed();
+                } else if (++looks < LOOKS) watch(patience, () -> false, this::check);
+                else clear(gains(), () -> end(Verdict.FAILS, inside(shut) + " " + said(shut.item) + " are in its filter at " + shut.place.text() + ", and it lets nothing through"));
+            } else if (missing.isEmpty()) {
                 String wrong = flaw.get();
                 if (!wrong.isEmpty()) clear(gains(), () -> end(Verdict.FAILS, wrong));
                 else clear(gains(), () -> end(Verdict.WORKS, good));
@@ -253,6 +279,16 @@ final class ItemsProof extends SwitchProof {
                 clear(gains(), () -> end(blind ? Verdict.UNSURE : Verdict.FAILS, saw));
             }
         });
+    }
+
+    /** A filter that has got something, and nothing of it has come out below. */
+    private Kept shut() {
+        return kept.stream().filter(k -> !k.beyond.isEmpty() && gain(k.place, k.item) > 0
+            && k.beyond.stream().noneMatch(c -> hidden.containsKey(c) || gain(c, k.item) > 0)).findFirst().orElse(null);
+    }
+
+    private int inside(Kept filter) {
+        return had.getOrDefault(filter.place, Map.of()).getOrDefault(filter.item, 0) + gain(filter.place, filter.item);
     }
 
     private int came(Wanted w) {
@@ -279,7 +315,7 @@ final class ItemsProof extends SwitchProof {
 
     /** A filter that is not full yet keeps what it gets; one that is has to pass it on. */
     private boolean full(Cell c, String item) {
-        return kept.stream().anyMatch(k -> k.place.equals(c) && k.item.equals(item)) && had.getOrDefault(c, Map.of()).getOrDefault(item, 0) >= FULL;
+        return kept.stream().anyMatch(k -> k.place.equals(c) && k.item.equals(item) && had.getOrDefault(c, Map.of()).getOrDefault(item, 0) >= k.opens());
     }
 
     private int gain(Cell c, String item) {

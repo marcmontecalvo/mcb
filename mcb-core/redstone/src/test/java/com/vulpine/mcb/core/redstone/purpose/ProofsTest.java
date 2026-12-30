@@ -313,6 +313,43 @@ class ProofsTest {
         is(Proof.Verdict.FAILS, "does not hold on to its iron ingot: 3 of 41 are left", items(List.of(new ItemsProof.Kept(FILTER, IRON)), false));
     }
 
+    /** The honey farm of the base (December 30): a block over its redstone keeps the lock shut, and the filter took five bottles each time it was tried. */
+    @Test
+    void aFilterThatKeepsWhatItGetsIsFilledToSeeWhetherItOpens() {
+        String honey = "minecraft:honey_bottle";
+        ItemsProof.Kept filter = new ItemsProof.Kept(FILTER, honey, 16, List.of(LOW), new ItemsProof.Feed(TOP, false, Map.of(honey, 5), false));
+        int[] opens = {99};
+        each = () -> {
+            Map<String, Integer> top = chests.getOrDefault(TOP, new HashMap<>()), in = chests.computeIfAbsent(FILTER, k -> new HashMap<>());
+            while (top.getOrDefault(honey, 0) > 0 && in.getOrDefault(honey, 0) < 16) {
+                top.merge(honey, -1, Integer::sum);
+                in.merge(honey, 1, Integer::sum);
+                if (in.get(honey) < opens[0]) continue;
+                in.merge(honey, -1, Integer::sum);
+                chests.computeIfAbsent(LOW, k -> new HashMap<>()).merge(honey, 1, Integer::sum);
+            }
+        };
+        chests.put(FILTER, new HashMap<>(Map.of(honey, 1)));
+        is(Proof.Verdict.FAILS, "16 honey bottle are in its filter at " + FILTER.text() + ", and it lets nothing through", sorts(filter, honey));
+        chests.clear();
+        chests.put(FILTER, new HashMap<>(Map.of(honey, 16)));
+        is(Proof.Verdict.FAILS, "0 of 5 honey bottle came into its own chest", sorts(filter, honey));
+        for (int at : new int[] {3, 11}) {
+            opens[0] = at;
+            chests.clear();
+            chests.put(FILTER, new HashMap<>(Map.of(honey, 1)));
+            is(Proof.Verdict.WORKS, "it came", sorts(filter, honey));
+            assertEquals(0, chests.get(LOW).getOrDefault(honey, 0), "it is taken out again");
+        }
+    }
+
+    private Proof sorts(ItemsProof.Kept filter, String item) {
+        world.set(TOP, CHEST);
+        world.set(LOW, CHEST);
+        world.set(FILTER, HOPPER);
+        return run(new ItemsProof(world, List.of(), List.of(filter.feed()), List.of(new ItemsProof.Wanted(item, 5, List.of(FILTER, LOW), "its own chest")), List.of(filter), 50, "it came"));
+    }
+
     private static final String FULL_BOX = "minecraft:shulker_box{\"minecraft:container\":[" + String.join(",", java.util.Collections.nCopies(27, "{}")) + "]}";
 
     private void turns(Cell from, String item, Cell to, String into) {
