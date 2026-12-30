@@ -42,6 +42,15 @@ final class Candidates {
         return true;
     }
 
+    /** The block shows: nothing solid is against one of its faces. What is not loaded shows nothing. */
+    static boolean shows(WorldView world, Predicate<String> solid, Cell cell) {
+        for (int[] face : FACES) {
+            String state = world.state(cell.offset(face[0], face[1], face[2]));
+            if (state != null && !solid.test(state)) return true;
+        }
+        return false;
+    }
+
     static boolean floored(WorldView world, Cell pos, Cell here) {
         if (!pos.equals(here.offset(0, -1, 0))) return true;
         String below = world.state(pos.offset(0, -1, 0));

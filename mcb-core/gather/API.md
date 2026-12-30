@@ -55,6 +55,8 @@ grab_ores:      bool (default true)         ore passed on the way that nobody wa
 deliver:        {container: [x,y,z]|null,   present = deposit the wanted items into that chest, then into the others
                  base: [x,y,z]|null}        within 24 of the base (`base`, else the container, else home): the nearest
                                             with room by what the crew knows, else a new one in their row
+seen_only:      bool (default false)        only blocks with an open side are gone for (a pit's walls and floor), never
+                                            one known through rock. Not a boolean = rejected
 protected_cells: [[x,y,z]...]               up to 32768 cells never taken, built on or cut through
 keep:           [items]                     never put away to make room; delivery only sends wanted items. Up to 4096 ids
                                             or item keys; a special item keeps all of its id

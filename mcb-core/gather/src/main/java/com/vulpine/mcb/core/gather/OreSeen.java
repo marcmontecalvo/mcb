@@ -29,7 +29,6 @@ final class OreSeen {
     private static final int AGAIN = 12;
     /** More ore than lies in the area looked at. */
     private static final int LIMIT = 4096;
-    private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
     private final GatherJob job;
     private final GatherOps ops;
@@ -88,7 +87,7 @@ final class OreSeen {
         if (turned != null && (ops.mined > mined || left.distanceSquared(here) <= 4 || turned.distanceSquared(here) >= AGAIN * AGAIN)) left = turned = null;
         var open = new ArrayList<WorldScan.Found>();
         for (var found : job.context.scan().find(new WorldScan.Query(job.deposits.ores(), here, REACH, LEVELS, LEVELS, LIMIT))) {
-            if (!open(found.cell())) continue;
+            if (!Candidates.shows(job.context.world(), this::solid, found.cell())) continue;
             open.add(found);
             if (left != null && !beside(found.cell(), left)) continue;
             job.found(found.cell(), found.block());
@@ -102,13 +101,8 @@ final class OreSeen {
             && Math.abs(cell.y() - place.y()) <= LEVELS;
     }
 
-    /** The block shows: nothing solid is against one of its faces. */
-    private boolean open(Cell cell) {
-        for (int[] f : FACES) {
-            String state = job.context.world().state(cell.offset(f[0], f[1], f[2]));
-            if (state != null && (BlockState.isAir(state) || !job.pack.blocks().of(BlockState.name(state)).fullCube())) return true;
-        }
-        return false;
+    private boolean solid(String state) {
+        return !BlockState.isAir(state) && job.pack.blocks().of(BlockState.name(state)).fullCube();
     }
 
     private boolean wanted(String item) {

@@ -119,6 +119,22 @@ public final class CompanionKeeperTest {
         check(positionOf(away.respawn().request()).equals(new Cell(30, 64, 30)), "back where it was");
         check(away.say() == null, "nothing said before it is back");
 
+        // kept in the nether it comes back there, over a restart too, and at home after a death
+        var below = new CompanionBook();
+        var traveller = new CompanionKeeper(below);
+        check("minecraft:overworld".equals(traveller.prepare(request("Fay"), SPAWN).get("dimension").getAsString()), "starts in the overworld");
+        traveller.observe("Fay", 10, "ready", SPAWN, new CompanionKeeper.Stance(new Cell(12, 80, 3), 20.0, true, false, "minecraft:the_nether"));
+        var there = gone(traveller, "Fay", 40, "dead").respawn().request();
+        check(positionOf(there).equals(new Cell(12, 80, 3)) && "minecraft:the_nether".equals(there.get("dimension").getAsString()), "back in the nether");
+        var risen = new CompanionKeeper(below).prepare(request("Fay"), SPAWN);
+        check(positionOf(risen).equals(new Cell(12, 80, 3)) && "minecraft:the_nether".equals(risen.get("dimension").getAsString()), "in the nether after a restart");
+        var lostBelow = new CompanionKeeper(below);
+        lostBelow.prepare(request("Fay"), SPAWN);
+        lostBelow.observe("Fay", 10, "ready", SPAWN, new CompanionKeeper.Stance(new Cell(12, 80, 3), 20.0, true, false, "minecraft:the_nether"));
+        lostBelow.died("Fay", new Cell(12, 80, 3));
+        var home = gone(lostBelow, "Fay", 40, "dead").respawn().request();
+        check(positionOf(home).equals(SPAWN) && "minecraft:overworld".equals(home.get("dimension").getAsString()), "at home after a death");
+
         // a respawn that times out is retried with a doubling delay, from the world spawn (the spot is forgotten)
         var retry = new CompanionKeeper(book);
         retry.prepare(request("Ada"), SPAWN);

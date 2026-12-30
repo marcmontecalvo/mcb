@@ -9,7 +9,9 @@ from mclab.paths import SERVER
 
 
 class Rcon:
-    def __init__(self, timeout: float = 600):
+    def __init__(self, timeout: float = 600, within: str | None = None):
+        """``within``: the dimension that commands are for, ``minecraft:the_nether``; None is the overworld."""
+        self.within = None
         lines = (SERVER / "server.properties").read_text().splitlines()
         values = dict(one.split("=", 1) for one in lines if "=" in one)
         self.sock = socket.create_connection(
@@ -18,6 +20,7 @@ class Rcon:
         self._send(3, values["rcon.password"])
         if self._receive()[0] == -1:
             raise PermissionError("the server refused the password")
+        self.within = within
 
     def _send(self, kind: int, text: str) -> None:
         body = struct.pack("<ii", 7, kind) + text.encode() + b"\0\0"
@@ -38,6 +41,8 @@ class Rcon:
         return struct.unpack("<i", data[:4])[0], data[8:-2].decode()
 
     def __call__(self, command: str) -> str:
+        if self.within:
+            command = f"execute in {self.within} run {command}"
         self._send(2, command)
         return self._receive()[1]
 

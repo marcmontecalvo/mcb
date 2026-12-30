@@ -1335,7 +1335,7 @@ Owner decisions on all open questions from `migration/HANDOFF_2026-12-01.md` (gi
   giving up:
   1. `BodyOps.container`, `ChestLids`, `ContainerRun`, and `Delivery` detect and clear lid blockers on *both* halves of a
      double chest (preferring full cubes, waiting via `OTHERS_CELLS` on another job's blocker, never breaking protected cells).
-  2. `StandSearch` offers ungrounded pillar stands (`PILLAR_MAX_DROP = 32`, independent of `cuts == null`) when a floating
+  2. `StandSearch` offers ungrounded pillar stands (`PILLAR_MAX_DROP = 32`, 64 since December 30, independent of `cuts == null`) when a floating
      target has no off-target stand and the column is placeable (`Spots.stands` 4-arg, `Ends.reach`).
   3. On `unreachable` or `no_spot`, `ContainerRun` invokes `FootholdGrab` (`GRAB_WALK`/`GRAB_BREAK`/`GRAB_PICKUP`/`GRAB_WAIT`
      for entity pickup delay) to harvest safe nearby natural dirt/cobble/stone before pillaring or bridging.
@@ -2028,6 +2028,9 @@ gained on the mob. The health floor gives way only to a last stand in a corner t
 
 It is no device of the bots: it needs minecarts, blocks in mid-air and some 3,000 blocks at once, and what it does cannot be undone. Its drawing lives in a script, which also writes the file for its GameTest. The rule "no flying machines" was for the piston doors only.
 
+In the Nether (December 30) it digs for ancient debris, which no TNT breaks. It starts in the open space of a cavern and not on the roof, since bedrock is in the way there, and lava falls down the line because water dries up. Bots sent after the debris go only for
+what has an open side (`seen_only`): the search of a gather job knows ore through rock, and in a hole that sent them into the walls for veins outside it while what they stood under was left hanging.
+
 ### Bots on a team are peers; there is no captain (December 28, #126)
 
 Eight bots chased one player in a line, and they did worse with the Python captain than without. The captain, a language
@@ -2130,5 +2133,16 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **A portal is no part of a walk's plan.** A walk plans in one dimension; the job above it goes from portal to portal. So every walk keeps out of
   portals unless it is told to go in, and one that starts inside steps out first.
 - **What the game did is remembered, not what the formula says.** A portal leads where it once took a body. The eight-to-one rule only picks between portals.
+- **Where a portal leads is worked out before it is built.** To build, look where one comes out, and build again would cost a player's hour and leaves
+  portals about. The game's rule is simple enough to ask of every place beforehand.
+- **The corner of a frame is a plain block.** The row on top has nothing else to be placed against. A full frame would take four obsidian more.
+- **A frame shuts nobody in** (`BuildOptions.setIn`). A house closes round its builder, so a builder with no way out leaves before it goes on. In a cave a
+  portal's builder dug its way out of the cave, saw nothing of the frame from there and gave up. It came in by itself, and its next walk leads it out.
+- **The bot walks to the very front of the spot before the build begins.** From a few steps off, a frame that goes into solid rock has no cell to be seen.
+- **Over nothing the walk lays the floor, not the build.** A walk leans over an edge to place the next block; a builder places only what it sees from a
+  stand it has.
+- **The portal the game makes on the way is kept only if it is of use.** It may lead to neither end of a tower, for the game looks 16 blocks round in the
+  Nether and 128 in the Overworld, which is not the same distance both ways. Then the bot builds one where it belongs, for 10 obsidian more.
+- **The game's own portal comes down last,** when the one that takes its place is lit: until then it is the way home.
 - **Hitting a fireball back belongs to the body, not to a fight.** It has to happen on a bridge too, and takes one tick.
 - **A neutral mob is a threat when it is after any player,** not only the bot itself: the bots share one view of the world, and a friend would help too.

@@ -741,7 +741,8 @@ public final class RoutePlanner {
                 }
             }
         }
-        double total = e.cost + survival(move.target, move.cost) * (baritoneSearch && favored.contains(move.target) ? FAVOR : 1);
+        double total = e.cost + survival(move.target, move.cost) * (baritoneSearch && favored.contains(move.target) ? FAVOR : 1)
+                * (HotFloor.hot(cell(node.x, (int) Math.ceil(node.y - EPS) - 1, node.z)) ? HotFloor.HURTS : 1);
         if (!edgeCosts.isEmpty()) total += edgeCosts.getOrDefault(List.of(node, move.target), 0.0);
         State nextState = targetAir ? new State(move.target, 0) : epochFor(move.target, total, nextAir);
         if (nextState == null || targetAir && total >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) return;

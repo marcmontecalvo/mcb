@@ -1,6 +1,6 @@
 # companion API (`com.vulpine.mcb.core.companion`, project `:companion`)
 
-Three job kinds for bodies (`goto`, `follow`, and `attack`) plus `GuardLayer` (idle/between-job auto-defence). Everything listed is implemented and tested
+Four job kinds for bodies (`goto`, `follow`, `portal` and `attack`) plus `GuardLayer` (idle/between-job auto-defence). Everything listed is implemented and tested
 (unit tests with scripted bodies and players, and simulator scenarios in `sim`). No live check has run yet:
 `scripts/check-companion-jobs.py`.
 
@@ -8,6 +8,7 @@ Three job kinds for bodies (`goto`, `follow`, and `attack`) plus `GuardLayer` (i
 ```java
 hub.register(GotoJob.KIND, GotoJob.factory(players, places, gates));
 hub.register(FollowJob.KIND, FollowJob.factory(players, gates));
+hub.register(PortalJob.KIND, PortalJob.factory(players, places, gates)); // with gates.with(new Gates.Yard(worlds, buildJobs, standing)), else nobody builds one
 // gates = Gates.of(portalBook, dimension -> worlds.feed(dimension)): the portals known and what is loaded of each dimension; Gates.none(feed) for one dimension only
 ```
 `Players` (base, `world/Players`) is the host's port: `find(name)` is anyone online by name (case does not matter), and
@@ -19,6 +20,7 @@ player list, the simulator over its scripted people.
 |---|---|
 | `goto` | `{target: {pos:[x,y,z]} or {player:name} or {place:name}, radius?: 0..32 (2), hint?: [x,y,z]}` |
 | `follow` | `{player, distance?: 2..8 (4), hint?: [x,y,z]}` |
+| `portal` | `{at?: {pos:[x,y,z], dimension?} or {place:name}, to?: the same}`; one body |
 
 `hint` (whole numbers) is where a player nobody has seen yet says they are. Bad payloads are refused as `bad_request`.
 
@@ -37,6 +39,9 @@ the goal: in the air the last supported place counts, and after a second there, 
 - **follow** keeps each body within `distance` of the player, every further body one block more, so two do not stand in
   each other's way. A body starts walking more than one block past its distance; the walk ends at the distance. A failed
   walk is tried again a second later, for as long as the job runs. Follow ends on cancel, or with a reason below.
+- **portal** builds and lights a nether portal at `at` (beside the body without it) and sees to it that it leads to `to` and back: see the class. It runs
+  the build job on its own body, in whichever dimension that is in (`Abroad`). FAILED with `too_far_to_link`, `short_of_materials`, `no_spot`,
+  `portal_in_the_way`, `build_failed` (with the cell and what kept the body from it), `not_lit` or `leads_elsewhere`.
 - A moving goal turns the running walk (`Body.redirect`) once it has moved 2 blocks or a quarter of the way left,
   whichever is more: the body walks on while the new route is planned.
 - A dead body is left out until it stands again or leaves the job. Every ability is on.
@@ -54,6 +59,7 @@ the goal: in the air the last supported place counts, and after a second there, 
 - `goto`: `stage` walking / arrived / ended, `detail` (a sentence part for chat), `reason`, `done`, `total`, `radius`,
   `goal`, `target?`, `seen?`, `online?`, `target_dimension?`, `gap?` (first body; left out until its first tick), `idle_ticks`, `stalled`,
   `bodies {id: {status: walking / arrived / failed, reason, gap?, end_pose}}`.
+- `portal`: `stage` walking / building / breaking / crossing / done / ended, `detail`, `reason`, `portals [{dimension, pos}]`, `build?` (the build job's).
 - `follow`: `stage` following / waiting / lost sight / ended, `detail`, `reason`, `target`, `distance`, `seen`, `online`,
   `last_seen?`, `last_seen_tick?`, `target_dimension?`, `gap?`, `last_walk_reason`, `idle_ticks`, `stalled`,
   `bodies {id: {status, gap?, reason}}`.

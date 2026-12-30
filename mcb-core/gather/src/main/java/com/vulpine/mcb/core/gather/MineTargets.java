@@ -501,6 +501,7 @@ final class MineTargets {
         var found = job.context.scan().find(new WorldScan.Query(kinds, centre, local ? LOCAL_RADIUS : radius,
             local ? 6 : 48, local ? 12 : 48, limit));
         truncated = found.size() >= limit;
+        if (job.request.seenOnly()) found = found.stream().filter(f -> Candidates.shows(job.context.world(), this::solid, f.cell())).toList();
         found.forEach(f -> known.put(f.cell(), f.block()));
         found.forEach(f -> job.found(f.cell(), f.block()));
         job.saw(found);

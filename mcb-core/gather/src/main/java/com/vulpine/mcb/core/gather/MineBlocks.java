@@ -238,6 +238,15 @@ final class MineBlocks extends WorkTask {
         return mate.isPresent();
     }
 
+    /** Nobody digs a block away under a teammate over a deep hole: it is waited for as for one in the way, then left to them. */
+    private boolean holdsTeammate(long tick, Cell cell) {
+        var mate = job.heldUpBy(ops.body.id(), cell);
+        if (mate.isEmpty()) return false;
+        if (tick >= waitEnds.computeIfAbsent(cell, c -> tick + TEAMMATE_WAIT)) giveUp(cell);
+        else mate.ifPresent(m -> waits.put(cell, new Wait(m.body().id(), m.body().pose().cell(), targets.block(cell))));
+        return true;
+    }
+
     /** This body waits for {@code body} to step out of its way. */
     boolean waitsOn(String body) {
         return waits.values().stream().anyMatch(w -> w.mate().equals(body));
@@ -366,10 +375,11 @@ final class MineBlocks extends WorkTask {
     private void choose(long tick) {
         boolean waiting = waitingForTeammates(tick);
         var here = inReach(tick);
-        if (here.isPresent()) {
+        if (here.isPresent() && !holdsTeammate(tick, here.get())) {
             work(tick, here.get());
             return;
         }
+        waiting |= !waits.isEmpty();
         if (collecting(tick, true)) return;
         // Whatever else there is to do here is done; the block waited for is still this body's, so it does not walk off.
         if (waiting) {

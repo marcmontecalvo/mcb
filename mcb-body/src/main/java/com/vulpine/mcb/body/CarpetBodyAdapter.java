@@ -40,6 +40,7 @@ public final class CarpetBodyAdapter {
     private static final double TELEPORT_DISTANCE_SQR = 16;
 
     private final MinecraftServer server;
+    private final ServerLevel level; // where it spawns
     private Vec3 spawnAt;
     private final String name;
     private final float initialYaw;
@@ -64,10 +65,11 @@ public final class CarpetBodyAdapter {
      */
     private ServerPlayer own;
 
-    public CarpetBodyAdapter(MinecraftServer server, Vec3 spawnAt, String name, float yaw, float pitch) {
+    public CarpetBodyAdapter(MinecraftServer server, ServerLevel level, Vec3 spawnAt, String name, float yaw, float pitch) {
         if (!Float.isFinite(yaw) || !Float.isFinite(pitch) || yaw < -180 || yaw >= 180
                 || pitch < -90 || pitch > 90) throw new IllegalArgumentException("invalid_initial_heading");
         this.server = server;
+        this.level = level;
         this.spawnAt = spawnAt;
         this.name = name;
         this.initialYaw = yaw;
@@ -143,13 +145,13 @@ public final class CarpetBodyAdapter {
                 .flatMap(saved -> saved.getInt("playerGameType")).orElse(null))) mode = GameType.CREATIVE;
         commandedSpawn = viaCommand;
         spawnedAt = server.getTickCount();
-        if (keepState) spawnAt = clear(server.overworld(), spawnAt);
+        if (keepState) spawnAt = clear(level, spawnAt);
         if (viaCommand) {
             return command("player " + name + " spawn at " + spawnAt.x + " " + spawnAt.y + " "
-                    + spawnAt.z + " facing " + initialYaw + " " + initialPitch + " in minecraft:overworld in " + mode.getName());
+                    + spawnAt.z + " facing " + initialYaw + " " + initialPitch + " in " + LiveWorlds.name(level) + " in " + mode.getName());
         }
         return EntityPlayerMPFake.createFake(name, server, spawnAt, initialYaw, initialPitch,
-                server.overworld().dimension(), mode, false) ? 1 : 0;
+                level.dimension(), mode, false) ? 1 : 0;
     }
 
     /**
@@ -252,7 +254,7 @@ public final class CarpetBodyAdapter {
         player.fallDistance = 0;
         player.hurtTime = 0;
         player.setInvulnerableTime(0);
-        player.teleportTo(server.overworld(), spawnAt.x, spawnAt.y, spawnAt.z, Set.of(), initialYaw, initialPitch, true);
+        player.teleportTo(level, spawnAt.x, spawnAt.y, spawnAt.z, Set.of(), initialYaw, initialPitch, true);
         player.setDeltaMovement(Vec3.ZERO);
     }
 

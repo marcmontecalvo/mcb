@@ -16,11 +16,13 @@ import java.util.TreeMap;
 public final class CompanionBook {
     /** The guard's numeric settings, the only ones a companion keeps. */
     public static final Set<String> DEFENSE_KEYS = Set.of("floor_health", "threat_radius", "ally_radius", "base_radius");
+    public static final String OVERWORLD = "minecraft:overworld";
     private static final int VERSION = 1;
     private static final int MAX_COORD = 30_000_000;
 
     private static final class Entry {
         Cell position;
+        String dimension = OVERWORLD;
         final Map<String, Double> defense = new TreeMap<>();
 
         boolean empty() {
@@ -47,12 +49,23 @@ public final class CompanionBook {
         return entry == null ? null : entry.position;
     }
 
+    /** The dimension of {@link #position}; the overworld when nothing is kept. */
+    public synchronized String dimension(String name) {
+        Entry entry = companions.get(name);
+        return entry == null ? OVERWORLD : entry.dimension;
+    }
+
+    /** {@link #position(String, Cell, String)} in the overworld. */
+    public void position(String name, Cell cell) {
+        position(name, cell, OVERWORLD);
+    }
+
     /**
      * Keeps where the companion stands well; null forgets it.
      *
      * @throws IllegalArgumentException a coordinate beyond 30,000,000
      */
-    public void position(String name, Cell cell) {
+    public void position(String name, Cell cell, String dimension) {
         if (cell != null && (Math.abs(cell.x()) > MAX_COORD || Math.abs(cell.y()) > MAX_COORD || Math.abs(cell.z()) > MAX_COORD)) {
             throw new IllegalArgumentException("position out of the world: " + cell);
         }
@@ -61,8 +74,9 @@ public final class CompanionBook {
             Entry entry = companions.get(name);
             if (entry == null && cell == null) return;
             if (entry == null) entry = companions.computeIfAbsent(name, n -> new Entry());
-            changed = !java.util.Objects.equals(entry.position, cell);
+            changed = !java.util.Objects.equals(entry.position, cell) || cell != null && !dimension.equals(entry.dimension);
             entry.position = cell;
+            entry.dimension = cell == null ? OVERWORLD : dimension;
             if (entry.empty()) companions.remove(name);
         }
         if (changed) onChange.run();
@@ -97,13 +111,14 @@ public final class CompanionBook {
         if (changed) onChange.run();
     }
 
-    /** The book as plain data: {@code {version, companions: {name: {position: [x,y,z], defense: {key: number}}}}}. */
+    /** The book as plain data: {@code {version, companions: {name: {position: [x,y,z], dimension?: name, defense: {key: number}}}}}. */
     public synchronized Map<String, Object> save() {
         var out = new LinkedHashMap<String, Object>();
         for (var kept : companions.entrySet()) {
             var row = new LinkedHashMap<String, Object>();
             Cell at = kept.getValue().position;
             if (at != null) row.put("position", List.of(at.x(), at.y(), at.z()));
+            if (at != null && !kept.getValue().dimension.equals(OVERWORLD)) row.put("dimension", kept.getValue().dimension);
             if (!kept.getValue().defense.isEmpty()) row.put("defense", new TreeMap<>(kept.getValue().defense));
             out.put(kept.getKey(), row);
         }
@@ -126,6 +141,7 @@ public final class CompanionBook {
             if (!(row.getValue() instanceof Map<?, ?> fields)) continue;
             var entry = new Entry();
             entry.position = cell(fields.get("position"));
+            if (entry.position != null && fields.get("dimension") instanceof String dimension) entry.dimension = dimension;
             if (fields.get("defense") instanceof Map<?, ?> kept) {
                 for (var setting : kept.entrySet()) {
                     if (DEFENSE_KEYS.contains(setting.getKey()) && setting.getValue() instanceof Number n

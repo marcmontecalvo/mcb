@@ -49,7 +49,34 @@ final class Rig implements WorldFeed, Players {
     long now;
 
     /** Both worlds, read as they are now. */
-    final Gates gates = new Gates(portals, id -> new Gates.Side(id.equals(NETHER) ? nether : world, WorldScan.over(id.equals(NETHER) ? nether : world)));
+    final Gates gates = new Gates(portals, id -> new Gates.Side(id.equals(NETHER) ? nether : world, WorldScan.over(id.equals(NETHER) ? nether : world)))
+        .with(new Gates.Yard(id -> id.equals(NETHER) ? new Under() : this, (request, context) -> {
+            this.building.run();
+            return new FakeBuild(request, context, this.buildFails);
+        }, this::standing));
+    /** How the next build ends when it does not stand; null when it does. */
+    String buildFails;
+    /** The height at which the game puts a portal in the nether. */
+    int floor = 64;
+    /** And how far aside of where one would look for it. */
+    int aside = 2, south = 1;
+    /** Hears of each build job that is made. */
+    Runnable building = () -> { };
+
+    private List<Cell> standing(String dimension, Cell centre, int reach) {
+        return (dimension.equals(NETHER) ? nether : world).cells().stream().filter(c -> Math.abs(c.x() - centre.x()) <= reach && Math.abs(c.z() - centre.z()) <= reach)
+            .filter(c -> (dimension.equals(NETHER) ? nether : world).state(c).startsWith("minecraft:nether_portal")).toList();
+    }
+
+    /** The nether as a job works in it. */
+    private final class Under implements WorldFeed {
+        @Override public String dimension() { return NETHER; }
+        @Override public WorldView world() { return nether; }
+        @Override public EntityView entities() { return Rig.this.entities(); }
+        @Override public DropView drops() { return Rig.this.drops(); }
+        @Override public WorldScan scan() { return WorldScan.over(nether); }
+        @Override public Watch watch(Box box, WorldChanges changes) { return () -> { }; }
+    }
 
     Rig() {
         for (int x = -40; x <= 40; x++) for (int z = -5; z <= 5; z++) nether.set(new Cell(x, 63, z), "minecraft:netherrack");
@@ -57,6 +84,7 @@ final class Rig implements WorldFeed, Players {
         hub.register(GotoJob.KIND, GotoJob.factory(this, places, gates));
         hub.register(FollowJob.KIND, FollowJob.factory(this, gates));
         hub.register(FollowJob.GUARD, FollowJob.guards(this, places, gates));
+        hub.register(PortalJob.KIND, PortalJob.factory(this, places, gates));
         hub.onError((job, where, error) -> { throw new AssertionError(where, error); });
     }
 

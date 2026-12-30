@@ -197,6 +197,7 @@ public final class SimMotors implements MotorPort {
         if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), rules.keepShut());
         // Powder snow is a floor under leather boots, as the plan saw it.
         RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, rules), body.condition().frost().leatherBoots(), body.condition().frost().inPowderSnow());
+        facts = com.vulpine.mcb.body.HotFloor.of(facts, pose().x(), pose().y(), pose().z());
         if (flying()) return fly(facts);
         if (leap != null && leap.driving()) return leap(facts);
         if (riding()) return ride(facts);
