@@ -176,11 +176,11 @@ final class Scout {
                     missed.zones.add(z);
                     continue;
                 }
-                if (!across) return towerFirst(look, inv, w.walk());
+                if (!across) return towerFirst(look, inv, w.walk(), missed);
                 if (best == null || w.score() > best.score()) best = w;
             }
         }
-        if (best != null) return towerFirst(look, inv, best.walk());
+        if (best != null) return towerFirst(look, inv, best.walk(), missed);
         // A large site has dozens of zones: with three of them looked at a body went back to the chests, its bag full of
         // what the others were waiting for, and again when it came back.
         if (more) return new Planned();
@@ -251,9 +251,11 @@ final class Scout {
         return new Idle(why, shareDone);
     }
 
-    private static Move towerFirst(Search look, Inventory inv, Walk far) {
+    private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
         Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
-        return tower != null ? tower : far;
+        if (tower == null) return far;
+        missed.over(); // its first cell is work in a zone that had none
+        return tower;
     }
 
     /** The zone a trip to the chests is held for: the best ranked, else the one the body stands in. */
