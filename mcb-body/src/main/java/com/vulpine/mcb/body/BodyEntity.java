@@ -618,7 +618,14 @@ final class BodyEntity {
             switch (tactic.style()) {
                 case "snipe" -> {
                     if (brace(player)) return null;
-                    if (CombatLogic.snipeClose(distance, tactic.melee() != null)) { stopDraw(player); melee(player, target, tactic.melee()); }
+                    if (CombatLogic.snipeClose(distance, tactic.melee() != null)) {
+                        stopDraw(player);
+                        // a spear is no sword: it stabs, from its own reach
+                        if (CombatLogic.kind(tactic.melee()) == CombatLogic.Kind.SPEAR) {
+                            lowerShield(player);
+                            poke(player, target, tactic.melee(), LanceLogic.JAB_KEEP_MIN, LanceLogic.JAB_KEEP_MAX);
+                        } else melee(player, target, tactic.melee());
+                    }
                     else { lowerShield(player); snipe(player, target, distance); }
                 }
                 case "poke" -> { lowerShield(player); poke(player, target); }
@@ -986,7 +993,8 @@ final class BodyEntity {
                     bz + z + EscapeLogic.DZ[h]) && ground.open(x, z, h);
         }
 
-        /** One step back from the crowd, facing it; with no way open the body stands. */        private void backFrom(ServerPlayer player, java.util.List<double[]> mobs) {
+        /** One step back from the crowd, facing it; with no way open the body stands. */
+        private void backFrom(ServerPlayer player, java.util.List<double[]> mobs) {
             if (!player.onGround()) { if (crowdWay >= 0) forward = -1; return; }
             var steps = FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(), params.anchor(), params.leash());
             int[] room = new int[EscapeLogic.DX.length];
