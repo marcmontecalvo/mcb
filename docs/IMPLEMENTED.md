@@ -1550,7 +1550,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   These are single runs, not a qualification.
 - **Beds:** two bots slept side by side and the night was skipped. A husk woke a sleeper, which killed it at full health, walked back and
   picked its bed up. A gathering bot turned to a husk and then finished 40 of 40.
-- **Not covered:** beds with a real person asleep in the same world.
+- **Beds with a real person** (December 30): Marc slept near four bots. The guard and the idle ones went to bed too, and all got up in the morning.
 
 ## The build job pours water and lava (December 23, #102)
 
@@ -2287,7 +2287,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | undisturbed | 466 | 1,227 of 1,227 | `20261229T220842125148Z` |
 
   `scripts/check-build-together.py` passed 9 of 9 (`20261229T215005719390Z`).
-- **Not done yet.** Marc building with four bots in the game. The parts bots were asked for are not kept over a server restart.
+- **With Marc in the game:** see December 30 below. The parts bots were asked for are not kept over a server restart.
 
 ## The chests at the base and the memory of resources (December 29, #80)
 

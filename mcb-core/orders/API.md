@@ -43,6 +43,7 @@ say (exactly one target, a count needs an item) and brings the values into one f
   bot has an order of its own (`Order.job` is the build's id). When the first one leaves, another becomes `lead` and tells the end. A bot that
   the build has not held for 20 looks is off it. `part` is passed on to the job and shows in `progress.part`.
 - **`chests: true`** gives the build the chests within 16 blocks of the speaker (`World.chests`); nobody's chest is used without being told.
+  The payload also says `chests_here`: the build may look round its site for more, and those inside the template are dropped instead of refused.
 - **One record a job**, under the job's own id: `queued`, `running`, then `succeeded`, `failed` or `cancelled`. A job the game gave the bot (an
   arena match, a build it goes on with after a restart) gets a record too. The last 500 finished ones of each bot are kept, in memory.
 - Every change of a record goes out as an `order` event; progress at most once a second unless the stage changes. What a player ordered is

@@ -41,11 +41,15 @@ mcb-body host). Where a Python copy of this exists it is deleted, with no fallba
 recipes. It is given a `CrewStock` (the constructor without one makes its own, for tests) and a
 **scope**:
 - `scope(Predicate<Cell>)`: the containers this job uses. Containers a job was told of
-  (`supply_chests`, the delivery chest) are always in scope. Scope only narrows what the job reads;
+  (`supply_chests`, the delivery chest) or found near its site (`ChestView`) are always in scope. Scope only narrows what the job reads;
   what the job observes is always written to the stock.
 - `doubt(cell)`: this job treats the container as unopened until it is seen again. It replaces
   `Supplies.lookAgain`'s `forget` + `addContainer`, which would wipe the crew's memory. Another
   bot's look inside ends the doubt.
+
+A person counts too, but only beside a build that was told "the chests here": when a player closes a chest there
+(`MenuCloseMixin`, `CrewStock.left`), the crew knows its contents as if a bot had looked. `CrewStock.welcome(job, place)`
+says where; it ends with the job. Any other chest a person opens is theirs, and no crew hears of it.
 
 Scopes:
 - build: within 64 blocks of the template's box, not inside the template. A container of the crew's

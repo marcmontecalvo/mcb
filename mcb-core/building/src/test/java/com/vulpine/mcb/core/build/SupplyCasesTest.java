@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Vitals;
@@ -200,6 +201,41 @@ class SupplyCasesTest {
         b.run(4000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertTrue(world.container(barrel).orElseThrow().count(PLANKS) < 64, "it was used");
+    }
+
+    /** #78, Marc: "since I looked in there and I saw the inventory, they should also know". No bot has to open it first. */
+    @Test
+    void whatAPersonLeavesInAChestByTheHouseIsKnownAtOnce() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 4));
+        Cell barrel = new Cell(9, 65, 12), far = new Cell(40, 65, 3), inside = new Cell(3, 65, 3);
+        for (Cell c : List.of(barrel, far, inside)) world.putContainer(c, "minecraft:barrel[facing=up,open=false]", Map.of(PLANKS, 64));
+        Map<Cell, String> cells = wall(8, PLANKS);
+        cells.put(inside, "minecraft:barrel[facing=up,open=false]");
+        SimBuild b = SimBuild.chestsHere(world, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST), BuildRig.NOWHERE);
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.start();
+        b.run(3);
+        var stock = b.job.crew().ledger().stock();
+        assertTrue(stock.left(barrel, Map.of(PLANKS, 64), 3, "person"));
+        assertEquals(Map.of(PLANKS, 64), stock.container(barrel).orElseThrow().contents());
+        assertFalse(stock.left(far, Map.of(PLANKS, 64), 3, "person"), "not by the house");
+        assertFalse(stock.left(inside, Map.of(PLANKS, 64), 3, "person"), "the drawing has it: furniture");
+        assertTrue(stock.container(far).isEmpty());
+        b.job.cancel("test");
+        b.run(400);
+        assertFalse(stock.left(barrel, Map.of(), 500, "person"), "nobody builds here any more");
+    }
+
+    /** The order named no chests: what a person keeps beside the house stays theirs. */
+    @Test
+    void withoutTheWordAPersonsChestStaysTheirs() {
+        Cell barrel = new Cell(9, 65, 12);
+        world.putContainer(barrel, "minecraft:barrel[facing=up,open=false]", Map.of(PLANKS, 64));
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(8, PLANKS)), BuildOptions.defaults(), List.of());
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.start();
+        b.run(3);
+        assertFalse(b.job.crew().ledger().stock().left(barrel, Map.of(PLANKS, 64), 3, "person"));
     }
 
     /** Nobody said where the materials are: what a person keeps in a barrel near by is theirs. */

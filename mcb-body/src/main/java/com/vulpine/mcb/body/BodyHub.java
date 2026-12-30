@@ -1051,6 +1051,15 @@ public final class BodyHub implements AutoCloseable {
         return false;
     }
 
+    /** A player closes the menu they have open. What a person leaves in a chest is for the crews that build beside it to know. */
+    public static void closing(ServerPlayer player) {
+        var hub = active;
+        if (hub == null || !hub.server.isSameThread() || player.containerMenu == player.inventoryMenu || owns(player)) return;
+        LiveChests.open(player).ifPresent(box -> hub.crews.personLeft(LiveWorlds.name(player.level()), box.cell(),
+                ServerCrews.totals(BodyContainer.contents(player, player.containerMenu, box.slots())), hub.server.getTickCount(),
+                player.getGameProfile().name()));
+    }
+
     /** Interaction packets and results for this mod's own bodies only. */
     public static void interaction(ServerPlayer player, String type, Supplier<Map<String, Object>> data) {
         var hub = active;

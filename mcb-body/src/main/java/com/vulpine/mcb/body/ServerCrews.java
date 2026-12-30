@@ -102,6 +102,11 @@ final class ServerCrews {
         };
     }
 
+    /** A person closed the container at {@code cell} with this in it. */
+    void personLeft(String dimension, Cell cell, Map<String, Integer> totals, long tick, String person) {
+        crews.personLeft(dimension, cell, totals, tick, person);
+    }
+
     /** A container op's {@code contents} (one entry per slot: item, count, and its data if any) as totals by item key. */
     static Map<String, Integer> totals(List<Map<String, Object>> slots) {
         Map<String, Integer> out = new TreeMap<>();

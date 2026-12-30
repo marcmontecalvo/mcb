@@ -927,6 +927,7 @@ public final class BuildJob implements Job {
         // a job that ends with its structure leaves what it loaded cooking for the details; any other end lets it go
         if ("until_structure".equals(why)) ctx.ledger().furnaces().handOver();
         else ctx.ledger().furnaces().releaseAll();
+        crew.supplies.ends();
         status = to;
         stop = why;
     }

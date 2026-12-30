@@ -100,6 +100,18 @@ final class Supplies {
     /** The job starts at {@code tick}. */
     void begins(long tick) {
         began = tick;
+        // "the materials are in the chests here": so is what a person puts into one by the house from now on
+        if (crew.ctx.chests() != ChestView.NONE) crew.ledger().stock().welcome(crew.ctx.ledger().jobId(), this::here);
+    }
+
+    /** The job is over: what a person puts into a chest is theirs again. */
+    void ends() {
+        crew.ledger().stock().farewell(crew.ctx.ledger().jobId());
+    }
+
+    /** A chest at the cell is one of "the chests here": near the house, no furniture of the drawing and no other job's. */
+    private boolean here(Cell c) {
+        return BuildBoard.box(crew.board.template()).near(c, HERE) && crew.board.index(c) < 0 && !crew.ownedByOther(c);
     }
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
@@ -676,7 +688,7 @@ final class Supplies {
         for (CrewStock.Container c : ledger.containers()) known.add(c.cell());
         boolean more = false;
         for (Cell c : crew.ctx.chests().near(BuildBoard.box(crew.board.template()), HERE)) {
-            if (known.contains(ledger.stock().key(c)) || crew.board.index(c) >= 0 || crew.ownedByOther(c)) continue;
+            if (known.contains(ledger.stock().key(c)) || !here(c)) continue;
             ledger.addContainer(c);
             more = true;
         }
