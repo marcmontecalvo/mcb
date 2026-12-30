@@ -60,6 +60,8 @@ public final class RouteMotor {
         default boolean climbable(Point point) { return false; }
         /** The body cell is scaffolding (it senses as a plate and posts, but a body inside it is not blocked). */
         default boolean scaffolding(Point point) { return false; }
+        /** Nothing solid is where a body at the point would be; unknown is not open. */
+        default boolean open(Point point) { return false; }
         /** The body cell is scaffolding with its bottom plate (state {@code bottom=true}); false when the world gave no state. */
         default boolean scaffoldPlate(Point point) { return false; }
         /** The stance stands on a scaffolding top: only a body already above it rests there, so getting up is a jump. */
@@ -128,6 +130,15 @@ public final class RouteMotor {
     private String detail = "";
     private final boolean centerOnly;
     private final double arrivalRadius;
+    /** Where the other players near the body stand (x, y, z), as of this tick. */
+    private List<double[]> others = List.of();
+    private int waited, waitedAt = -1;
+    /** Ticks it waits for somebody on a narrow spot ahead before it looks for another way. */
+    private static final int WAIT = 60;
+    /** The reason when he is still there: nothing is wrong with the way. */
+    public static final String BODY_AHEAD = "route_body_ahead";
+    /** How near on the level, and over or under it, somebody is close enough to be shoved by the next steps. */
+    private static final double SHOVE = 1.4, SHOVE_HEIGHT = 3;
 
     RouteMotor(String id, List<Point> route, Policy policy) {
         this(id, route, policy, false, .2);
@@ -385,6 +396,7 @@ public final class RouteMotor {
                 && !FallDamage.leaves(body, geometry.fallDamage(source, target, body))) {
             stop("route_drop_hurts"); return Input.STOP;
         }
+        if (shovesSomebody(pose, geometry)) return Input.STOP;
         if (recentring) return recentre(pose, geometry, source);
         if (climbEdge) return climb(pose, geometry, source, target);
         if (diveEdge) return dive(pose, geometry, source, target, moved);
@@ -590,7 +602,27 @@ public final class RouteMotor {
                 && Math.hypot(pose.x - (target.x + .5), pose.z - (target.z + .5)) <= .6 && geometry.submergedStance(target)) return true;
         double floor = geometry.scaffolding(target) ? 0 : .5;
         return policy.climb && pose.y >= target.y - floor && pose.y <= target.y + (target.y > source.y ? .9 : .3)
-                && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45)) && geometry.climbable(target);
+                && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45) && !leavesColumn(pose, target))
+                && geometry.climbable(target);
+    }
+
+    /** Of its speed a body off the ground keeps this much each tick. */
+    private static final double AIR_KEEPS = .91;
+
+    /**
+     * Hanging in a climbing column, the body would drift out of it with the speed it has: nothing but its own keys slows it
+     * there. A walk that ended while it still drifted dropped a bot 28 blocks (live tower, December 30).
+     */
+    private static boolean leavesColumn(Pose pose, Point target) {
+        if (pose.grounded || pose.inWater) return false;
+        double glide = AIR_KEEPS / (1 - AIR_KEEPS), x = pose.x + pose.vx * glide - target.x - .5, z = pose.z + pose.vz * glide - target.z - .5;
+        return Math.hypot(x, z) > .45 && x * pose.vx + z * pose.vz > 0;
+    }
+
+    /** The forward or back key against the body's own motion; 0 when it moves across its view. */
+    private static double against(Pose pose) {
+        double yaw = Math.toRadians(pose.yaw), along = -Math.sin(yaw) * pose.vx + Math.cos(yaw) * pose.vz;
+        return Math.abs(along) < .5 * Math.hypot(pose.vx, pose.vz) ? 0 : -Math.signum(along);
     }
 
     /**
@@ -749,6 +781,14 @@ public final class RouteMotor {
                 // In water under the target's height, swim up as swim() does: a level edge from the swim stance into
                 // a vine column held no jump, and the body sank 2 blocks under the vine (run 20261119T212820324510Z).
                 || (pose.inWater && pose.y < target.y);
+        boolean inside = !vertical && index == route.size() - 1 && geometry.climbable(target)
+                && Math.floor(pose.x) == target.x && Math.floor(pose.z) == target.z;
+        if (inside && target.y > source.y) up = pose.y < target.y; // it ends here: no higher than asked
+        // On the ground beside the column, or by a hair on its rim: a jump before the body has turned and steps in comes down
+        // past the rim (two bots of the live tower, 30 blocks up, December 30).
+        boolean stepsIn = up && pose.grounded && !pose.inWater && Math.abs(turn) > 45
+                && target.distance(pose) > .5 && geometry.climbable(target);
+        if (stepsIn) up = false;
         double gap = target.distance(pose) + Math.abs(pose.y - target.y);
         if (gap < best - .05) { best = gap; stalled = 0; } else stalled++;
         if (stalled > 30) { stop("route_no_progress"); return Input.STOP; }
@@ -772,12 +812,59 @@ public final class RouteMotor {
             double keep = index == route.size() - 1 ? arrivalRadius : .35;
             if (up || sneak) keep = Math.min(keep, CLIMB_CENTRE);
             boolean off = target.distance(pose) > keep;
+            if (leavesColumn(pose, target)) return new Input(against(pose), 0, up, false, sneak);
             return new Input(off && Math.abs(turn) <= 45 ? .3 : 0, off ? yaw : 0, up, false, sneak);
         }
+        if (inside && leavesColumn(pose, target)) return new Input(against(pose), 0, up, false, sneak);
         // Down into a ladder's column from beside it: the ladder, or the leaf of an open hatch, leaves a hole hardly wider
         // than the body, and at full speed it went to and fro over it for 66 ticks (run 20261225T162601313240Z).
         double push = target.y < source.y && geometry.climbable(target) && pose.y > target.y + .5 ? Math.min(1, Math.max(.2, target.distance(pose))) : 1;
         return new Input(Math.abs(turn) > 45 ? 0 : push, yaw, up, false, sneak);
+    }
+
+    /** The players near the body, for the next {@link #tick}: two bodies that touch shove each other. */
+    public void others(List<double[]> near) {
+        others = near;
+    }
+
+    /**
+     * Somebody is on the next steps, on a spot he falls from when he is shoved: the body stands and waits until he has gone on,
+     * as a player does under a ladder. A bot that climbed up behind another one pushed it off a scaffold 22 blocks up (live
+     * tower, December 30). When he stays there the route ends, and the walk looks for another way.
+     */
+    private boolean shovesSomebody(Pose pose, Geometry geometry) {
+        if (others.isEmpty() || !pose.grounded || pose.inWater || centerOnly) return false;
+        boolean wait = false;
+        for (double[] o : others) {
+            double apart = Math.hypot(o[0] - pose.x, o[2] - pose.z);
+            if (apart > SHOVE || apart < .5 && Math.abs(o[1] - pose.y) < 1.8 || Math.abs(o[1] - pose.y) > SHOVE_HEIGHT) continue;
+            boolean ahead = false;
+            for (int n = index; n < Math.min(index + 3, route.size()); n++) {
+                Point p = route.get(n);
+                // up or down one column two bodies pass each other: it is a step from the side that shoves one out of it
+                if (p.x == Math.floor(pose.x) && p.z == Math.floor(pose.z)) continue;
+                ahead |= Math.hypot(o[0] - p.x - .5, o[2] - p.z - .5) < 1 && Math.abs(o[1] - p.y) < 2;
+            }
+            wait |= ahead && fallsWhenShoved(geometry, o);
+        }
+        if (!wait) return false;
+        if (waitedAt != index) { waitedAt = index; waited = 0; }
+        if (++waited > WAIT) stop(BODY_AHEAD);
+        stepTicks--;
+        return true;
+    }
+
+    /** On one side of him there is room for a body and nothing under it to stand on, down to three below. A wall holds him. */
+    private static boolean fallsWhenShoved(Geometry geometry, double[] who) {
+        int x = (int) Math.floor(who[0]), z = (int) Math.floor(who[2]);
+        double y = Math.rint(who[1]);
+        for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            if (!geometry.open(new Point(x + d[0], y, z + d[1]))) continue;
+            boolean floor = false;
+            for (int dy = 0; dy >= -3 && !floor; dy--) floor = geometry.standable(new Point(x + d[0], y + dy, z + d[1]));
+            if (!floor) return true;
+        }
+        return false;
     }
 
     private Input recentre(Pose pose, Geometry geometry, Point source) {

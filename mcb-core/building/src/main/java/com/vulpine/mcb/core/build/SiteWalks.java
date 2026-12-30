@@ -32,6 +32,7 @@ final class SiteWalks {
     private final Crew crew;
     private final Box within;
     private WalkFlood steps;
+    private Map<Integer, List<Cell>> levels;
     /** The site has more cells than {@link #MOST}. */
     private boolean tooMany;
     private boolean stale;
@@ -44,6 +45,11 @@ final class SiteWalks {
 
     void changed() {
         stale = true;
+    }
+
+    /** What has changed counts at once: there is a new way. */
+    void renew() {
+        forget();
     }
 
     /** From now on it may be asked at {@code tick}. */
@@ -63,26 +69,54 @@ final class SiteWalks {
             return shut.contains(from) && !shut.contains(to) ? Batch.NEVER : -1;
         }
         boolean abroad = !within.contains(way.getLast()); // out on an errand: it comes back over the ground round the site
-        if (steps == null && !tooMany) {
-            if (abroad) return -1;
-            steps = crew.reach().inside(way.getLast(), within, MOST);
-            tooMany = steps == null;
-            stale = false;
-        }
-        if (tooMany || !abroad && steps.cost(way.getLast()) < 0) return -1;
+        if (!mapped(way.getLast()) || !abroad && steps.cost(way.getLast()) < 0) return -1;
         int there = steps.cost(to), here = steps.cost(from);
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
         if (there < 0) return within.contains(to) && (abroad || here >= 0 || flat > LEDGE) ? Batch.NEVER : -1;
         return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
     }
 
+    /** The cells of the map at this height, in cell order. */
+    List<Cell> level(int y) {
+        if (steps == null) return List.of();
+        if (levels == null) {
+            levels = new HashMap<>();
+            for (Cell c : steps.costs().keySet()) levels.computeIfAbsent(c.y(), k -> new ArrayList<>()).add(c);
+        }
+        return levels.getOrDefault(y, List.of());
+    }
+
+    boolean known(Cell c) {
+        return steps != null && steps.cost(c) >= 0;
+    }
+
+    /** There is a map of the site, made from {@code edge} on when there was none; none is made from outside of it. */
+    private boolean mapped(Cell edge) {
+        if (steps == null && !tooMany && within.contains(edge)) {
+            steps = crew.reach().inside(edge, within, MOST);
+            tooMany = steps == null;
+            stale = false;
+        }
+        return steps != null;
+    }
+
+    /** The cells of a short walk from {@code from} to {@code to} on the map, or null when they are not both on it. */
+    List<Cell> across(Cell from, Cell to) {
+        List<Cell> out = crew.waysOut.from(from, Map.of());
+        return out != null && mapped(out.getLast()) ? steps.between(from, to) : null;
+    }
+
     /**
-     * The cells of a walk from {@code from} to {@code to}: out of the site as far as need be and in again, or null when the
+     * The cells of a walk from {@code from} to {@code to}: the short one, else out of the site as far as need be and in again, or null when the
      * crew knows none. Not the shortest one, but there without a search: one over all the floors of a tower takes a second.
      */
     List<Cell> way(Cell from, Cell to) {
-        List<Cell> in = steps == null ? null : steps.route(to), out = crew.waysOut.from(from, Map.of());
-        if (in == null || out == null) return null;
+        List<Cell> out = crew.waysOut.from(from, Map.of());
+        if (out == null || !mapped(out.getLast())) return null;
+        List<Cell> across = steps.between(from, to);
+        if (across != null) return across;
+        List<Cell> in = steps.route(to);
+        if (in == null) return null;
         List<Cell> back = steps.route(out.getLast());
         if (back == null) return null;
         List<Cell> all = new ArrayList<>(out);
@@ -102,6 +136,7 @@ final class SiteWalks {
 
     private void forget() {
         steps = null;
+        levels = null;
         tooMany = false;
     }
 }

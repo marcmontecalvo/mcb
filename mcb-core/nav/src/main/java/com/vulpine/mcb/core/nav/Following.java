@@ -582,7 +582,7 @@ final class Following {
     }
 
     private static boolean inTheWay(String reason, Frame f, Node[] edge) {
-        return reason.equals("route_no_progress") && edge != null && f.crowd().blocks(edge[0], edge[1]);
+        return edge != null && (reason.equals(RouteMotor.BODY_AHEAD) || reason.equals("route_no_progress") && f.crowd().blocks(edge[0], edge[1]));
     }
 
     /** The motor read the cells and the plan's reading was wrong (what it read is gone, was never there, or is unsafe). */

@@ -176,6 +176,7 @@ public final class States {
     public static boolean isDetail(String state) {
         String ident = parse(state).name();
         for (String w : DETAIL_WORDS) if (ident.contains(w)) return true;
+        if (ident.equals("minecraft:end_rod")) return true; // a lamp: as structure one on each landing held up a stairwell
         // a plant or a light holds nothing up, and the building must not wait for its water
         return Tend.tended(parse(state));
     }

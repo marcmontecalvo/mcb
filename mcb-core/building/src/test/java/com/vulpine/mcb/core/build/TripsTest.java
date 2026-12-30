@@ -29,23 +29,32 @@ class TripsTest {
 
     @Test
     void aFullRoomIsWorthMoreThanOneBlockHalfAsFar() {
-        assertTrue(Trips.zone(row(30, 20, 80), FEET, false) > Trips.zone(row(1, 10, 80), FEET, false));
-        assertTrue(Trips.zone(row(1, 3, 80), FEET, false) > Trips.zone(row(1, 10, 80), FEET, false));
+        assertTrue(Trips.zone(row(30, 20, 80), FEET, false, 0) > Trips.zone(row(1, 10, 80), FEET, false, 0));
+        assertTrue(Trips.zone(row(1, 3, 80), FEET, false, 0) > Trips.zone(row(1, 10, 80), FEET, false, 0));
     }
 
     @Test
     void aBlockOnAnotherFloorIsFurtherOffThanItLooks() {
-        double here = Trips.zone(row(3, 20, 80), FEET, false);
-        assertTrue(here > Trips.zone(row(3, 2, 72), FEET, false), "down the stairs");
-        assertTrue(here > Trips.zone(row(3, 2, 88), FEET, false), "up the stairs");
-        assertEquals(here, Trips.zone(row(3, 20, 84), FEET, false), "in reach from where it stands is no other floor");
+        double here = Trips.zone(row(3, 20, 80), FEET, false, 0);
+        assertTrue(here > Trips.zone(row(3, 2, 72), FEET, false, 0), "down the stairs");
+        assertTrue(here > Trips.zone(row(3, 2, 88), FEET, false, 0), "up the stairs");
+        assertEquals(here, Trips.zone(row(3, 20, 84), FEET, false, 0), "in reach from where it stands is no other floor");
     }
 
     @Test
     void aZoneWithNothingOfItsLayerToDoIsWorthNothing() {
-        assertEquals(0, Trips.zone(List.of(), FEET, false));
-        assertEquals(0, Trips.zone(List.of(block(new Cell(1, 82, 0), true)), FEET, false));
-        assertTrue(Trips.zone(row(5, 5, 80), FEET, true) < Trips.zone(row(5, 5, 80), FEET, false), "a zone somebody else works in");
+        assertEquals(0, Trips.zone(List.of(), FEET, false, 0));
+        assertEquals(0, Trips.zone(List.of(block(new Cell(1, 82, 0), true)), FEET, false, 0));
+        assertTrue(Trips.zone(row(5, 5, 80), FEET, true, 0) < Trips.zone(row(5, 5, 80), FEET, false, 0), "a zone somebody else works in");
+    }
+
+    /** One end rod held a stairwell of 500 blocks, and every walk to forty others was worth more (live tower, December 30). */
+    @Test
+    void theLastBlockOfALayerIsWorthWhatWaitsForIt() {
+        double last = Trips.zone(row(1, 20, 80), FEET, false, 500);
+        assertTrue(last > 3 * Trips.zone(row(1, 20, 80), FEET, false, 0));
+        assertTrue(last > Trips.zone(row(10, 20, 80), FEET, false, 0), "before a zone that holds nothing up");
+        assertTrue(Trips.walk(5, 50, 20, false, 500) < Trips.walk(5, 5, 20, false, 500), "a few of many do not open the next layer");
     }
 
     @Test

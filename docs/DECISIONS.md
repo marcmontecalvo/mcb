@@ -2160,3 +2160,20 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **The game's own portal comes down last,** when the one that takes its place is lit: until then it is the way home.
 - **Hitting a fireball back belongs to the body, not to a fight.** It has to happen on a bridge too, and takes one tick.
 - **A neutral mob is a threat when it is after any player,** not only the bot itself: the bots share one view of the world, and a friend would help too.
+
+## The way up a tall build: scaffolding and boxes, no portals and no bubble column (December 30)
+
+Asked for the live tower (273 blocks high): what gets a crew from the boxes on the ground to the floor it builds?
+
+| Way | What is known of it |
+|---|---|
+| Scaffolding | 0.12 blocks a tick up and 0.15 down: 140 blocks in 58 s and 47 s. In use: `Lifts`, and every tower |
+| Nether portals | bottom to top of a tower, 140 blocks, live: 8 of 8, 131 to 216 s with the building of all four. A crossing alone takes 7 to 8 s. Estimated, not measured: 20 to 25 s a trip once they stand. The order works between y 32 and 110 when the two ends differ in height only, and the tower stands on y -60 |
+| Bubble column | not measured live. Estimated from the game's speeds: 10 s for 140 blocks. Takes soul sand, walls and a water source in every cell. The planner keeps out of bubble columns as a hazard (FLD-04) |
+
+- **The trips are what costs, not the climb.** With the floor 40 blocks up, climbing in columns was 3% of the crew's time. With it 60 blocks up,
+  26 trips to the ground in 18 minutes took far more, most of them for a block or two.
+- **So nobody has to go down.** The boxes go up with the work, food and rare blocks among them (`Haul`), and a bag is packed for what goes in next
+  (`Supplies.worthTheWay`). In the first four minutes after that there was one trip to the ground, and time spent down there fell from 18% to 2%.
+- **A faster lift would save what is left of that,** a few percent, and it would have to be moved up with every floor. It is worth another look
+  if the trips come back higher up.

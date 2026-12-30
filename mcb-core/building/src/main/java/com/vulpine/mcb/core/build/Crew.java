@@ -114,6 +114,8 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
     final SiteWalks siteWalks;
+    final Lifts lifts;
+    final Haul haul;
     final DigIns digIns;
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
     final Openings openings = new Openings(this);
@@ -268,6 +270,8 @@ final class Crew {
         this.board = board;
         this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
+        this.lifts = new Lifts(this);
+        this.haul = new Haul(this);
         this.digIns = new DigIns(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
@@ -276,6 +280,7 @@ final class Crew {
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
         rules.unwaited(this::stuck);
+        if (wide()) for (PlaceRules r : List.of(rules, wholeRules)) r.layersHeld(LAYERS_HELD);
         wholeRules.unwaited(this::stuck); // or no tower would go up for the details, which are held back in there
         this.pulses = new PulseWork(this);
         this.rails = new RailWork(this);
@@ -1162,6 +1167,8 @@ final class Crew {
             || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && scaffolding.pending(t.cell(), members.keySet()));
     }
 
+    /** Layers over a missing block that wait for it on a wide site: what a body on the floor under them reaches. */
+    private static final int LAYERS_HELD = 4;
     /** From this width on a site has parts: what goes on at one end of it is nothing to the other. */
     private static final int WIDE = 64;
 
@@ -1319,6 +1326,7 @@ final class Crew {
     Map<String, Integer> stock() {
         Map<String, Integer> out = new TreeMap<>(ledger().stored());
         carried().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        if (haul.up()) haul.carried(members.values()).forEach((item, n) -> out.merge(item, n, Integer::sum));
         return out;
     }
 

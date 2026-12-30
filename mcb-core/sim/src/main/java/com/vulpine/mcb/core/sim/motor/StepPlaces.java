@@ -11,6 +11,11 @@ import java.util.Set;
 
 /** The placing half of a step (all but the scaffold drop): what to click for a cell, and from where on the stand. */
 final class StepPlaces {
+    /** Of the full speed, what is left while sneaking. */
+    private static final double SNEAK = .3;
+    /** How high in its cell a scaffolding's side can be clicked. */
+    private static final double PLATE = .94;
+
     private static final Face[] SIDES = {Face.NORTH, Face.SOUTH, Face.EAST, Face.WEST};
 
     private final StepOrder order;
@@ -70,14 +75,17 @@ final class StepPlaces {
                 expected = face.opposite().step(cell);
                 side = true;
             }
-            aim = new Vec(expected.x() + .5 + face.dx * .499, (side ? expected : cell).y() + .5, expected.z() + .5 + face.dz * .499);
+            // a scaffolding's side is open but for the plate under its top: a look at the middle goes through
+            double high = CellFacts.scaffolding(s.facts(expected)) ? PLATE : .5;
+            aim = new Vec(expected.x() + .5 + face.dx * .499, (side ? expected : cell).y() + high, expected.z() + .5 + face.dz * .499);
         }
         // Below the feet the face to click, top or side, is only in sight from the edge: the body leans out to it.
         boolean edge = !pillar && cell.y() < source.y() && beside == 1;
         double progress = s.progress(source, dx, dz);
         if (edge && progress < .6) {
             if (approach.stalled(progress, tick)) return Act.fail("native_placement_no_progress");
-            return Act.move(s.along(dx, dz, 1, 8, sneakOk));
+            // no sneaking on scaffolding: it goes as slowly as if it did, or it runs over the rim
+            return Act.move(s.along(dx, dz, sneakOk ? 1 : SNEAK, 8, sneakOk));
         }
         if (!pillar && cell.y() >= source.y() && progress > .1) {
             return Act.move(s.toward(source.x() + .5, source.z() + .5, 1, 8, sneakOk));

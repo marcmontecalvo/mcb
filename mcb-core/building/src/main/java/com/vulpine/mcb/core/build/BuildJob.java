@@ -575,7 +575,7 @@ public final class BuildJob implements Job {
             if (crew.deferrals.stanceless(c, tick)) stanceless.add(c);
         }
         if (!crew.deferrals.raise()) return false;
-        crew.scaffolding.retryFallen(stanceless, crew.board.world());
+        crew.scaffolding.retry(stanceless);
         raisedAt = version;
         idleTicks = 0;
         return true;

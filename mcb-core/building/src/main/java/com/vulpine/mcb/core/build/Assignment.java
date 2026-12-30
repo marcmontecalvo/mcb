@@ -322,6 +322,26 @@ final class Assignment {
         return any ? out : Map.of();
     }
 
+    /**
+     * {@link #load} for a bag packed anew: the cells {@code id} does with what it carries and those it fetches for, in the
+     * order the build does them, while the load fits. What it carries for cells far on is not in it and goes back into a box.
+     */
+    Map<String, Integer> refill(String id, Predicate<Map<String, Integer>> fits) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        Set<Bill> tooMuch = new HashSet<>();
+        for (int i = 0; i < due.length; i++) {
+            Due d = due[i];
+            if (d == null || d.how() == How.HANDOVER || !d.body().equals(id)) continue;
+            Want w = wants.get(i);
+            if (w.later() || tooMuch.contains(w.bill())) continue;
+            w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
+            if (fits.test(out)) continue;
+            w.cost().forEach((item, n) -> out.computeIfPresent(item, (k, sum) -> sum.equals(n) ? null : sum - n));
+            tooMuch.add(w.bill());
+        }
+        return out;
+    }
+
     /** It holds the items of cells that cannot go in yet. */
     boolean carriesLater(String id) {
         Payer p = byId.get(id);

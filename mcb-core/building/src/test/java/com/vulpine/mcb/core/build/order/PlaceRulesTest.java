@@ -132,6 +132,62 @@ class PlaceRulesTest {
             p.places().stream().map(PlaceCell::cell).toList());
     }
 
+    /** On a wide site what is missing far below is no reason to wait: it holds what is right above it. */
+    @Test
+    void aMissingBlockHoldsOnlySoManyLayers() {
+        Cell low = new Cell(0, 1, 0);
+        cells.put(low, PLANKS);
+        for (int y = 1; y <= 12; y++) {
+            world.set(new Cell(3, y, 3), PLANKS);
+            cells.put(new Cell(3, y, 3), PLANKS);
+        }
+        Cell near = new Cell(4, 4, 3), far = new Cell(4, 7, 3);
+        cells.put(near, PLANKS);
+        cells.put(far, PLANKS); // within four of the near one, but that one waits itself
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 14, 16), cells);
+        PlaceRules rules = new PlaceRules(new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1)));
+        assertEquals(PlaceStatus.ABOVE_LAYER, at(rules.plan(Stock.of(stock), Set.of(), Set.of()), far).status());
+        rules.layersHeld(4);
+        Plan p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(PlaceStatus.ABOVE_LAYER, at(p, near).status());
+        assertEquals(PlaceStatus.READY, at(p, far).status());
+        world.set(low, PLANKS);
+        rules = new PlaceRules(new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1)));
+        rules.layersHeld(4);
+        p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(PlaceStatus.READY, at(p, near).status());
+        assertEquals(PlaceStatus.ABOVE_LAYER, at(p, far).status());
+    }
+
+    /** A lamp on a wall or a step is put up with the other lamps. */
+    @Test
+    void anEndRodHoldsNothingUp() {
+        cells.put(new Cell(0, 1, 0), "minecraft:end_rod[facing=up]");
+        cells.put(new Cell(1, 1, 0), PLANKS);
+        cells.put(new Cell(1, 2, 0), PLANKS);
+        world.set(new Cell(1, 1, 0), PLANKS);
+        stock.put("minecraft:end_rod", 1);
+        assertEquals(PlaceStatus.READY, at(plan(), new Cell(1, 2, 0)).status());
+        assertEquals(PlaceStatus.DETAIL_HELD, at(plan(), new Cell(0, 1, 0)).status());
+    }
+
+    /** Nobody finds a way to the one below: the others go up all the same (live tower, December 30). */
+    @Test
+    void aCellNothingWaitsForHoldsNeitherItsLayerNorItsColumn() {
+        Cell low = new Cell(0, 1, 0), above = new Cell(1, 2, 0), beside = new Cell(1, 1, 0);
+        world.set(beside, PLANKS);
+        cells.put(beside, PLANKS);
+        cells.put(low, PLANKS);
+        cells.put(above, PLANKS);
+        assertEquals(PlaceStatus.ABOVE_LAYER, at(plan(), above).status());
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
+        PlaceRules rules = new PlaceRules(new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1)));
+        rules.unwaited(low::equals);
+        Plan p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(PlaceStatus.READY, at(p, above).status());
+        assertEquals(PlaceStatus.READY, at(p, low).status(), "whoever gets there still places it");
+    }
+
     @Test
     void aCellTheStockCannotCoverIsShortAndCountsInTheShortfall() {
         cells.put(new Cell(0, 1, 0), PLANKS);

@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.nav.Condition;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 
 /** The body a set of motors drives: what they read of it, and what they make its hands do. */
 public interface MotorBody extends LeapMotor.Hands, GlideMotor.Hands, TideMotor.Hands {
@@ -18,6 +19,11 @@ public interface MotorBody extends LeapMotor.Hands, GlideMotor.Hands, TideMotor.
     Condition condition();
 
     Inventory inventory();
+
+    /** Where the other bodies near this one stand (x, y, z). */
+    default List<double[]> others() {
+        return List.of();
+    }
 
     /** One tick of digging with this item in hand (null = bare hand); true on the tick the block breaks. */
     boolean dig(Cell cell, String tool);

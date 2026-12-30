@@ -56,14 +56,21 @@ final class PropWork {
         return List.copyOf(out);
     }
 
-    /** True when a plan for {@code t} was registered for {@code self}. */
-    boolean plan(String self, BuildTask t, Inventory inv, long tick) {
+    /**
+     * True when a plan for {@code t} that begins where {@code mine} allows was registered for {@code self}. Without that a
+     * body that was shut in let go of the plan it could not begin and made it again, thousands of times.
+     */
+    boolean plan(String self, BuildTask t, Inventory inv, java.util.function.Predicate<Cell> mine, long tick) {
         Plan plan = crew.work(tick).plan();
         ScaffoldPlans.Plan best = null;
         boolean tried = false;
         for (Cell c : cells(t)) {
             if (crew.bodyIn(c, null)) continue;
             ScaffoldPlans.Plan p = prop(self, t.cell(), c, inv, plan);
+            if (p != null && !mine.test(p.cells().getFirst())) {
+                tried = true;
+                continue;
+            }
             tried |= p != null && crew.scaffolding.tried(t.cell(), p.cells());
             if (p != null && !crew.scaffolding.tried(t.cell(), p.cells()) && (best == null || p.cells().size() < best.cells().size())) best = p;
         }

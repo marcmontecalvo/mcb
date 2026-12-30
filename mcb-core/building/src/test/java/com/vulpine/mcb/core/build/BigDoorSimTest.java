@@ -34,7 +34,7 @@ class BigDoorSimTest {
     private static final int SPARE = 2, SPARE_SHARE = 20;
 
     @ParameterizedTest
-    @CsvSource({"piston_door_3x3, 32, 1, 5000", "piston_door_5x5, 32, 1, 20000", "piston_door_5x5, 64, 1, 20000", "piston_door_6x6, 64, 1, 50000"})
+    @CsvSource({"piston_door_3x3, 32, 1, 5000", "piston_door_5x5, 32, 1, 20000", "piston_door_5x5, 34, 1, 20000", "piston_door_5x5, 64, 1, 20000", "piston_door_6x6, 64, 1, 50000"})
     void standsAsItIsDrawn(String device, int scaffolding, int bodies, int within) throws IOException {
         Map<Cell, String> cells = drawing(device);
         SimWorld w = new SimWorld().drops(SimWorld.DropMode.ENTITIES);

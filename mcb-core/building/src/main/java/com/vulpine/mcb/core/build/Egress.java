@@ -182,7 +182,7 @@ final class Egress {
             boolean leads = past.test(c) || crew.reach().wayOut(c, Set.of(), n -> {
                 seen.add(n);
                 return past.test(n);
-            }) != null;
+            }) != null || seen.size() >= WalkFlood.LIMIT; // a search that ran out in the open has found room, not a pocket
             if (leads) out.add(c);
             else dead.addAll(seen);
         }

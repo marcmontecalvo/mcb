@@ -103,7 +103,8 @@ final class Worker implements Route {
     /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
     private Task smelt;
     private Stow stow;
-    private Unpack unpack;
+    /** It sets boxes down for the crew, or takes some along. */
+    private Task unpack;
     /** A walk to pick up fallen scaffolding. */
     private PickUp pickUp;
     private Peek survey;
@@ -517,7 +518,8 @@ final class Worker implements Route {
             if (s == Task.Status.DONE) stall.progress(tick, body.pose());
             else {
                 stats.failure("unpack_" + unpack.reason());
-                crew.noRoomForBoxes(body);
+                if (unpack instanceof Unpack && !crew.haul.up(tick)) crew.noRoomForBoxes(body);
+                else crew.haul.later(id, tick);
             }
             unpack = null;
         }
@@ -559,6 +561,10 @@ final class Worker implements Route {
             }
             settle(tick);
             if (stopReason != null) return retire(tick);
+            if (action != null) { // led on: it walks the next leg
+                renew(tick);
+                return WorkerStats.Use.WALK;
+            }
         }
         if (fetch != null) {
             if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
@@ -570,6 +576,8 @@ final class Worker implements Route {
             }
             settleFetch(tick, s);
             if (stopReason != null) return WorkerStats.Use.FETCH;
+            List<Cell> along = s == Task.Status.DONE ? crew.haul.choose(body, tick) : List.of();
+            if (!along.isEmpty()) return takeBoxes(along, tick);
         }
         // A body mid-cell finishes the cell, then eats between cells: as a player would.
         boolean midCell = task != null && !meals.active();
@@ -590,7 +598,7 @@ final class Worker implements Route {
             case FREE -> { }
         }
         // what it was handed in boxes is set down first: until then nobody has any of it
-        if (!midCell && crew.hasBoxes(body)) {
+        if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick)) {
             releaseSpot(tick);
             reached = null;
             idleWork = null;
@@ -599,6 +607,8 @@ final class Worker implements Route {
             stats.state = "unpacking";
             return WorkerStats.Use.FETCH;
         }
+        List<Cell> down = midCell ? List.of() : crew.haul.left(body, tick);
+        if (!down.isEmpty()) return takeBoxes(down, tick);
         // somebody brings an animal in: whoever shut the gates meanwhile would shut it out
         if (!midCell && crew.herd.busy()) {
             stats.state = "idle";
@@ -1155,7 +1165,9 @@ final class Worker implements Route {
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
         legs.none();
-        setOut(w.spot().stand(), tick);
+        Cell feet = body.pose().cell(), stand = w.spot().stand();
+        boolean ahead = crew.wide() && Pillars.climbed(crew, id, stand) == null && legs.ahead(crew.reach(), feet, stand, crew.siteWalks.across(feet, stand));
+        setOut(ahead ? legs.next() : stand, tick);
         return WorkerStats.Use.WALK;
     }
 
@@ -1193,12 +1205,22 @@ final class Worker implements Route {
         fetch = (l.spareOnly()
             ? crew.ledger().fetch(body, Map.of()).spare(now -> l.want())
             : crew.ledger().fetch(body, l.want()).spare(now -> crew.supplies.footholds(body, l.want(), now))
-        ).foodAlong().freeSlots(Supplies.SPARE_SLOTS);
+        ).foodAlong().keep(Unpack.boxes(crew, body)).freeSlots(Supplies.SPARE_SLOTS);
         stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";
         Task.Status s = fetch.tick(tick);
         if (s != Task.Status.RUNNING) settleFetch(tick, s);
+        return WorkerStats.Use.FETCH;
+    }
+
+    private WorkerStats.Use takeBoxes(List<Cell> boxes, long tick) {
+        releaseSpot(tick);
+        reached = null;
+        idleWork = null;
+        unpack = new TakeBoxes(crew, body, boxes);
+        begin(tick, "take boxes along " + boxes.getFirst().text());
+        stats.state = "unpacking";
         return WorkerStats.Use.FETCH;
     }
 
