@@ -136,6 +136,12 @@ final class Deferrals {
         return any;
     }
 
+    /** The plans are to be made again though nothing set aside changed. */
+    void look() {
+        generation++;
+        stuckVersion++;
+    }
+
     /** Bumps whenever a cell becomes {@link #stuck} or one that was is in. */
     long stuckVersion() {
         return stuckVersion;

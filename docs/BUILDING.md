@@ -100,6 +100,9 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
 - **All zones are looked at.** A body goes through the parts of the site a few each decision, from where it stands, until
   it finds something to do or has been through them all, before it goes back to the chests.
 - **One reading of the world per decision** (`WorkReach.inOneWorld`).
+- **Plans look only so far up.** Of a build with more than 20,000 blocks of structure left, a plan holds the lowest layers that have as many
+  (`LiveRows.limit`); what lies above is counted in the bill and in what is left, and comes in as the layers below fill, or when nobody
+  finds anything to do.
 
 - **Openings and dig-ins.** What the build itself has shut in is reached by taking a few of its blocks out and putting
   them back: one opening per part of the site at a time (`Openings`), or a body digs its own way in (`DigIns`), for a

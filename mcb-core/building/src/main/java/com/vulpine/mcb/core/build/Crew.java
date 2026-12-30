@@ -1202,6 +1202,13 @@ final class Crew {
         return deferrals.stick(structure) || deferrals.stick(others);
     }
 
+    /** Nobody finds anything to do in the part of a large build the plans look at: they look at more of it. */
+    boolean lookFurther() {
+        boolean more = rules.lookFurther() | wholeRules.lookFurther();
+        if (more) deferrals.look();
+        return more;
+    }
+
     private boolean awaited(Cell c) {
         return structure(c) && !stuck(c);
     }

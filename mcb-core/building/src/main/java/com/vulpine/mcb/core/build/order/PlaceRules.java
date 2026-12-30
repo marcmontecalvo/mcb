@@ -58,6 +58,7 @@ public final class PlaceRules {
     private final TendRules tending;
     /** What takes an exact item the stock lacks is left to the owner ({@link #leaveSpecials}). */
     private boolean specialsLeft;
+    private final int ahead;
     private Set<Cell> leftOut = Set.of();
 
     /** What each row's {@link PlaceCell} was made from (see {@link #key}), to make another only when that changes. */
@@ -67,15 +68,23 @@ public final class PlaceRules {
     private final boolean[] zoneDirty;
     private PlaceList list = PlaceList.of(List.of());
 
+    /** So many blocks of structure are looked at beyond what stands: more than any crew places between two trips. */
+    private static final int AHEAD = 20_000;
+
     public PlaceRules(BuildBoard board) {
-        this(board, new PlaceTable(board));
+        this(board, AHEAD);
     }
 
-    private PlaceRules(BuildBoard board, PlaceTable table) {
+    PlaceRules(BuildBoard board, int ahead) {
+        this(board, new PlaceTable(board), ahead);
+    }
+
+    private PlaceRules(BuildBoard board, PlaceTable table, int ahead) {
+        this.ahead = ahead;
         this.board = board;
         this.table = table;
         tending = new TendRules(board, table.facts);
-        rows = new LiveRows(board, table);
+        rows = new LiveRows(board, table, ahead);
         hold = new GivenUpRows(board, table, rows);
         ready = new boolean[table.size];
         glazingHeld = new boolean[table.size];
@@ -98,7 +107,12 @@ public final class PlaceRules {
      * cells or stock, which would otherwise undo the first one's work each time.
      */
     public PlaceRules sibling() {
-        return new PlaceRules(board, table);
+        return new PlaceRules(board, table, ahead);
+    }
+
+    /** More of a large build is looked at from the next plan on; false when all of it is already. */
+    public boolean lookFurther() {
+        return rows.lookFurther();
     }
 
     /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
@@ -162,7 +176,7 @@ public final class PlaceRules {
         Set<Zone> structureZones = structureZones();
         boolean structureLeft = !structureZones.isEmpty();
         hold.update(deferredChanged);
-        boolean othersLeft = false;
+        boolean othersLeft = rows.farOthers > 0;
         for (int k = 0; k < rows.count && !othersLeft; k++) {
             int r = rows.order[k];
             othersLeft = !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r] && !unwaited.test(table.cell[r]);
@@ -424,7 +438,7 @@ public final class PlaceRules {
         Arrays.fill(zoneDirty, false);
         Arrays.fill(zoneReady, false);
         boolean changed = false;
-        for (int r = 0; r < table.size; r++) {
+        for (int r = 0; r < rows.limit; r++) {
             int key = ABSENT;
             if (rows.present[r]) {
                 PlaceStatus status = status(r, structureLeft, othersLeft);
@@ -437,7 +451,7 @@ public final class PlaceRules {
             zoneDirty[table.zone[r]] = true;
             changed = true;
         }
-        if (!changed) return;
+        if (!changed && list.far() == rows.far) return;
 
         List<List<PlaceCell>> dirty = new ArrayList<>(zoneDirty.length);
         for (boolean is : zoneDirty) dirty.add(is ? new ArrayList<>() : null);
@@ -457,10 +471,11 @@ public final class PlaceRules {
             if (in.isEmpty()) groups.remove(table.zones[z]);
             else groups.put(table.zones[z], new PlaceList.Group(table.zones[z], in));
         }
-        list = new PlaceList(ranked, Arrays.copyOf(rows.order, rows.count), cells.clone(), c -> {
+        int limit = rows.limit;
+        list = new PlaceList(ranked, Arrays.copyOf(rows.order, rows.count), Arrays.copyOf(cells, limit), c -> {
             int i = board.index(c);
-            return i < 0 ? -1 : table.rowOf[i];
-        }, Map.copyOf(groups), Arrays.copyOf(open, opened), structure);
+            return i < 0 || table.rowOf[i] >= limit ? -1 : table.rowOf[i];
+        }, Map.copyOf(groups), Arrays.copyOf(open, opened), structure, rows.far, rows.farStructure);
     }
 
     private PlaceCell make(int r, PlaceStatus status) {
@@ -480,6 +495,10 @@ public final class PlaceRules {
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
             if (!hold.givenUp[r] && times[table.cost[r]]++ == 0) met[n++] = table.cost[r];
+        }
+        for (int c = 0; c < times.length && rows.far > 0; c++) {
+            if (rows.farCost[c] > 0 && times[c] == 0) met[n++] = c;
+            times[c] += rows.farCost[c];
         }
         LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
         for (int m = 0; m < n; m++) {

@@ -87,6 +87,6 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
 
     /** Nothing at all is left to break, use, place, pour, tend or fill. */
     public boolean finished() {
-        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty() && pours.isEmpty() && tends.isEmpty() && fills.isEmpty();
+        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty() && placeList().far() == 0 && pours.isEmpty() && tends.isEmpty() && fills.isEmpty();
     }
 }
