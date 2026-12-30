@@ -60,6 +60,8 @@ public final class RouteMotor {
         default boolean climbable(Point point) { return false; }
         /** The body cell is scaffolding (it senses as a plate and posts, but a body inside it is not blocked). */
         default boolean scaffolding(Point point) { return false; }
+        /** Nothing solid is where a body at the point would be; unknown is not open. */
+        default boolean open(Point point) { return false; }
         /** The body cell is scaffolding with its bottom plate (state {@code bottom=true}); false when the world gave no state. */
         default boolean scaffoldPlate(Point point) { return false; }
         /** The stance stands on a scaffolding top: only a body already above it rests there, so getting up is a jump. */
@@ -133,8 +135,10 @@ public final class RouteMotor {
     private int waited, waitedAt = -1;
     /** Ticks it waits for somebody on a narrow spot ahead before it looks for another way. */
     private static final int WAIT = 60;
+    /** The reason when he is still there: nothing is wrong with the way. */
+    public static final String BODY_AHEAD = "route_body_ahead";
     /** How near on the level, and over or under it, somebody is close enough to be shoved by the next steps. */
-    private static final double SHOVE = 2.5, SHOVE_HEIGHT = 3;
+    private static final double SHOVE = 1.4, SHOVE_HEIGHT = 3;
 
     RouteMotor(String id, List<Point> route, Policy policy) {
         this(id, route, policy, false, .2);
@@ -813,18 +817,19 @@ public final class RouteMotor {
         }
         if (!wait) return false;
         if (waitedAt != index) { waitedAt = index; waited = 0; }
-        if (++waited > WAIT) stop("route_no_progress");
+        if (++waited > WAIT) stop(BODY_AHEAD);
         stepTicks--;
         return true;
     }
 
-    /** On one side of him there is nothing to stand on, a step up to three down. */
+    /** On one side of him there is room for a body and nothing under it to stand on, down to three below. A wall holds him. */
     private static boolean fallsWhenShoved(Geometry geometry, double[] who) {
         int x = (int) Math.floor(who[0]), z = (int) Math.floor(who[2]);
         double y = Math.rint(who[1]);
         for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            if (!geometry.open(new Point(x + d[0], y, z + d[1]))) continue;
             boolean floor = false;
-            for (int dy = 1; dy >= -3 && !floor; dy--) floor = geometry.standable(new Point(x + d[0], y + dy, z + d[1]));
+            for (int dy = 0; dy >= -3 && !floor; dy--) floor = geometry.standable(new Point(x + d[0], y + dy, z + d[1]));
             if (!floor) return true;
         }
         return false;

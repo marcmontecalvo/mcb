@@ -507,6 +507,9 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     }
 
     private static boolean scaffolding(Map<String, Object> cell) { return cell != null && "minecraft:scaffolding".equals(cell.get("block")); }
+    @Override public boolean open(RouteMotor.Point p) {
+        return cell((int) p.x(), (int) Math.floor(p.y()), (int) p.z()) != null && !blocked(p.x() + .5, p.z() + .5, p.y(), p.y() + 1.8);
+    }
     @Override public boolean scaffolding(RouteMotor.Point p) { return scaffolding(cell((int) p.x(), (int) p.y(), (int) p.z())); }
     /**
      * Scaffolding the world gave its bottom plate: the {@code bottom=true} block state (vanilla sets it

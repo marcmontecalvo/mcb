@@ -192,7 +192,7 @@ final class Supplies {
 
     /** Some chest of the crew has not been read (or is doubted), or a body still carries full boxes: what is in there may be hoped for. */
     boolean unopened() {
-        return crew.boxesCarried() || !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
+        return crew.boxesCarried() && !crew.haul.up() || !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
     // ---- loads ----
@@ -245,7 +245,7 @@ final class Supplies {
     private boolean fits(Map<String, Integer> carried, int frag, Map<String, Integer> items) {
         Map<String, Integer> all = new HashMap<>(carried);
         items.forEach((item, n) -> all.merge(item, n, Math::max));
-        return crew.ledger().facts().slots(all) + frag <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
+        return crew.ledger().facts().slots(all) + frag <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS - (crew.haul.up() ? Haul.MOST : 0);
     }
 
     /**
@@ -383,7 +383,7 @@ final class Supplies {
     private Map<String, Integer> crafted(String id, Assignment a, boolean ahead, Map<String, Integer> base,
                                          Predicate<Map<String, Integer>> fits, long tick) {
         Map<String, Integer> out = new LinkedHashMap<>(base);
-        if (unopened()) return out;
+        if (unopened() || crew.boxesCarried()) return out; // what is on its way up in a box is not made out of something else
         Map<Map<String, Integer>, Integer> kinds = new LinkedHashMap<>();
         for (Want w : a.unpaid(id)) if (ahead || !w.later()) kinds.merge(w.cost(), 1, Integer::sum);
         kinds.forEach((cost, cells) -> {

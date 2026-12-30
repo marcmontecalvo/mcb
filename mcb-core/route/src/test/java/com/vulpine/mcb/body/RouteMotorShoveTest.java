@@ -36,14 +36,21 @@ class RouteMotorShoveTest {
     @Test
     void itWaitsUntilTheNarrowSpotAheadIsFree() {
         var motor = motor();
-        assertEquals(0, forward(motor, ledge(), 2.3, 9, .5));
-        assertEquals(0, forward(motor, ledge(), 2.3, 9, .5));
+        assertEquals(0, forward(motor, ledge(), 1.8, 9, .5));
+        assertEquals(0, forward(motor, ledge(), 1.8, 9, .5));
         assertEquals(1, forward(motor, ledge()), "he has gone on");
     }
 
     @Test
     void whoStandsOnFirmGroundIsWalkedBy() {
-        assertEquals(1, forward(motor(), ground(), 2.3, 9, .5));
+        assertEquals(1, forward(motor(), ground(), 1.8, 9, .5));
+    }
+
+    /** Three bodies in one mine waited for each other: rock on both sides counted as nothing to stand on. */
+    @Test
+    void inATunnelNobodyFalls() {
+        var tunnel = new RouteGeometry(new TestWorld(-2, 9, 0, 14, -2, 2).fill(STONE, -2, 9, 0, 14, -2, 2).clear(-2, 9, 9, 10, 0, 0));
+        assertEquals(1, forward(motor(), tunnel, 1.8, 9, .5));
     }
 
     @Test
@@ -54,8 +61,8 @@ class RouteMotorShoveTest {
     @Test
     void whenHeStaysAnotherWayIsLookedFor() {
         var motor = motor();
-        for (int i = 0; i < 61; i++) forward(motor, ledge(), 2.3, 9, .5);
+        for (int i = 0; i < 61; i++) forward(motor, ledge(), 1.8, 9, .5);
         assertEquals("needs_replan", motor.status().get("state"));
-        assertEquals("route_no_progress", motor.status().get("reason"));
+        assertEquals(RouteMotor.BODY_AHEAD, motor.status().get("reason"));
     }
 }

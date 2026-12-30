@@ -115,6 +115,7 @@ final class Crew {
     final WaysOut waysOut;
     final SiteWalks siteWalks;
     final Lifts lifts;
+    final Haul haul;
     final DigIns digIns;
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
     final Openings openings = new Openings(this);
@@ -270,6 +271,7 @@ final class Crew {
         this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
         this.lifts = new Lifts(this);
+        this.haul = new Haul(this);
         this.digIns = new DigIns(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
@@ -1321,6 +1323,7 @@ final class Crew {
     Map<String, Integer> stock() {
         Map<String, Integer> out = new TreeMap<>(ledger().stored());
         carried().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        if (haul.up()) haul.carried(members.values()).forEach((item, n) -> out.merge(item, n, Integer::sum));
         return out;
     }
 

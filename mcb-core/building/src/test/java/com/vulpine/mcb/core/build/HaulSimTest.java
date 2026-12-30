@@ -1,0 +1,65 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/** High up, the boxes come along: a body sets them down on the floor it builds on, and in the end they are beside the site again. */
+class HaulSimTest {
+    private static final String STONE = ScaffoldingTest.STONE, BRICKS = "minecraft:bricks", BOX = "minecraft:shulker_box";
+    private static final int GROUND = 64, FLOOR = 84, LONG = 70, DEEP = 9;
+
+    private final SimWorld w = new SimWorld();
+    private final Map<Cell, String> cells = new LinkedHashMap<>();
+
+    /** A floor high over the ground, with steps up to it; on it walls that ask for several bags, of a body with its bag half full of tools. */
+    private SimBuild build() {
+        for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) w.set(new Cell(x, GROUND, z), STONE);
+        for (int x = 0; x < LONG; x++) for (int z = 0; z < DEEP; z++) cells.put(new Cell(x, FLOOR, z), STONE);
+        for (int i = 0; i < FLOOR - GROUND; i++) for (int z = 3; z <= 5; z++) cells.put(new Cell(LONG + FLOOR - GROUND - 1 - i, GROUND + 1 + i, z), STONE);
+        for (int x : new int[] {0, LONG - 1}) for (int z : new int[] {0, DEEP - 1}) cells.put(new Cell(x, GROUND + 1, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 1; y <= 4; y++) for (int x = 0; x < LONG; x++) for (int z : new int[] {0, 1, 7, 8}) cells.put(new Cell(x, FLOOR + y, z), BRICKS);
+        Cell[] boxes = {new Cell(LONG + 24, GROUND + 1, 4), new Cell(LONG + 24, GROUND + 1, 7), new Cell(LONG + 24, GROUND + 1, 10)};
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(boxes));
+        for (Cell c : boxes) {
+            Map<String, Integer> in = c.equals(boxes[2]) ? Map.of(ScaffoldPlans.ITEM, 640, "minecraft:cooked_beef", 64) : Map.of(BRICKS, 27 * 64);
+            w.putContainer(c, BOX, in);
+            b.rig.ledger.observe(c, in, 0, "a");
+        }
+        return b;
+    }
+
+    private TreeSet<Integer> heights() {
+        TreeSet<Integer> out = new TreeSet<>();
+        for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {
+            String s = w.state(new Cell(x, y, z));
+            if (s != null && BlockState.name(s).equals(BOX)) out.add(y);
+        }
+        return out;
+    }
+
+    @Test
+    void theBoxesGoUpWithTheWorkAndComeDownInTheEnd() {
+        SimBuild b = build();
+        for (int i = 0; i < 1; i++) b.add("b" + i, new Cell(LONG + 26, GROUND + 1, 4 + 2 * i), Map.of("minecraft:iron_pickaxe", 22));
+        b.start().run(j -> !heights().tailSet(FLOOR).isEmpty(), 4_000);
+        assertEquals(FLOOR + 1, heights().last(), "a box stands on the floor " + b.sim.body("b0").inventory().stacks() + b.job.snapshot());
+        b.run(40_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, s) -> assertEquals(BlockState.canonical(s), w.state(c), c.text()));
+        assertTrue(heights().tailSet(GROUND + 5).isEmpty(), "none is left up there: " + heights());
+        assertEquals(Map.of(), b.job.snapshot().get("shortfall"));
+    }
+}
