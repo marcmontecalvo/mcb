@@ -2341,3 +2341,8 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   taken from the top of the water, a column under a log that stands over nothing, columns through running water, sheared leaves. A door's
   upper half is mended by its lower half in every template again: the search for halves had left doors out, and the crew broke each door of the
   mansion it had put in (`TemplateTest.theUpperHalfOfADoorIsMendedForTheCrew`).
+- **The mansion live** (December 30), 26.4.1, peaceful, ten survival bots, everything in handed-out shulker boxes: 81,770 of 81,785 blocks. Every wall,
+  floor, window and door stands, the tank and the fountain are filled. Missing are, in the main, six logs and three leaves of trees and four blocks
+  between walls; eight scaffolds are left, two of them in the tank. Three of the logs were cut by a second job that began by clearing the site. The four trees grown from saplings have their own shape, and grass under a block has
+  turned to dirt, as in any world. The server was started anew with fixes several times on the way; the last cells were done by a second
+  job of the same bots (`--again`), with what they still carried. Runs `20261230T064001791891Z` to `20261230T100721487589Z`.
