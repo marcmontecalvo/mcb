@@ -2387,3 +2387,29 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - **What stays open there:** eight lamp switches that are closed in on every side; the honey farm, whose hives stand round closed cells and are drawn without bees; a moss
   farm over cobblestone; a sea pickle farm without a pickle; three things that nobody can tell what they are for (one is a pumpkin carver).
 - **Not done.** A chicken cooker of our own was left out. The survival builder still puts a missing block where it is drawn, not onto a moved column.
+
+## A lone spear against a group, and spear with bow (December 30, #82)
+
+- **Carpet's bodies told the game half their speed.** They answered `getKnownMovement` with the velocity left after the drag, so most charges
+  counted as too slow. `KnownMoveMixin` answers the move of the last tick. A spear held out no longer slows the body either (`InputStage`, `UseEffects`).
+- **`LancePass`**: charge, run off, turn and charge again against mobs that press in; stay on an archer and jump at the touch (docs/COMBAT.md, "A lone spear").
+- **A bow's backup spear stabs** an archer within four blocks. It was swung like a sword.
+- **Tests.** `LancePassTest`, `InputStageTest`.
+- **Live**, 26.4.1, hard, iron spear and armor, `scripts/combat-trial.py`:
+
+  | Weapons | Against | Before | Now | Run |
+  |---|---|---|---|---|
+  | spear | three zombies | about 17 s | 5 of 5, 5.4 s, unhurt | `20261230T115318Z` |
+  | spear | five zombies | 21.5 s | 3 of 3, 12 s, unhurt | `20261230T111956Z` |
+  | spear | two vindicators | 1 of 4 | 5 of 5, 8.6 s, unhurt | `20261230T115318Z` |
+  | spear | one skeleton | 2 of 3 (first version of the pass) | 5 of 5, 4.2 s | `20261230T115318Z` |
+  | spear | two zombies and a skeleton | 1 of 3 (first version of the pass) | 5 of 5, 13 s | `20261230T115318Z` |
+  | spear | two skeletons | 0 or 1 of 3 | 2 of 5 | `20261230T115318Z` |
+  | spear and bow | six mixes of zombies, vindicators, skeletons, pillagers | not measured | 24 of 24 | `20261230T115937Z` |
+  | spear and bow | two skeletons from three blocks | 4 of 6, one death | 5 of 6, no death | `20261230T120437Z`, `20261230T120843Z` |
+
+- **Not solved:** two skeletons at once against a spear alone. A sword won 3 of 3 there.
+- **Nothing else got worse by the corrected speed.** Mace off a wind charge 20 of 20 (`20261230T124050Z`), sword or axe against four zombies or two
+  skeletons 12 of 12 (`20261230T122616Z`).
+- **Open: two awake vindicators against a sword or an axe in iron.** Two axe blows (7.7 each) bring the bot to its health floor and it backs off
+  alive: the sword won 0 of 2 with this change and 0 of 2 without, the axe 5 of 10 and 12 of 16 (nothing in the change reaches an axe blow).

@@ -5,7 +5,6 @@ import com.vulpine.mcb.core.body.Hostiles;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -36,8 +35,6 @@ final class EscapeTask implements BodyEntity.Task {
     private String end = "clear";
     /** Set by step for controls. */
     private boolean forward, jump, sprint;
-    /** The body's feet a tick ago (BodyEntity.tellMove). */
-    private Vec3 lastPos;
     /** The mobs knocked off with wind charges. */
     private final WindPusher pusher;
     /** The glide lift-off while it runs, the one that ended (for the result), and why a lift did not start or gave up. */
@@ -92,7 +89,6 @@ final class EscapeTask implements BodyEntity.Task {
         }
         ticks++;
         jump = false;
-        lastPos = BodyEntity.tellMove(player, lastPos);
         var mobs = new ArrayList<double[]>();
         var foes = new ArrayList<LivingEntity>();
         nearest = Double.POSITIVE_INFINITY;

@@ -2117,3 +2117,10 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **More scaffolding does not help.** With 1,200 more in the chests the same stretch went no faster.
 - **On a wide site nothing waits for a cell nobody can reach.** On a small one it does: with the same rule there a 6x6 piston door was built
   round a missing part and took itself apart. Dig-ins are for wide sites for the same reason.
+
+## A lone spear (December 30, #82)
+
+- **It charges, runs off and charges again.** Jabbing in the crowd took three zombies 17 seconds; the passes take six, unhurt.
+- **It does not run from archers.** They shoot it in the back. It stays on them and jumps at the touch.
+- **It hands no fight to the bow that it wins itself.** With both, mobs that press in get the spear, archers the bow.
+- **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.
