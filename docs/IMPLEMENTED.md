@@ -2289,7 +2289,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   `scripts/check-build-together.py` passed 9 of 9 (`20261229T215005719390Z`).
 - **With Marc in the game:** see December 30 below. The parts bots were asked for are not kept over a server restart.
 
-## Three houses with Marc in the game (December 30, #78)
+## Large houses with Marc in the game (December 30, #78 and #82)
 
 - **Setup.** `house-large`, four bots, 26.4.1, survival. Marc misplaced blocks, put the smokers up in the wrong place and moved the barrels. The bots put
   every block right.
@@ -2299,7 +2299,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   somebody holds up now names the rest of its way, and the crew leaves it (`Crew.askThrough`).
 - **Nothing to do.** Bots stopped where their last block was, on the roof, and looked broken. Now they take down scaffolding no teammate needs: what is
   within 6 blocks of the last work stays, and so does all that a way to it, to the chests or out of the house goes over (`LastWays`). They pick up what fell, and after five seconds without work wait together by the material chest nearest the house (`Crew.meetingStand`).
-- **Tests.** `SupplyCasesTest`, `ServerCrewsTest.person`, `IdleOccupantTest`, `LastWaysTest`, `CleanupTasksTest`. Parity rows 314 to 318.
+- **Tests.** `SupplyCasesTest`, `ServerCrewsTest.person`, `IdleOccupantTest`, `LastWaysTest`, `MeetingPointTest`, `CleanupTasksTest`. Parity rows 314 to 318.
 - **Live:**
 
   | House | What was done to it | Blocks | Time |
@@ -2307,6 +2307,11 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | 1 | Marc: blocks misplaced, barrels moved, before the fixes | 1,227 of 1,227 | long wait for materials |
   | 2 | nobody on; barrels moved at 505 blocks | 1,227 of 1,227 | 717 s, two minutes of them the pause |
   | 3 | Marc again, both barrels moved: known at once, with what was in them | 1,227 of 1,227 | 417 s with the clean-up |
+  | 4 | nobody on; idle bots useful, then at the barrels | 1,227 of 1,227 | 410 s with the clean-up |
+
+- **Seen in house 4:** one bot turned back to shut the front door each time it left for the barrels. A door it goes through no longer calls it back.
+- **Beds (#82).** Marc slept in a bed near the bots, and the night passed.
+- **Still slow:** the last few scaffolding items lying on ledges take one bot 30 to 60 s to fetch after the house is done.
 
 ## The chests at the base and the memory of resources (December 29, #80)
 

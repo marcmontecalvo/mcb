@@ -77,7 +77,7 @@ wish and no fence: until there is a roof to build it helps with the walls, and a
 
 **Nothing to do.** An idle body picks up what fell and, with only the last few details left, takes down scaffolding more than 6 blocks from them that no
 way of a teammate goes over (`LastWays`): the only tower up to the roof stays, however far off it stands. After
-5 seconds without work it walks to the material chest nearest the house and waits there. It places nothing on the way and turns back for work.
+5 seconds without work it walks to the material chest nearest the house and waits there. It places nothing on the way and turns back for work, but not to shut the door it went through.
 
 **Room.** A body with nothing to do leaves a stand that a teammate needs, and the rungs under it. The teammate asks for it
 from wherever it is.
