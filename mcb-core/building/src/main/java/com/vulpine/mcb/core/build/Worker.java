@@ -103,6 +103,7 @@ final class Worker implements Route {
     /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
     private Task smelt;
     private Stow stow;
+    private Unpack unpack;
     /** A walk to pick up fallen scaffolding. */
     private PickUp pickUp;
     private Peek survey;
@@ -242,7 +243,7 @@ final class Worker implements Route {
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || survey != null
+        return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || unpack != null || survey != null
             || fell != null || pickUp != null || smelt != null;
     }
 
@@ -350,7 +351,7 @@ final class Worker implements Route {
      * or on the foothold it puts up on the way is no place to leave a body.
      */
     private boolean plainWalk() {
-        if (away || restock != null || chore != null || smelt != null || survey != null || stow != null || pickUp != null || meals.active()) return false;
+        if (away || restock != null || chore != null || smelt != null || survey != null || stow != null || unpack != null || pickUp != null || meals.active()) return false;
         if (fell != null) return fell.walking();
         if (action != null) {
             if (action.status() != Action.Status.RUNNING || leg != null || walk == null || !StallWatch.WALK.equals(op)) return false;
@@ -392,6 +393,8 @@ final class Worker implements Route {
         fetch = null;
         if (stow != null) stow.cancel();
         stow = null;
+        if (unpack != null) unpack.cancel();
+        unpack = null;
         crew.supplies.dropped(id);
         if (survey != null) {
             survey.cancel();
@@ -503,6 +506,19 @@ final class Worker implements Route {
             stow = null;
             if (moved) stall.progress(tick, body.pose());
         }
+        if (unpack != null) {
+            Task.Status s = unpack.tick(tick);
+            if (s == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            if (s == Task.Status.DONE) stall.progress(tick, body.pose());
+            else {
+                stats.failure("unpack_" + unpack.reason());
+                crew.noRoomForBoxes(body);
+            }
+            unpack = null;
+        }
         if (stopReason != null) return retire(tick);
         if (pickUp != null) {
             if (pickUp.source() == crew.siteDrops && !crew.collectSiteDrops(tick)) {
@@ -570,6 +586,16 @@ final class Worker implements Route {
                 return retire(tick);
             }
             case FREE -> { }
+        }
+        // what it was handed in boxes is set down first: until then nobody has any of it
+        if (!midCell && crew.hasBoxes(body)) {
+            releaseSpot(tick);
+            reached = null;
+            idleWork = null;
+            unpack = new Unpack(crew, body);
+            begin(tick, "set down boxes");
+            stats.state = "unpacking";
+            return WorkerStats.Use.FETCH;
         }
         // somebody brings an animal in: whoever shut the gates meanwhile would shut it out
         if (!midCell && crew.herd.busy()) {
@@ -725,6 +751,8 @@ final class Worker implements Route {
         crew.smelting.gone(id);
         if (fetch != null) fetch.cancel();
         if (stow != null) stow.cancel();
+        if (unpack != null) unpack.cancel();
+        unpack = null;
         if (pickUp != null) pickUp.cancel();
         pickUp = null;
         crew.fallen.release(id);

@@ -61,6 +61,7 @@ final class SavedBuild {
             batches.add(m);
         }
         out.put("batches", batches);
+        out.put("boxes", CellLists.flat(crew.ledger().containerCells()));
         out.put("crafting_table", CellLists.flat(crew.ledger().station(Recipe.Station.CRAFTING_TABLE).stream().toList()));
         return out;
     }
@@ -81,6 +82,7 @@ final class SavedBuild {
             c -> board.verdict(c) == Verdict.OK || board.verdict(c) == Verdict.UNKNOWN);
         if (saved.get("animals") != null) crew.herd.stock().restore(CellLists.map(saved.get("animals"), "animals"));
         CellLists.cells(saved.get("furnaces"), "furnaces").forEach(crew.ledger().furnaces()::note);
+        if (saved.get("boxes") != null) CellLists.cells(saved.get("boxes"), "boxes").forEach(crew.ledger()::addContainer);
         CellLists.cells(saved.get("crafting_table"), "crafting_table")
             .forEach(c -> crew.ledger().noteStation(Recipe.Station.CRAFTING_TABLE, c));
     }

@@ -190,9 +190,9 @@ final class Supplies {
             && a.canSpare(body.id(), task.cost(), body.inventory().counts());
     }
 
-    /** Some chest of the crew has not been read (or is doubted): what is in it may be hoped for. */
+    /** Some chest of the crew has not been read (or is doubted), or a body still carries full boxes: what is in there may be hoped for. */
     boolean unopened() {
-        return !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
+        return crew.boxesCarried() || !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
     // ---- loads ----
