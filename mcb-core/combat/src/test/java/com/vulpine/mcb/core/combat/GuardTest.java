@@ -204,6 +204,9 @@ class GuardTest {
         List<Threat> found = Guard.threats(List.of(fought, other, run, gone), HERE, POLICY, kit("iron_sword"), false,
                 Set.of("fought", "run", "gone"));
         assertEquals(List.of("fought", "run"), uuids(found));
+        // live: two skeletons on either side, one killed, and the other let go 17 blocks off
+        Sighting archer = mob("skeleton", 17.5, "archer"), stranger = mob("skeleton", 17.5, "stranger");
+        assertEquals(List.of("archer"), uuids(Guard.threats(List.of(archer, stranger), HERE, POLICY, kit("iron_spear"), false, Set.of("archer"))));
     }
 
     @Test

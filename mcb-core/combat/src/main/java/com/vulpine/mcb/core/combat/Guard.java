@@ -48,7 +48,7 @@ public final class Guard {
     public static final Set<String> ARCHERS = Set.of(M + "skeleton", M + "stray", M + "bogged");
     public static final double ARCHER_RANGE = 16.0;
     /**
-     * A mob that fights hand to hand and was just fought counts this far: a hit and a run away from it is not the end. The
+     * A mob that fights hand to hand or with a bow and was just fought counts this far: a hit and a run away from it is not the end. The
      * run for a spear's charge, with the mob knocked back the other way, was seen to end 18 blocks from it.
      */
     public static final double FOUGHT_RANGE = 22.0;
@@ -158,8 +158,8 @@ public final class Guard {
 
     /**
      * The threats, with a summoner already fought ({@link Profiles#first}) kept as far as a fight reaches: it backs off
-     * and sends the next vexes, so out of the threat radius is not over. One that fights hand to hand and was just fought
-     * counts to {@link #FOUGHT_RANGE}.
+     * and sends the next vexes, so out of the threat radius is not over. One that fights hand to hand or with a bow and
+     * was just fought counts to {@link #FOUGHT_RANGE}.
      */
     public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal,
                                        Set<String> fought) {
@@ -174,7 +174,7 @@ public final class Guard {
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
             if (fought.contains(String.valueOf(e.uuid()))) {
                 if (Profiles.first(e.type())) limit = Math.max(limit, FIGHT_RADIUS_MAX);
-                else if (Profiles.presses(e.type())) limit = Math.max(limit, FOUGHT_RANGE);
+                else if (Profiles.presses(e.type()) || ARCHERS.contains(e.type())) limit = Math.max(limit, FOUGHT_RANGE);
             }
             if (d > limit && !inventory.counts().isEmpty()) {
                 boolean ranged = shoots.computeIfAbsent(e.foe(), f -> {

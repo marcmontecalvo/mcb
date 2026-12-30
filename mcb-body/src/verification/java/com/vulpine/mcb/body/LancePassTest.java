@@ -49,8 +49,17 @@ public final class LancePassTest {
         check(shot(Move.WAIT, 5.6, 0, 0, 8, false) == Move.CHARGE, "or will as the run gets there");
         check(shot(Move.WAIT, 5.6, 0, 0, 0, false) == Move.CHARGE, "and charges");
         check(shot(Move.WAIT, 4, 0, 0, 0, false) == Move.CHARGE && leap(4, 0, 0, 0), "from nearer with a jump");
-        check(shot(Move.WAIT, 2.2, 0, 0, 0, false) == Move.JAB, "too near for that: the jab");
-        check(shot(Move.CHARGE, 3, RUN, 0, 6, false) == Move.WAIT, "a touch that does not count is not run into");
+        check(shot(Move.WAIT, 2.2, 0, 0, 0, false) == Move.BACK, "too near for that: a few steps back, the spear held out");
+        check(LancePass.decideShooter(new View(Move.WAIT, 2.2, 0, 0, .1, true, 0, FAST, false, false)) == Move.JAB, "a wall behind: the jab");
+        // traced live: a charge that fell short in the air went over to jabs for 35 ticks, 1.7 damage each, with two archers shooting
+        check(LancePass.decideShooter(new View(Move.WAIT, 3.2, .25, -.07, .1, false, 1, FAST, false, true)) == Move.WAIT, "in the air: it lands first");
+        check(shot(Move.WAIT, 3.3, .2, -.07, 0, false) == Move.CHARGE && leap(3.3, .2, -.07, 0), "and goes for it again as the spear counts");
+        check(shot(Move.JAB, 3.5, 0, 0, 0, false) == Move.CHARGE, "a jab is no reason to go on jabbing");
+        check(shot(Move.CHARGE, 3, RUN, 0, 6, false) == Move.BACK, "a touch that does not count is not run into: off it");
+        check(shot(Move.CHARGE, 3, RUN, -.2, 6, false) == Move.WAIT, "one the hit sends off goes by itself");
+        // traced live: from 2.3 blocks the jump ended inside the spear's near end, three times over
+        check(shot(Move.BACK, 2.6, -.17, -.07, 0, false) == Move.BACK, "back far enough for the jump to count");
+        check(shot(Move.BACK, 3.6, -.2, -.07, 0, false) == Move.CHARGE, "and no farther");
         // traced live: a run gains 4.3 blocks a second on one that backs off, a hop's first tick 9.9
         check(shot(Move.WAIT, 6, 0, -.1, 0, false) == Move.CHARGE, "one that backs off is run after");
         check(!leap(5.6, RUN, -.07, 0), "on the ground");
@@ -65,6 +74,11 @@ public final class LancePassTest {
         check(!low(4.62, -.76) && !low(0, 0), "and in a glide, and standing");
         check(low(8.23, -1.39) && low(5.61, 2.68), "it comes down in the jump, and for one that comes");
         check(leap(5.4, RUN, -.07, 0), "the jump reaches that much further too");
+        // traced live: hurt to 6 the bot turned its back on the last skeleton, at 2 health and 4.6 blocks off, and was shot
+        check(LancePass.finishes(1, 2.1, 4.3), "the last archer, a touch from death: it is finished");
+        check(!LancePass.finishes(2, 2.1, 4.3), "not with another one shooting");
+        check(!LancePass.finishes(1, 9, 4.3), "nor one that takes two charges");
+        check(!LancePass.finishes(1, 2.1, 9), "nor one far off");
         passes(ZOMBIE);
         passes(VINDICATOR);
         System.out.println("LancePassTest ok");

@@ -556,7 +556,7 @@ final class BodyEntity {
             ticks++;
             forward = 0; jump = false; sprint = false;
             account(player);
-            String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks(),
+            String end = FightLogic.endReason(player.getHealth(), finishesCharge(player) ? 0 : params.floor(), ticks, params.maxTicks(),
                     flying != null || WindLogic.lifted(smashing == Smash.LAUNCH, smashing == Smash.AIR, launch) || finishesDraw(player));
             if (end != null) return end;
             var candidates = new java.util.ArrayList<FightLogic.Mob>();
@@ -943,7 +943,7 @@ final class BodyEntity {
             if (hit) hits += cut;
             int window = kinetic.damageConditions().map(KineticWeapon.Condition::maxDurationTicks).orElse(0);
             int held = using ? player.getTicksUsingItem() : 0;
-            double eye = Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
+            double eye = shooter ? alongTo(player, nearest) : Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
             lookAway(player, together(player, 2));
             Vec3 to = nearest.position().subtract(player.position()).multiply(1, 0, 1).normalize();
             // what the game will find as this tick runs: the body where it stands now, the spear a tick on
@@ -952,7 +952,8 @@ final class BodyEntity {
             double fast = kinetic.damageConditions().map(KineticWeapon.Condition::minRelativeSpeed).orElse(0f) / 20;
             double coming = -nearest.getKnownSpeed().dot(to);
             var view = new LancePass.View(was, eye, player.getKnownSpeed().dot(to), coming, pace,
-                    player.onGround(), Math.max(0, Math.max(kinetic.delayTicks() - held, cooling)), fast, hit, passWay >= 0);
+                    player.onGround(), Math.max(0, Math.max(kinetic.delayTicks() - held, cooling)), fast, hit,
+                    shooter ? !player.onGround() || stepCode(player, -to.x, -to.z) == 1 : passWay >= 0);
             pass = shooter ? LancePass.decideShooter(view) : LancePass.decide(view);
             boolean low = !shooter || LancePass.low(view);
             if (using && low && held >= kinetic.delayTicks() && cooling <= 0 && LancePass.touches(eye, view.speed())
@@ -974,6 +975,12 @@ final class BodyEntity {
                 if (!low) player.setXRot(POINT_UP);
                 return true;
             }
+            if (pass == LancePass.Move.BACK) {
+                aimLevel(player, nearest);
+                walk(player, nearest, -1);
+                player.setXRot(POINT_UP);
+                return true;
+            }
             if (pass == LancePass.Move.CHARGE) {
                 aimLevel(player, nearest);
                 if (player.onGround()) approach(player, nearest);
@@ -985,6 +992,17 @@ final class BodyEntity {
             }
             runOff(player, pace);
             return true;
+        }
+
+        /**
+         * The gap to a mob's box along the level line to its middle, the way the spear points. A box met at an angle is
+         * farther off that way than its nearest corner, and a jump measured to the corner fell short (traced).
+         */
+        private static double alongTo(ServerPlayer player, LivingEntity target) {
+            var box = target.getBoundingBox();
+            Vec3 eye = player.getEyePosition();
+            Vec3 at = new Vec3(target.getX(), Math.clamp(eye.y, box.minY + .2, Math.max(box.minY + .2, box.maxY - .2)), target.getZ());
+            return box.clip(eye, at).map(eye::distanceTo).orElseGet(() -> Math.sqrt(box.distanceToSqr(eye)));
         }
 
         /** The look's tilt with the spear held up over everybody's head (LancePass.low). */
@@ -2220,6 +2238,14 @@ final class BodyEntity {
                         || !geometry(player).standable(new RouteMotor.Point((int) Math.floor(x), y, (int) Math.floor(z)))) return false;
             }
             return true;
+        }
+
+        /** A charge at the last archer that will kill it is made before the body leaves for its health ({@link LancePass#finishes}). */
+        private boolean finishesCharge(ServerPlayer player) {
+            if (pass == null || near.size() != 1) return false;
+            var last = near.get(0);
+            return last.isAlive() && !Profiles.presses(typeId(last)) && player.hasLineOfSight(last)
+                    && LancePass.finishes(near.size(), last.getHealth(), alongTo(player, last));
         }
 
         /** A draw begun is let go before the time is up counts: a second's work, and the next order starts with it anyway. */
