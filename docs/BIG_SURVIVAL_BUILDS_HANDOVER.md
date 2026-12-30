@@ -2,7 +2,20 @@
 
 The work moved off the MacBook to Caine while the tower was in the simulator.
 
-**Read this section first.** The rest was written when the work came to Caine that morning; where they differ, this section holds.
+**Read the first section.** The others were written earlier that day; where they differ, the first holds.
+
+## State on the MacBook (December 30, 14:20 EST)
+
+- **The tower is being built live on the MacBook**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 135,800 of 337,464
+  blocks. The `--go-on` line below still holds. The world as it came from Caine is kept in `runtime/backups/tower-live-3f7a64-world.zip`.
+- **What the branch had is on main** (PR 220). The helper scripts of `scripts/bigbuild-caine/` were dropped.
+- **Pace.** 184 blocks a minute from 13:37 to 13:52, about 410 from 14:00 to 14:17. Each floor starts fast and ends slowly. What was in the way: bags full
+  of blocks for later floors (`Supplies.worthTheWay`), trips to the ground for food and rare blocks (`Haul`), and decisions that held the server for
+  up to 44 seconds (`ScaffoldMoves.LOOKS`).
+- **Five bots fell to their death between 12:36 and 13:30,** in three ways, each fixed with a test: `ClimbEndTest`, `ThinTopTest` and
+  `StepDriverTest.leansOutFromAScaffoldingColumnWithoutRunningOverItsRim`. None since 13:35. A bot that dies comes back to its crew now.
+- **The way up is decided:** scaffolding and boxes, no portals and no bubble column ([DECISIONS.md](DECISIONS.md)).
+- **Next:** the rest of the tower and its `--check`; the dome in the simulator, then live on an instance of its own; issue 58's large house.
 
 ## State when it left Caine again (December 30, 10:38 EST)
 
