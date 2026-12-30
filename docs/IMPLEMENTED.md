@@ -2415,3 +2415,29 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   skeletons 12 of 12 (`20261230T122616Z`).
 - **Open: two awake vindicators against a sword or an axe in iron.** Two axe blows (7.7 each) bring the bot to its health floor and it backs off
   alive: the sword won 0 of 2 with this change and 0 of 2 without, the axe 5 of 10 and 12 of 16 (nothing in the change reaches an axe blow).
+
+## The Nether: portals, bridges over lava, and its mobs (December 30)
+
+- **Bridges over lava.** A walk lays its floor in the lava itself, level with the shore (`RoutePlanner.fillable`, `StepPlaces`, `LavaBridgeWalkTest`).
+  Before, lava level with the shore stopped every walk.
+- **Nether portals.** `goto` takes a dimension or a place in the other one; `follow` and `guard` go through after their player (`Journey`). Every
+  portal used is remembered from both ends (`PortalBook`, `mcb-portals.json`). After a crossing the body stands still for six ticks before it walks on,
+  for it takes no order while it settles. How: [NAVIGATION.md](NAVIGATION.md#nether-portals).
+- **Ghasts.** A fireball in reach is hit back at the ghast, whatever the bot is doing (`Fireballs`, `DeflectLogic`), and a bot without a bow stands and waits for one.
+- **Blazes** are met with a sword when there is no bow. **Piglins, zombified piglins and endermen** are fought once they are after a player
+  (`Entity.ANGRY`), and in the Nether one worn piece is gold when the bot carries any (`GearLogic.plan`). How: [COMBAT.md](COMBAT.md#ghasts).
+- **Tests.** `PortalWalkTest`, `PortalBookTest`, `JourneyTest`, `PortalFrameTest`, `DeflectLogicTest`, `GearLogicTest`, `GearWatchTest`, `GuardTest`, `GuardLayerTest`.
+- **Live**, 26.4.1, hard, `scripts/check-nether.py` on a server of its own, iron armor and sword:
+
+  | Case | Result |
+  |---|---|
+  | Overworld to the Nether through a portal, and home | there in 7.6 s, back in 7.1 s (`20261230T135542Z`) |
+  | A second bot follows the first there and back | both times, 10.8 and 8.4 s (`20261230T140343Z`) |
+  | 30 blocks of lava from shore to shore | 28 s, no health lost |
+  | Ghast 20 blocks off, no bow | 5 of 5 killed with its own fireball, 3 to 7 s, unhurt (`20261230T140022Z`, `20261230T140142Z`) |
+  | Blaze, no bow | 5 of 5, 3 to 5 s, at worst 4 health lost (`20261230T140148Z`, `20261230T140307Z`) |
+  | Piglin with a golden sword | 4 of 4, 2 to 3 s, unhurt; 0 of 5 before the bot saw that it was after it |
+  | The same piglin, a golden helmet in the bot's pack | put on, and left alone |
+
+- **Not done.** Building and lighting a portal, End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins. Zombified
+  piglins and several mobs at once were not fought live.

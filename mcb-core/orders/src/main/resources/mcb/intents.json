@@ -130,7 +130,7 @@
   "name": "list_places",
   "job": false,
   "anyone": true,
-  "description": "Named places the bot remembers in this world (home, chests, ...).",
+  "description": "Named places the bot remembers (home, chests, ...), with the dimension of each.",
   "input_schema": {
    "type": "object",
    "properties": {},
@@ -253,7 +253,7 @@
   "name": "goto",
   "job": true,
   "anyone": false,
-  "description": "Walk to a block position, a named place, or a player (come here). Give exactly one of: x/y/z, place, player.",
+  "description": "Walk to a block position, a named place, or a player (come here), through a nether portal when that is in another dimension. Give exactly one of: x/y/z, place, player; or dimension alone to go through to it.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -277,6 +277,14 @@
     "player": {
      "type": "string",
      "description": "walk to this player"
+    },
+    "dimension": {
+     "type": "string",
+     "enum": [
+      "overworld",
+      "nether"
+     ],
+     "description": "the dimension x/y/z are in (default: the bot's), or alone: just go there"
     },
     "radius": {
      "type": "integer",

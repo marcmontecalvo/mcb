@@ -34,7 +34,7 @@ class GuardSimTest {
 
     @BeforeEach
     void setUp() {
-        sim.hub().register(GotoJob.KIND, GotoJob.factory(sim.players(), new PlaceBook()));
+        sim.hub().register(GotoJob.KIND, GotoJob.factory(sim.players(), new PlaceBook(), Gates.none(world)));
         sim.hub().onError((job, where, error) -> { throw new AssertionError(where, error); });
         layer = new GuardLayer(sim.hub(), b -> world, List::of, ItemFacts.vanilla(), Burrow.Knowledge.vanilla(),
             new GuardLayer.Bases() {

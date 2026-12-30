@@ -213,7 +213,7 @@ final class ServerOrders implements World {
 
     @Override public JsonArray places(String bot) {
         String dimension = LiveWorlds.name(present(bot).level());
-        return GSON.toJsonTree(hub.places().list(body(bot).bodyId(), dimension).stream().map(PlaceOps::describe).toList()).getAsJsonArray();
+        return GSON.toJsonTree(hub.places().listAll(body(bot).bodyId(), dimension).stream().map(PlaceOps::describe).toList()).getAsJsonArray();
     }
 
     @Override public JsonObject remember(String bot, String name, JsonArray cell) {

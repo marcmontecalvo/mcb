@@ -45,4 +45,15 @@ class PortalFrameTest {
         plan.put(new Cell(5, 1, 0), "minecraft:obsidian");
         assertTrue(PortalFrame.of(new Cell(5, 1, 1), plan::get).isEmpty());
     }
+
+    @Test
+    void aLitPortalIsAllItsCellsAndKeepsItsObsidian() {
+        portal(2, 3);
+        plan.put(new Cell(6, 1, 0), "minecraft:stone");
+        var lit = PortalFrame.joined(new Cell(5, 2, 1), plan::get);
+        assertEquals(6, lit.size());
+        assertEquals(16, PortalFrame.kept(lit, plan::get).size());
+        assertTrue(PortalFrame.joined(new Cell(6, 1, 0), plan::get).isEmpty());
+        assertTrue(PortalFrame.joined(new Cell(50, 1, 0), plan::get).isEmpty());
+    }
 }

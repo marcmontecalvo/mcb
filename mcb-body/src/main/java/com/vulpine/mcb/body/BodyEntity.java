@@ -69,6 +69,14 @@ final class BodyEntity {
         return FightLogic.hurtKey(id, source.getEntity() == player);
     }
 
+    /** Whether a mob of a kind that is left be until it is wronged is after a player, a body or a person. */
+    static boolean angry(Entity e) {
+        return e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() instanceof net.minecraft.world.entity.player.Player
+                && Hostiles.WHEN_ANGRY.contains(typeId(e));
+    }
+
+    static boolean hostile(Entity e) { return Hostiles.isHostile(typeId(e)) || angry(e); }
+
     static Entity find(ServerPlayer player, JsonObject request) {
         try { return find(player, request.get("entity").getAsString()); }
         catch (RuntimeException e) { throw e instanceof BodyActions.Fail ? e : new BodyActions.Fail("not_found"); }
@@ -558,7 +566,7 @@ final class BodyEntity {
             for (Entity e : player.level().getEntities(player, box)) {
                 if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
                 String type = typeId(e);
-                if (!Hostiles.isHostile(type) && !e.getUUID().equals(requested)) continue;
+                if (!hostile(e) && !e.getUUID().equals(requested)) continue;
                 addMob(player, living, type, candidates, entities);
             }
             if (requested != null && !entities.containsKey(requested.toString())
@@ -634,6 +642,7 @@ final class BodyEntity {
                 case "throw" -> throwTrident(player, target, distance);
                 case "smash" -> smash(player, target);
                 case "kite" -> kite(player, target);
+                case "deflect" -> { if (!standForFireballs(player, target)) return "unreachable"; }
                 default -> melee(player, target, params.weapon());  // melee and hunt
             }
             return null;
@@ -1533,6 +1542,19 @@ final class BodyEntity {
         }
 
         /** Bow: keep the band, draw 20 ticks, aim with drop and lead, release. */
+        /** The last tick a ghast was in sight. */
+        private int ghastSeen;
+
+        /** Stands in the ghast's sight and looks at it: {@link Fireballs} sends back what it shoots. False once it has been out of sight too long. */
+        private boolean standForFireballs(ServerPlayer player, LivingEntity target) {
+            stopDraw(player);
+            lowerShield(player);
+            if (params.weapon() != null) holdWeapon(player, params.weapon());
+            aim(player, target);
+            if (ghastSeen == 0 || player.hasLineOfSight(target)) ghastSeen = ticks;
+            return ticks - ghastSeen <= DeflectLogic.OUT_OF_SIGHT_TICKS;
+        }
+
         private void snipe(ServerPlayer player, Entity target, double distance) {
             shoot(player, target, distance, CombatLogic.FULL_DRAW, CombatLogic.ARROW_SPEED);
         }

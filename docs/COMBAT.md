@@ -63,7 +63,10 @@ The table is `Profiles`.
 | Skeleton, stray, bogged, pillager, illusioner | shoot, throw, melee |
 | Creeper | shoot, spear charge, throw, hit and back off |
 | Ravager | smash (with no shield, only when the smashes alone kill it), behind the shield, shoot, throw |
-| Phantom, blaze, ghast | shoot, throw |
+| Phantom | shoot, throw |
+| Blaze | shoot, throw, melee when it comes down |
+| Ghast | shoot from up to 30 blocks, throw, or stand and hit its fireballs back |
+| Piglin, zombified piglin | melee, shoot; only while it is after a player, or by order |
 | Enderman | melee, and it is never looked at |
 | Warden, guardian, elder guardian, ender dragon, wither | never engaged in self-defence |
 | Anything else | an animal, so it is hunted |
@@ -232,6 +235,22 @@ and with the other bot ordered first in half of them. December 29, 2026, iron ar
 - Left to choose against a bot, the attacker opened with the mace every time and won 9 of 10 (Wind Burst) and 10 of 10 (plain).
 - A pearl or a lunge into the elytra is not built. A pearl covers at most 1.4 blocks a tick, costs 5 health and sets the body down standing,
   so there is no speed left for the wings to use, and the flight's own rocket takeoff costs no health.
+
+## Ghasts
+
+- **Whatever the bot is doing, a fireball that comes within its reach is hit back** (`Fireballs`, `DeflectLogic`): on a bridge as in a fight. A hit
+  fireball flies the way the one who hit it looks, straight and at about 1.9 blocks a tick in the end, and kills a ghast in one blow. So for that one
+  tick the bot looks at where the ghast will be, led by the flight time, and swings. When that look misses the fireball it goes back the way it came, or just away.
+- **A bot without a bow or trident** stands where the ghast sees it and waits for the next one (style `deflect`); a bare hand will do. A ghast out of
+  sight for five seconds ends the fight.
+- Each one is a `fireball_sent_back` event: from whom, from how far, and whether it turned.
+- A ghast counts as a threat however high it hangs, out to 30 blocks with a bow and the usual radius without.
+
+## Piglins
+
+- Piglins, zombified piglins and endermen are left be. One that is after a player, the bot itself or somebody near it (`Hostiles.WHEN_ANGRY`, trait `angry`) is a threat like any other.
+- In the Nether a bot that carries gold armor wears one piece of it, the one that costs the least armor, and piglins let it be. Out of the Nether it
+  wears its best again (`GearLogic.plan`, `GearWatch.DIMENSION`). Opening a chest or digging gold beside piglins still angers them.
 
 ## Measuring a fight
 `scripts/combat-trial.py` runs one weapon against one target over and over on a test server and writes the

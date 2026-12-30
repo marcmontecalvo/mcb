@@ -23,11 +23,12 @@ final class PlaceOps {
         book.set(bodyId, dimension, PlaceBook.DEATH, where, "died");
     }
 
-    /** {@code {name, kind, position, provenance}}. */
+    /** {@code {name, kind, dimension, position, provenance}}. */
     static Map<String, Object> describe(PlaceBook.Place place) {
         var out = new LinkedHashMap<String, Object>();
         out.put("name", place.name());
         out.put("kind", place.kind());
+        out.put("dimension", place.dimension());
         out.put("position", List.of(place.cell().x(), place.cell().y(), place.cell().z()));
         out.put("provenance", place.provenance());
         return out;

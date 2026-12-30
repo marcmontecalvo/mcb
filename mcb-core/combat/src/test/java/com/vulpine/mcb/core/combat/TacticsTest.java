@@ -97,7 +97,7 @@ class TacticsTest {
         assertEquals(Style.SNIPE, style(archer));
         assertEquals(M + "trident", archer.tactic().melee());
         // alone, nothing to meet it with up close
-        assertNull(Tactics.tactic(M + "blaze", inv("trident"), true).tactic().melee());
+        assertNull(Tactics.tactic(M + "phantom", inv("trident"), true).tactic().melee());
     }
 
     /** A bag of stacks as the body's inventory rows report them: slot by slot, with what each is enchanted with. */
@@ -414,11 +414,22 @@ class TacticsTest {
     }
 
     @Test
-    void fliersAndGhastsNeedABow() {
-        for (String kind : List.of("phantom", "blaze", "ghast")) {
-            assertEquals(Style.SNIPE, style(tactic(kind, inv(8, "bow"))));
-            assertTrue(tactic(kind, inv("diamond_sword")).avoids());
+    void fliersAreShot() {
+        for (String kind : List.of("phantom", "blaze", "ghast")) assertEquals(Style.SNIPE, style(tactic(kind, inv(8, "bow"))));
+        assertTrue(tactic("phantom", inv("diamond_sword")).avoids());
+        // it comes down to a body that stands under it
+        assertEquals(Style.MELEE, style(tactic("blaze", inv("diamond_sword"))));
+    }
+
+    @Test
+    void aGhastIsShotFromAsFarAsTheFightReachesOrKilledWithItsOwnFireball() {
+        assertEquals(Weapons.SKY_KEEP[1], tactic("ghast", inv(8, "bow")).tactic().keepMax());
+        for (Inventory bag : List.of(inv("diamond_sword"), inv())) {
+            Plan t = tactic("ghast", bag);
+            assertEquals(Style.DEFLECT, style(t));
+            assertEquals(Weapons.SKY_KEEP[1], t.tactic().keepMax());
         }
+        assertEquals(M + "diamond_sword", tactic("ghast", inv("diamond_sword")).weapon());
     }
 
     @Test

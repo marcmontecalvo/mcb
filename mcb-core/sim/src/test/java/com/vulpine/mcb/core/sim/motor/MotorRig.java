@@ -52,7 +52,7 @@ final class MotorRig implements MotorBody, NavTerrain {
         player.yaw(-90); // along +x
         trident = new HeldUse.Trident(player);
         digger = new Digger(player, world, blocks());
-        motors = new SimMotors(this, this, () -> keepShut);
+        motors = new SimMotors(this, this, () -> com.vulpine.mcb.core.body.WalkRules.OPEN.withKeepShut(keepShut));
     }
 
     MotorRig floor(int x0, int x1) {

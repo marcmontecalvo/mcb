@@ -54,6 +54,21 @@ public final class GearLogicTest {
                 "no armor, no move");
 
 
+        // among piglins one piece is gold: the one that costs the least armor, and only one
+        var goldHelmet = piece(30, "golden_helmet", H, 2, 0, 0, 77);
+        var goldBoots = piece(31, "golden_boots", F, 1, 0, 0, 91);
+        var iron = Map.of(H, ironHelmet, C, ironChest, L, ironLegs, F, ironBoots);
+        var general = GearLogic.Threat.GENERAL;
+        check(GearLogic.plan(List.of(goldHelmet, goldBoots), iron, Set.of(), general, true)
+                .equals(List.of(new GearLogic.Move(30, H))), "the gold helmet, as good as iron");
+        check(GearLogic.plan(List.of(goldHelmet, goldBoots), iron, Set.of(), general, false).isEmpty(), "no gold elsewhere");
+        check(GearLogic.plan(List.of(ironHelmet), Map.of(H, goldHelmet), Set.of(), general, true).isEmpty(), "the gold stays on");
+        check(GearLogic.plan(List.of(ironHelmet), Map.of(H, goldHelmet), Set.of(), general, false)
+                .equals(List.of(new GearLogic.Move(3, H))), "and off again outside");
+        check(GearLogic.plan(List.of(ironHelmet, ironBoots, goldBoots), Map.of(), Set.of(), general, true)
+                .equals(List.of(new GearLogic.Move(3, H), new GearLogic.Move(31, F))), "dressed whole, the boots of gold");
+        check(GearLogic.plan(List.of(ironBoots), Map.of(), Set.of(), general, true).size() == 1, "none carried, none worn");
+
         // enchantments: each protection kind counts by what it soaks (vanilla EPF: protection 1, fire/blast/projectile 2, feather falling 3 for a fall)
         var plain = piece(20, "diamond_chestplate", C, 8, 2, 0, 528);
         var prot = new GearLogic.Piece(21, "minecraft:diamond_chestplate", C, 8, 2, Map.of("minecraft:protection", 3), 528);

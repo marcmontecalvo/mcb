@@ -224,6 +224,11 @@ final class StepMotor {
                 && !Set.of("minecraft:air","minecraft:cave_air","minecraft:void_air").contains(c.get("block"))
                 && (Boolean.TRUE.equals(c.get("replaceable")) || (c.get("replaceable")==null && COVER.contains(c.get("block"))));
     }
+    /** Lava, which a block placed into it replaces; the look goes through it to the face behind. */
+    static boolean lava(Map<String,Object> c) {
+        return c!=null && String.valueOf(c.get("fluid")).contains("lava")
+                && c.get("collision_boxes") instanceof List<?> boxes && boxes.isEmpty();
+    }
     /** Non-replaceable flower/bush that must be punched first before placing a block in its cell. */
     static boolean flower(Map<String,Object> c) {
         return c!=null && !empty(c) && "minecraft:empty".equals(c.getOrDefault("fluid","minecraft:empty"))
@@ -500,7 +505,7 @@ final class StepMotor {
                 return input(tick,0,Math.max(-45,Math.min(45,py)),Math.max(-45,Math.min(45,pp)),false,false,on,false,StrikeSlot.wearFreeSlot(p));
             }
             directReplace=replaceableCover(cell);
-            if(!empty(cell) && !directReplace) return stopInput(tick,"native_placement_not_empty");
+            if(!empty(cell) && !lava(cell) && !directReplace) return stopInput(tick,"native_placement_not_empty");
             selected=-1;
             boolean scaffold=scaffoldCells.contains(op.point);
             var held=new HashMap<String,Integer>(); var stacks=new ArrayList<ActionLogic.Stack>();
@@ -614,7 +619,7 @@ final class StepMotor {
             } else if(!below) {
                 expected=source.below();
                 boolean fromSource=bridge && op.point.getY()==source.getY()-1 && hor==1
-                        && (empty(read(reader,op.point.below())) || replaceable(read(reader,op.point.below())))
+                        && (empty(read(reader,op.point.below())) || lava(read(reader,op.point.below())) || replaceable(read(reader,op.point.below())))
                         && sturdy(read(reader,expected));
                 // Else any full cube beside the cell (a wall, a log): RoutePlanner.anchored, terrain_placement.
                 if(!fromSource && bridge) side=sideAnchor(reader,op.point);
