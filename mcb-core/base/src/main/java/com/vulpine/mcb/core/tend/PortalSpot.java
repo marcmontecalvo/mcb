@@ -1,0 +1,131 @@
+package com.vulpine.mcb.core.tend;
+
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * A place for a nether portal of the smallest size, two wide and three high, its sill level with the ground so that one walks
+ * in. The frame has no corners: ten obsidian.
+ *
+ * @param sill the first of the two cells one stands in
+ * @param axis {@code x} or {@code z}: the way the portal is wide
+ */
+public record PortalSpot(Cell sill, String axis) {
+    public static final int OBSIDIAN_NEEDED = 10;
+    private static final int WIDTH = 2, HEIGHT = 3;
+    private static final String OBSIDIAN = "minecraft:obsidian";
+    /** Ground anybody digs without asking whose it is. */
+    private static final Set<String> GROUND = Set.of("minecraft:stone", "minecraft:granite", "minecraft:diorite", "minecraft:andesite", "minecraft:tuff",
+        "minecraft:calcite", "minecraft:deepslate", "minecraft:sandstone", "minecraft:red_sandstone", "minecraft:dirt", "minecraft:coarse_dirt",
+        "minecraft:rooted_dirt", "minecraft:grass_block", "minecraft:podzol", "minecraft:mycelium", "minecraft:clay", "minecraft:mud",
+        "minecraft:snow_block", "minecraft:sand", "minecraft:red_sand", "minecraft:gravel", "minecraft:netherrack", "minecraft:soul_sand",
+        "minecraft:soul_soil", "minecraft:basalt", "minecraft:blackstone", "minecraft:crimson_nylium", "minecraft:warped_nylium",
+        "minecraft:nether_wart_block", "minecraft:warped_wart_block", "minecraft:end_stone");
+    /** What grows on it, and goes with one stroke. */
+    private static final Set<String> GROWTH = Set.of("minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:large_fern",
+        "minecraft:dead_bush", "minecraft:bush", "minecraft:short_dry_grass", "minecraft:tall_dry_grass", "minecraft:dandelion", "minecraft:poppy",
+        "minecraft:azure_bluet", "minecraft:oxeye_daisy", "minecraft:cornflower", "minecraft:snow", "minecraft:crimson_roots",
+        "minecraft:warped_roots", "minecraft:nether_sprouts", "minecraft:crimson_fungus", "minecraft:warped_fungus", "minecraft:brown_mushroom",
+        "minecraft:red_mushroom", "minecraft:leaf_litter");
+    private static final int[][] AROUND = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    /** The cell {@code along} the portal, {@code up} and {@code out} of its plane from the sill. */
+    private Cell at(int along, int up, int out) {
+        return axis.equals("x") ? sill.offset(along, up, out) : sill.offset(out, up, along);
+    }
+
+    /** The cells of the portal itself. */
+    public Set<Cell> inside() {
+        var cells = new LinkedHashSet<Cell>();
+        for (int up = 0; up < HEIGHT; up++) for (int along = 0; along < WIDTH; along++) cells.add(at(along, up, 0));
+        return cells;
+    }
+
+    /** The obsidian round it. */
+    public Set<Cell> border() {
+        var cells = new LinkedHashSet<Cell>();
+        for (int along = 0; along < WIDTH; along++) {
+            cells.add(at(along, -1, 0));
+            cells.add(at(along, HEIGHT, 0));
+        }
+        for (int up = 0; up < HEIGHT; up++) {
+            cells.add(at(-1, up, 0));
+            cells.add(at(WIDTH, up, 0));
+        }
+        return cells;
+    }
+
+    /** The room to step in from both sides. */
+    public Set<Cell> beside() {
+        var cells = new LinkedHashSet<Cell>();
+        for (int up = 0; up < HEIGHT - 1; up++) for (int along = 0; along < WIDTH; along++) {
+            cells.add(at(along, up, -1));
+            cells.add(at(along, up, 1));
+        }
+        return cells;
+    }
+
+    /** The lowest corner of the {@link #drawing}. */
+    public Cell origin() {
+        return at(-1, -1, -1);
+    }
+
+    /** The build file: the frame, the portal in it and the room beside it. Every other cell stays as it is. */
+    public Map<String, Object> drawing() {
+        int wide = WIDTH + 2, high = HEIGHT + 2, deep = 3;
+        boolean x = axis.equals("x");
+        int sx = x ? wide : deep, sz = x ? deep : wide;
+        var kinds = new LinkedHashMap<Cell, Integer>();
+        beside().forEach(c -> kinds.put(c, 0));
+        border().forEach(c -> kinds.put(c, 2));
+        inside().forEach(c -> kinds.put(c, 3));
+        byte[] raw = new byte[2 * sx * high * sz];
+        int i = 0;
+        for (int dy = 0; dy < high; dy++) for (int dz = 0; dz < sz; dz++) for (int dx = 0; dx < sx; dx++, i += 2) {
+            raw[i] = (byte) (int) kinds.getOrDefault(origin().offset(dx, dy, dz), 1);
+        }
+        return Map.of("schema", 1, "size", List.of(sx, high, sz),
+            "palette", List.of("minecraft:air", "minecraft:structure_void", OBSIDIAN, PortalFrame.PORTAL + "[axis=" + axis + "]"),
+            "blocks", Base64.getEncoder().encodeToString(raw));
+    }
+
+    /** How many blocks have to be dug away for it; -1 when it cannot stand here: no ground, something of somebody's, lava or water. */
+    public int digs(Function<Cell, String> world) {
+        for (int along = 0; along < WIDTH; along++) {
+            if (!ground(world.apply(at(along, -1, -1))) || !ground(world.apply(at(along, -1, 1)))) return -1;
+        }
+        var taken = new LinkedHashSet<>(border());
+        taken.addAll(inside());
+        taken.addAll(beside());
+        int digs = 0;
+        for (Cell c : taken) {
+            String state = world.apply(c);
+            if (state == null) return -1;
+            if (GROUND.contains(BlockState.name(state))) digs++;
+            else if (!BlockState.isAir(state) && !GROWTH.contains(BlockState.name(state))) return -1;
+            for (int[] way : AROUND) {
+                Cell next = c.offset(way[0], way[1], way[2]);
+                if (!taken.contains(next) && fluid(world.apply(next))) return -1;
+            }
+        }
+        return digs;
+    }
+
+    private static boolean ground(String state) {
+        return state != null && !BlockState.isAir(state) && !fluid(state) && !GROWTH.contains(BlockState.name(state))
+            && !BlockState.name(state).equals("minecraft:magma_block") && !BlockState.name(state).equals(PortalFrame.PORTAL);
+    }
+
+    private static boolean fluid(String state) {
+        if (state == null) return false;
+        String name = BlockState.name(state);
+        return name.equals("minecraft:lava") || name.equals("minecraft:water");
+    }
+}
