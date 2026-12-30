@@ -111,6 +111,8 @@ final class Crew {
      */
     private final Map<String, Map<Cell, Long>> deadEnds = new HashMap<>();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
+    final WaysOut waysOut;
+    final SiteWalks siteWalks;
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -147,6 +149,8 @@ final class Crew {
     private Map<Cell, String> toolless = Map.of();
     private final Map<String, Body> members = new LinkedHashMap<>();
     private final Set<String> borrowers = new HashSet<>();
+    /** The boxes each body found no place for. */
+    private final Map<String, List<String>> stuckBoxes = new HashMap<>();
     /** Bodies under way (see {@link #moving(String, boolean)}). */
     private final Set<String> moving = new HashSet<>();
     /** Bodies currently executing work (walking, editing, picking up, fetching, eating). */
@@ -256,6 +260,8 @@ final class Crew {
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
         this.jobId = jobId;
         this.board = board;
+        this.waysOut = new WaysOut(this);
+        this.siteWalks = new SiteWalks(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
@@ -569,6 +575,24 @@ final class Crew {
         supplies.gone(id);
         smelting.gone(id);
         breakOuts.gone(id);
+    }
+
+    /** The body carries full boxes that it can set down for the crew ({@link Unpack}). */
+    boolean hasBoxes(Body body) {
+        List<String> boxes = Unpack.boxes(this, body);
+        return !boxes.isEmpty() && !boxes.equals(stuckBoxes.get(body.id()));
+    }
+
+    /** Somebody on the site still does. */
+    boolean boxesCarried() {
+        for (Body b : members.values()) if (supplies.onSite(b.id()) && hasBoxes(b)) return true;
+        return false;
+    }
+
+    /** It found no place for its boxes: it does not try again with the same ones. */
+    void noRoomForBoxes(Body body) {
+        stuckBoxes.put(body.id(), Unpack.boxes(this, body));
+        ctx.hub().emit(jobId, "job_boxes_kept", Map.of("body", body.id(), "why", "no free ground beside the site"));
     }
 
     /** Another running job owns the cell. */

@@ -1,0 +1,47 @@
+package com.vulpine.mcb.core.build.scaffold;
+
+import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * {@link Columns}' answers, kept until a block of the column changes. A plan asks for the column under every block of the
+ * upper floors that nothing holds up yet, with each block that is placed: on a mansion that was 40 of 100 ticks.
+ */
+public final class ColumnMemo implements Columns.Search {
+    /** One question about a column of the ground: from which height, and whether scaffolding has to stand in it. */
+    private record Ask(int top, boolean scaffolding) {}
+
+    private final WorldView world;
+    private final BlockFacts facts;
+    private final Set<Cell> reserved;
+    private final Map<Column, Map<Ask, Optional<Cell>>> known = new HashMap<>();
+
+    public ColumnMemo(WorldView world, BlockFacts facts, Set<Cell> reserved) {
+        this.world = world;
+        this.facts = facts;
+        this.reserved = reserved;
+    }
+
+    /** The block in this cell changed. */
+    public void changed(Cell c) {
+        known.remove(Column.of(c));
+    }
+
+    /** Anything may have changed. */
+    public void clear() {
+        known.clear();
+    }
+
+    @Override
+    public Cell scaffoldPos(Cell pos, boolean sideways, boolean level, boolean scaffolding) {
+        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> known.computeIfAbsent(new Column(x, z), k -> new HashMap<>())
+            .computeIfAbsent(new Ask(top, scaffolding), k -> Optional.ofNullable(Columns.columnScaffold(x, z, top, world, facts, reserved, scaffolding)))
+            .orElse(null));
+    }
+}

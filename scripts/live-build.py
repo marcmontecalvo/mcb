@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""A creative crew builds a plan on a server of its own, and goes on when the server stops or crashes.
+"""A crew builds a plan on a server of its own, and goes on when the server stops or crashes.
 
     MCLAB_INSTANCE=<name> uv run --locked python scripts/live-build.py --build <build.json> --origin X Y Z --bots 10
 
@@ -7,6 +7,9 @@
 gone this script starts it again and brings the same bots back, and the build goes on from the last world save. When this script or the
 computer went down too, run it again with ``--go-on <job>``, which it prints at the start. ``--stop-at`` and ``--kill-at`` (shares of the
 build) stop and kill the server on purpose, to check just that; ``--check`` compares every block with the plan at the end.
+
+With ``--survival`` the crew builds on foot: each bot gets iron tools, food, scaffolding and its share of the materials in full
+shulker boxes, which it sets down beside the site. Nothing is given to it after that.
 """
 
 import argparse
@@ -21,11 +24,19 @@ from pathlib import Path
 
 from live_common import finish, kit, record_crash, results_folder, state_matches
 
-from mclab import build_plan, jobs_client, server
+from mclab import boxed, build_plan, jobs_client, server
 from mclab.bridge import Bridge
+from mclab.build_supply import supply_tool_stacks
+from mclab.knowledge import load_vanilla_pack
 from mclab.paths import INSTANCE, LAB_INSTANCE
 
 START_S, STOP_S, BACK_S = 180, 90, 60
+# in the bag of a survival bot, besides its tools and its boxes
+CARRIED = [
+    {"item": "minecraft:cooked_beef", "count": 64},
+    {"item": "minecraft:scaffolding", "count": 128},
+    {"item": "minecraft:shears", "count": 1},
+]
 POLL_S = 0.5
 AIRS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
 GONE = (OSError, http.client.HTTPException, TimeoutError)
@@ -119,29 +130,46 @@ class Build:
         self.job = args.go_on or f"live-{uuid.uuid4().hex[:6]}"
         x, y, z = args.feet or [args.origin[0] - 4, args.origin[1], args.origin[2]]
         tag = self.job[-6:]
+        dx, dz = (2, 0) if args.along == "x" else (0, 2)
         self.bots = [
-            Bot(folder, f"B{i}_{tag}", [x, y, z + 2 * i]) for i in range(args.bots)
+            Bot(folder, f"B{i}_{tag}", [x + dx * i, y, z + dz * i])
+            for i in range(args.bots)
         ]
 
     def snapshot(self) -> dict:
         return jobs_client.job_snapshot(self.bots[0].bridge, self.job)
 
+    def kits(self, plan: dict):
+        """What each bot is given, in turn."""
+        if not self.args.survival:
+            yield from ({"gamemode": "creative"} for _ in self.bots)
+            return
+        pack = load_vanilla_pack()
+        rows = boxed.boxes(boxed.bill(plan, pack), pack)
+        print(f"{len(rows)} boxes for {len(self.bots)} bots", flush=True)
+        for share in boxed.shared(rows, len(self.bots)):
+            yield {
+                "gamemode": "survival",
+                "inventory": supply_tool_stacks() + CARRIED + share,
+            }
+
     def begin(self, plan: dict):
         lab = Bridge(self.folder / "events-lab.sqlite3")
         lab.budget = None
         lab.synchronize()
+        kits = self.kits(plan)
         for bot in self.bots:
             bot.enter(first=True)
-            kit(lab, player=bot.name, gamemode="creative")
+            kit(lab, player=bot.name, **next(kits))
         lab.close()
         jobs_client.start_job(
             self.bots[0].bridge,
             self.job,
-            "creative_build",
+            "build" if self.args.survival else "creative_build",
             [b.bridge.body_id for b in self.bots],
             template=plan,
             origin=self.args.origin,
-            margin=0,
+            margin=1 if self.args.survival else 0,
             survives_restart=True,
             timeout=60,
         )
@@ -152,15 +180,34 @@ class Build:
             bot.drop()
             bot.enter(first=False)
 
+        came = [0, time.monotonic()]
+
         def together():
             for bot in self.bots:
                 bot.beat()
             snap = self.snapshot()
-            whole = len(snap.get("bodies") or []) == len(self.bots)
+            crew = len(snap.get("bodies") or [])
+            if crew != came[0]:
+                came[:] = crew, time.monotonic()
+            # one the build let go before the restart does not come back to it
+            whole = crew == len(self.bots) or crew and time.monotonic() - came[1] > 5
             return snap["status"] not in ("PARKED", "RUNNING") or whole and snap
 
-        together_now = wait("the crew goes on", together, BACK_S)
-        return self.snapshot() if together_now is True else together_now
+        try:
+            together_now = wait("the crew goes on", together, BACK_S)
+        except TimeoutError as error:
+            snap = self.snapshot()
+            raise TimeoutError(
+                f"{error}: {snap['status']}, {sorted(snap.get('bodies') or [])}, {snap['state'].get('waits')}"
+            ) from error
+        snap = self.snapshot() if together_now is True else together_now
+        if snap["status"] != "RUNNING":
+            return snap
+        for bot in self.bots:  # one it let go helps again
+            if bot.bridge.body_id not in (snap.get("bodies") or []):
+                jobs_client.join_job(bot.bridge, self.job, bot.bridge.body_id)
+                print(f"{bot.name} joins again", flush=True)
+        return self.snapshot()
 
 
 def share(snap: dict) -> float:
@@ -248,9 +295,13 @@ def parse(argv=None):
         "--feet",
         type=int,
         nargs=3,
-        help="where the first bot stands, the others south of it",
+        help="where the first bot stands, the others in a row from it",
+    )
+    parser.add_argument(
+        "--along", choices=("x", "z"), default="z", help="which way that row goes"
     )
     parser.add_argument("--bots", type=int, default=10)
+    parser.add_argument("--survival", action="store_true")
     parser.add_argument("--go-on", metavar="JOB")
     parser.add_argument("--stop-at", type=float)
     parser.add_argument("--kill-at", type=float)

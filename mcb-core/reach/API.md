@@ -132,4 +132,8 @@ scaffolding stands, and remembers what it found of the world as it is: use one f
 In open country `WalkFlood` always hits its limit; `WalkBack` then follows the walks that end in the stands backward, so a
 roof nobody walks up to is known to be out of reach.
 
+On a wide site the forward flood goes on instead (`Batch.FAR`, 40,000 cells, one flood for all a decision asks), and
+`Batch.sharing(world, shared)` asks `shared` first: steps to a stand somebody else knows of, `NEVER`, or -1.
+`WalkFlood.toward` looks first where the steps left are least, `beyond` follows what a change adds to a known pocket, and
+`inside(world, from, box, ...)` is every walk within a box.
 `Batch.plan` plans each later spot on the world with the earlier spots' work done.

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Effort;
@@ -13,6 +14,7 @@ import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
@@ -21,13 +23,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
+import java.util.function.ToIntFunction;
 
 /**
  * The production {@link WorkReach}: the reach unit's rules (what the executor accepts) over the live
  * world. A body that stands where {@link #spots} says is a body whose {@link #check} passes, because
  * both ask the same {@code ReachCheck} on the same cells.
  *
- * <p>One {@link ReachWorld} per question: it caches what it reads and must not outlive the tick.
+ * <p>One {@link ReachWorld} per question, or per decision ({@link #inOneWorld}): it caches what it reads and must not
+ * outlive the tick.
  *
  * <p>What a caller must know:
  * <ul>
@@ -61,6 +67,9 @@ public final class ReachWork implements WorkReach {
     private final boolean flying;
     /** One count for this port and every one made from it. */
     private final Effort effort;
+    /** What {@link #inOneWorld} reads now, and the walks found in it; null outside of it. */
+    private ReachWorld held;
+    private Batch heldBatch;
 
     public ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks) {
         this(world, shapes, blocks, SPOTS);
@@ -79,7 +88,26 @@ public final class ReachWork implements WorkReach {
         this.spotLimit = spotLimit;
     }
 
+    @Override
+    public Map<Cell, Integer> inside(Cell from, Box within, int limit) {
+        return WalkFlood.inside(reachWorld(), from, within, MAX_DROP, limit);
+    }
+
+    @Override
+    public <T> T inOneWorld(ToIntBiFunction<Cell, Cell> shared, Supplier<T> decision) {
+        if (held != null) return decision.get();
+        held = reachWorld();
+        heldBatch = Batch.sharing(held, shared);
+        try {
+            return decision.get();
+        } finally {
+            held = null;
+            heldBatch = null;
+        }
+    }
+
     private ReachWorld reachWorld() {
+        if (held != null) return held;
         ReachWorld plain = new ReachWorld(world, shapes, blocks, effort);
         return flying ? plain.flying() : plain;
     }
@@ -136,12 +164,23 @@ public final class ReachWork implements WorkReach {
 
     @Override
     public WorkReach.Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken) {
-        return StandPlan.of(reachWorld(), from, tasks, taken, spotLimit);
+        ReachWorld w = reachWorld();
+        return StandPlan.of(w, heldBatch != null ? heldBatch : new Batch(w), from, tasks, taken, spotLimit);
     }
 
     @Override
     public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
         return WayFinder.find(reachWorld(), from, placed, out, MAX_DROP);
+    }
+
+    @Override
+    public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left, Set<Cell> dead) {
+        return WayFinder.find(reachWorld(), from, placed, out, MAX_DROP, limit, left, dead);
+    }
+
+    @Override
+    public Cell beyond(Collection<Cell> starts, Map<Cell, String> placed, Set<Cell> known, int limit, Predicate<Cell> out) {
+        return WalkFlood.beyond(placed.isEmpty() ? reachWorld() : reachWorld().with(placed), starts, known, MAX_DROP, limit, out);
     }
 
     @Override

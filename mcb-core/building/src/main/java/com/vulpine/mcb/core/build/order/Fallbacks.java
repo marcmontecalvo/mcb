@@ -28,6 +28,12 @@ final class Fallbacks {
      */
     static Fallback first(Iterable<PlaceCell> cells, Predicate<Cell> pending, Set<Cell> givenUp, Stock stock,
                           Map<String, Integer> unbuilt, Set<Cell> reserved, WorldView world, BlockFacts facts) {
+        return first(cells, pending, givenUp, stock, unbuilt, (pos, sideways, level, scaffolding) ->
+            Columns.scaffoldPos(pos, world, facts, reserved, sideways, level, scaffolding));
+    }
+
+    static Fallback first(Iterable<PlaceCell> cells, Predicate<Cell> pending, Set<Cell> givenUp, Stock stock,
+                          Map<String, Integer> unbuilt, Columns.Search columns) {
         for (PlaceCell t : cells) {
             Cell pos = t.cell();
             GateReason reason = t.gate();
@@ -38,7 +44,7 @@ final class Fallbacks {
                 if (stock.count(FILL_ITEM) <= unbuilt.getOrDefault(FILL_ITEM, 0)) {
                     return new Fallback(Fallback.Kind.NEED_FILL, null, FILL_ITEM, pos);
                 }
-                Cell cell = Columns.scaffoldPos(pos, world, facts, reserved, false, false, false);
+                Cell cell = columns.scaffoldPos(pos, false, false, false);
                 if (cell != null) return new Fallback(Fallback.Kind.FILL, cell, FILL_ITEM, pos);
                 continue;
             }
@@ -53,12 +59,12 @@ final class Fallbacks {
             // the job takes standing scaffolds back first; only then is dirt (gatherable) asked for
             boolean floating = reason == GateReason.FLOATING;
             if (item == null) {
-                return new Fallback(Fallback.Kind.NEED_SCAFFOLD_ITEM, Columns.scaffoldPos(pos, world, facts, reserved, floating, floating, true), FILL_ITEM, pos);
+                return new Fallback(Fallback.Kind.NEED_SCAFFOLD_ITEM, columns.scaffoldPos(pos, floating, floating, true), FILL_ITEM, pos);
             }
             boolean scaffolding = item.equals(SCAFFOLD_ITEMS.get(0));
             // A floating block is placed against the side of a column beside it, as high as it:
             // scaffolding has no solid top to click from the ground, and its side is clicked to go up.
-            Cell cell = Columns.scaffoldPos(pos, world, facts, reserved, floating, scaffolding && floating, scaffolding);
+            Cell cell = columns.scaffoldPos(pos, floating, scaffolding && floating, scaffolding);
             if (cell == null) continue;
             // A column that stops short of the block holds nothing: put up and taken back, it went up again.
             int column = pos.y() - cell.y() + (floating ? 1 : 0);

@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.build.scaffold.ColumnMemo;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
@@ -127,8 +128,15 @@ public final class PlaceRules {
         return leftOut;
     }
 
+    private ColumnMemo columns;
+    /** The board's version {@link #columns} was last told of. */
+    private long columnsAt;
+
     /** The plan at the board's current version for a job that can obtain {@code stock}. */
     public Plan plan(Stock stock, Set<Cell> deferred, Set<Cell> scaffolds) {
+        if (columns == null) columns = new ColumnMemo(board.world(), board.facts(), table.facts.footless());
+        if (!board.changedSince(columnsAt, columns::changed)) columns.clear();
+        columnsAt = board.version();
         BreakRules.Breaks br = BreakRules.breaks(board, table.facts, deferred, scaffolds);
         List<UseCell> uses = BreakRules.uses(board, deferred, stock);
         if (specialsLeft) {
@@ -509,7 +517,6 @@ public final class PlaceRules {
     }
 
     private Fallback fallback(List<PlaceCell> waiting, Stock stock, Map<String, Integer> unbuilt) {
-        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, table.facts.footless(),
-            board.world(), board.facts());
+        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, columns);
     }
 }

@@ -5,15 +5,19 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * Edit-free walks from a cell (Dijkstra in steps): level moves 1, a step up 2, drops up to
@@ -27,6 +31,9 @@ public final class WalkFlood {
     /** Shared enclosure radius with the route planner: a pocket within this distance on every axis counts as shut in. */
     public static final int ENCLOSED_BLOCKS = RoutePlanner.ENCLOSED_BLOCKS;
 
+    /** Goes nowhere in particular: such a flood can go on where its limit stopped it. */
+    private static final Predicate<Cell> NOWHERE = c -> false;
+
     private static final String HONEY = "minecraft:honey_block";
     /** What a body walks up without a jump. */
     private static final double STEP = 0.6;
@@ -37,20 +44,43 @@ public final class WalkFlood {
     private final ReachWorld world;
     private final Cell from;
     private final int maxDrop;
+    private int limit;
+    private final Predicate<Cell> until;
     private final Map<Cell, Integer> cost = new HashMap<>();
     /** The cell each cell was reached from; the start has none. */
     private final Map<Cell, Cell> parents = new HashMap<>();
-    private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
+    private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::rank).thenComparing(Node::cell));
+    /** At least this many steps are left from a cell; 0 for a flood that goes nowhere in particular. */
+    private final ToIntFunction<Cell> left;
+    /** Cells it does not walk into: where they lead is known, or does not matter. */
+    private final Predicate<Cell> known;
     private Map<Cell, Integer> costs;
-    private final boolean limited;
-    private final Cell found;
+    /** Cells walked on from: their cost is final. */
+    private final Set<Cell> settled = new HashSet<>();
+    private boolean over;
+    private boolean limited;
+    private Cell found;
 
-    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
+    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left,
+                      Predicate<Cell> known) {
+        this.left = left;
+        this.known = known;
         this.world = world;
         this.from = from;
         this.maxDrop = maxDrop;
+        this.limit = limit;
+        this.until = until;
         cost.put(from, 0);
-        heap.add(new Node(0, from));
+        heap.add(new Node(0, left.applyAsInt(from), from));
+    }
+
+    /**
+     * Walks on until the cost of {@code wanted} is final (null: as far as the flood goes). A flood is only walked as far
+     * as it is asked about: on the open ground of a large site the stands beside a body are known after a few dozen
+     * cells, and each of a decision's floods went on to its limit.
+     */
+    private void walk(Cell wanted) {
+        if (over || wanted != null && settled.contains(wanted)) return;
         Cell at = null;
         while (!heap.isEmpty() && cost.size() < limit) {
             Node top = heap.poll();
@@ -59,9 +89,13 @@ public final class WalkFlood {
                 at = top.cell();
                 break;
             }
+            settled.add(top.cell());
             expand(top);
+            if (top.cell().equals(wanted)) return;
         }
+        this.over = true;
         this.limited = !heap.isEmpty();
+        if (until == NOWHERE) return;
         while (at == null && !heap.isEmpty()) { // the limit: the cells known but not walked on from
             Node top = heap.poll();
             if (top.cost() == cost.get(top.cell()) && until.test(top.cell())) at = top.cell();
@@ -72,10 +106,11 @@ public final class WalkFlood {
 
     /**
      * The walks to every cell the body can reach from {@code from} (itself at 0, standable or not).
-     * The flood stops once {@code limit} cells are known.
+     * The flood stops once {@code limit} cells are known. It is walked as it is asked about, so it belongs to one tick
+     * as its world does.
      */
     public static WalkFlood from(ReachWorld world, Cell from, int maxDrop, int limit) {
-        return new WalkFlood(world, from, maxDrop, limit, c -> false);
+        return new WalkFlood(world, from, maxDrop, limit, NOWHERE, c -> 0, c -> false);
     }
 
     /**
@@ -83,7 +118,36 @@ public final class WalkFlood {
      * asked about in order of cost, then in cell order, each once, and nothing beyond the first accepted is walked.
      */
     public static WalkFlood until(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
-        return new WalkFlood(world, from, maxDrop, limit, until);
+        return toward(world, from, maxDrop, limit, until, c -> 0);
+    }
+
+    /**
+     * As {@link #until}, for one who knows which way it lies: {@code left} is a number of steps that a walk from the cell
+     * takes at least. From the middle of a large site the limit is reached long before its edge without it.
+     */
+    public static WalkFlood toward(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left) {
+        return toward(world, from, maxDrop, limit, until, left, Set.of());
+    }
+
+    /** As the other, not walking into {@code known} cells: those lead to nothing that would be accepted. */
+    public static WalkFlood toward(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left,
+                                   Set<Cell> known) {
+        WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, until, left, known::contains);
+        flood.walk(null);
+        return flood;
+    }
+
+    /**
+     * The nearest cell {@code until} accepts that a walk from one of {@code starts} gets to through cells not {@code known}
+     * already; null when there is none, or none within {@code limit} cells. For one who has followed every walk from the
+     * known cells to its end and asks what a changed block has added.
+     */
+    public static Cell beyond(ReachWorld world, Collection<Cell> starts, Set<Cell> known, int maxDrop, int limit, Predicate<Cell> until) {
+        if (starts.isEmpty()) return null;
+        WalkFlood flood = new WalkFlood(world, starts.iterator().next(), maxDrop, limit, until, c -> 0, known::contains);
+        for (Cell s : starts) if (flood.cost.putIfAbsent(s, 0) == null) flood.heap.add(new Node(0, 0, s));
+        flood.walk(null);
+        return flood.found;
     }
 
     /**
@@ -118,23 +182,50 @@ public final class WalkFlood {
 
     /** The cost of every cell walked to, in cell order. */
     public Map<Cell, Integer> costs() {
+        walk(null);
         if (costs == null) costs = Collections.unmodifiableMap(new TreeMap<>(cost));
         return costs;
     }
 
+    /** What each cell costs that a walk from {@code from} inside {@code within} comes to; null when they are more than {@code limit}. */
+    public static Map<Cell, Integer> inside(ReachWorld world, Cell from, Box within, int maxDrop, int limit) {
+        WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, NOWHERE, c -> 0, c -> !within.contains(c));
+        return flood.limited() ? null : Collections.unmodifiableMap(flood.cost);
+    }
+
     /** The cost of the walk to a cell; -1 when the flood did not reach it. */
-    public int cost(Cell cell) { return cost.getOrDefault(cell, -1); }
+    public int cost(Cell cell) {
+        walk(cell);
+        return cost.getOrDefault(cell, -1);
+    }
 
     /** The cells the feet pass, the start and {@code cell} included; null when the flood did not reach it. */
     public List<Cell> route(Cell cell) {
-        if (!cost.containsKey(cell)) return null;
+        if (cost(cell) < 0) return null;
         var route = new LinkedList<Cell>();
         for (Cell at = cell; at != null; at = parents.get(at)) route.addFirst(at);
         return List.copyOf(route);
     }
 
+    /**
+     * Goes on from where its limit stopped it, up to {@code cells} known in all, and again only as far as it is asked
+     * about. On a large site one flood that goes on is cheaper than a search back from each far stand: a decision asks
+     * for a dozen of them, and each of those searches crossed the same ground.
+     */
+    void further(int cells) {
+        walk(null);
+        if (!limited || cells <= limit || until != NOWHERE) return;
+        limit = cells;
+        over = false;
+        limited = false;
+        costs = null;
+    }
+
     /** The limit stopped the flood before it ran out of cells: one it did not reach may still be walkable. */
-    public boolean limited() { return limited; }
+    public boolean limited() {
+        walk(null);
+        return limited;
+    }
 
     private void expand(Node top) {
         Cell at = top.cell();
@@ -233,9 +324,10 @@ public final class WalkFlood {
     }
 
     private void relax(Cell parent, Cell node, int sofar) {
-        Integer known = cost.get(node);
-        if (known != null && sofar > known) return;
-        if (known != null && sofar == known) {
+        if (known.test(node)) return;
+        Integer before = cost.get(node);
+        if (before != null && sofar > before) return;
+        if (before != null && sofar == before) {
             // Of two walks that cost the same, the one up its own column: the body climbs where it already is
             // instead of crossing from a column beside it.
             if (rank(parent, node) < rank(parents.get(node), node)) parents.put(node, parent);
@@ -243,7 +335,7 @@ public final class WalkFlood {
         }
         cost.put(node, sofar);
         parents.put(node, parent);
-        heap.add(new Node(sofar, node));
+        heap.add(new Node(sofar, sofar + left.applyAsInt(node), node));
     }
 
     /** A climb, then a descent, then a step from the side. */
@@ -282,5 +374,5 @@ public final class WalkFlood {
         return below != null && !BlockState.name(below).equals(name) && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));
     }
 
-    private record Node(int cost, Cell cell) {}
+    private record Node(int cost, int rank, Cell cell) {}
 }

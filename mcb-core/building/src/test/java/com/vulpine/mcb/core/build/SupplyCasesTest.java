@@ -381,7 +381,6 @@ class SupplyCasesTest {
         for (int i = 0; i < 25; i++) chest1.put(details.get(i), 1);
         for (int i = 25; i < details.size(); i++) chest2.put(details.get(i), 1);
         SimBuild b = build(cells, chest1, chest2);
-        b.add("a", new Cell(40, 65, 4), Map.of(PLANKS, 120, "minecraft:stone_bricks", 1));
         Map<String, Integer> cStart = new LinkedHashMap<>();
         cStart.put("minecraft:iron_pickaxe", 1);
         cStart.put("minecraft:iron_axe", 1);
@@ -393,12 +392,19 @@ class SupplyCasesTest {
         cStart.put("minecraft:flint", 1);
         cStart.put("minecraft:bone", 1);
         cStart.put("minecraft:string", 1);
+        Map<String, Integer> aStart = new LinkedHashMap<>(cStart); // whichever of them ends up nearer the details loads ahead
+        aStart.put(PLANKS, 120);
+        SimBody a = b.add("a", new Cell(40, 65, 4), aStart);
         SimBody c = b.add("c", new Cell(-2, 65, -4), cStart);
         b.start();
-        b.run(j -> c.inventory().counts().size() >= 25 && !c.busy(), 1500);
-        assertTrue(c.inventory().counts().size() >= 25, "c did not finish ahead load: " + c.inventory().counts());
-        assertTrue(c.inventory().freeSlots() >= Supplies.SPARE_SLOTS,
-            "expected at least " + Supplies.SPARE_SLOTS + " free slots after ahead load, got " + c.inventory().freeSlots()
-                + " counts=" + c.inventory().counts());
+        SimBody[] ahead = {c};
+        b.run(j -> {
+            for (SimBody body : List.of(c, a)) if (body.inventory().counts().size() >= 25 && !body.busy()) ahead[0] = body;
+            return ahead[0].inventory().counts().size() >= 25 && !ahead[0].busy();
+        }, 1500);
+        assertTrue(ahead[0].inventory().counts().size() >= 25, "nobody loaded ahead: " + ahead[0].inventory().counts());
+        assertTrue(ahead[0].inventory().freeSlots() >= Supplies.SPARE_SLOTS,
+            "expected at least " + Supplies.SPARE_SLOTS + " free slots after ahead load, got " + ahead[0].inventory().freeSlots()
+                + " counts=" + ahead[0].inventory().counts());
     }
 }

@@ -77,7 +77,8 @@ wish and no fence: until there is a roof to build it helps with the walls, and a
 **Room.** A body with nothing to do leaves a stand that a teammate needs, and the rungs under it. The teammate asks for it
 from wherever it is.
 
-Bridges, towers and temporary blocks are used only when nothing else can be done
+Bridges, towers and temporary blocks are used only when nothing else can be done, or when the next work is a walk of 48
+steps or more and a tower for a cell the body has the block for stands less than half as far
 ([SCAFFOLDING.md](SCAFFOLDING.md)). Without scaffolding a builder pillars up on spare dirt or cobble and digs itself down again. A cell that has been closed in is reached by taking out a neighbour
 and putting it back, whether a block is missing there or a wrong one stands in it. A body that has shut itself in walks out, or breaks out through at most two of the
 build's own blocks, which are then placed again.
@@ -89,12 +90,33 @@ else. The build then ends `stalled`, with the cell and the tool it takes.
 A cell that fails is set aside for the whole crew, for longer each time, and comes back at once when a
 block near it changes.
 
+## Large sites
+
+A site can be far wider than one walk search looks at (2,500 cells; the mansion is 169 by 142 and has four floors).
+
+- **What the crew knows together.** The ways out of the site (`WaysOut`), the places that have none, and one map of the
+  walks on the site (`SiteWalks`), made again after 100 ticks at most when blocks have changed. A body that can walk out
+  and in again gets to all that is on the map and to nothing else, so it does not look for its own walk to a far cell.
+- **All zones are looked at.** A body goes through the parts of the site a few each decision, from where it stands, until
+  it finds something to do or has been through them all, before it goes back to the chests.
+- **One reading of the world per decision** (`WorkReach.inOneWorld`).
+
+The slowest stretch is the last of the walls: thousands of roof blocks wait for a few dozen cells that lie far apart.
+
 ## Materials
 
 Each job has one ledger over everything the crew holds, in packs and in chests
 ([CREW_MEMORY.md](CREW_MEMORY.md)). Builders reserve what they are going to fetch, take no more than the
 job still needs, and craft or smelt on the way when the parts are there. A shortfall is reported once
 per item.
+
+### Materials handed out in shulker boxes
+
+A bot that is handed filled shulker boxes carries them to the site, sets them down in rows beside it and builds from them, as a
+player would. Boxes the drawing itself asks for with their contents are left alone. While one is still carried, what the
+build is short of may be in it, so nobody goes looking for it elsewhere. Boxes that find no place are reported
+(`job_boxes_kept`). They stay where they were set down when the build is over, and a build that goes on after a restart
+knows them.
 
 ## Water and lava
 

@@ -92,6 +92,10 @@ final class BodyOps {
         }
         state = Buckets.placedInto(now, parsed).toString();
         sim.world().set(c, state);
+        if (BlockState.name(state).endsWith("shulker_box")) {
+            SimInventory box = sim.world().container(c).orElseThrow();
+            com.vulpine.mcb.core.item.BoxedItems.in(item).forEach(box::add);
+        }
         if (other != null) {
             sim.world().set(other, (other.y() == c.y() ? parsed.with("part", "head") : parsed.with("half", "upper")).toString());
         }

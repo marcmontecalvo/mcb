@@ -17,6 +17,9 @@ import java.util.function.Predicate;
 
 /** What a body decides about scaffolding plans: to make one, to go for its blocks, to let it go, to climb out by one. */
 final class ScaffoldMoves {
+    /** Steps to the next work from which on a tower close by comes first: about what one of six blocks takes to put up and climb. */
+    static final int LONG_WALK = 48;
+
     private ScaffoldMoves() {}
 
     /**
@@ -37,7 +40,9 @@ final class ScaffoldMoves {
     static boolean climbOut(Crew crew, String self, Cell feet, Inventory inv, long tick) {
         ScaffoldPlans.Plan now = crew.scaffolding.of(self);
         if (now != null && now.out()) return false;
+        if (!crew.waysOut.columnWorthLooking(feet, tick)) return false;
         List<Cell> column = new Egress(crew).climb(feet);
+        if (column.isEmpty()) crew.waysOut.noColumn(feet, tick);
         if (column.isEmpty() || inv.count(ScaffoldPlans.ITEM) < column.size()) return false;
         if (now != null) crew.scaffolding.drop(self); // a plan it can only carry out once it is out
         return Scaffolder.register(crew, ScaffoldPlans.Plan.out(self, column), tick);
@@ -62,12 +67,27 @@ final class ScaffoldMoves {
      * body for its own items and never waited on a teammate).
      */
     static Scout.Move plan(Scout.Search look, Inventory inv, boolean early) {
+        return plan(look, inv, early, Double.MAX_VALUE);
+    }
+
+    /**
+     * The other work is {@code walk} steps away: a tower for a cell that this body has the block for, and that is less
+     * than half as far, comes before it. On a wide site there is always one more cell to walk to at the other end, so a
+     * body that puts up a tower only when it has nothing to walk to walked 160 blocks for each of them and past the wall
+     * the roof waited for.
+     */
+    static Scout.Move beforeWalk(Scout.Search look, Inventory inv, double walk) {
+        return look.marooned || walk < LONG_WALK ? null : plan(look, inv, true, walk / 2);
+    }
+
+    private static Scout.Move plan(Scout.Search look, Inventory inv, boolean early, double within) {
         Crew crew = look.crew;
         String self = look.self;
         long tick = look.tick;
         if (crew.scaffolding.of(self) != null || crew.scaffolding.reclaiming()) return null;
         List<BuildTask> lost = crew.stanceless(tick);
         if (early) lost.removeIf(t -> crew.members().values().stream().noneMatch(b -> LocalOrder.affordable(t, b.inventory())));
+        if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         // a job that gave the house up raises only what takes its own temporary blocks down
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
         lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));

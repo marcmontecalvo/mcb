@@ -30,3 +30,17 @@ tasks.register('bench', Test) {
     // JaCoCo's report and the coverage gate read the `test` run only.
     jacoco { enabled = false }
 }
+
+// A big build with its materials carried in, in the simulator:
+//   gradlew -p mcb-core :building:carriedIn -Pplan=<build.json> [-Pcrew=8] [-Pticks=200000] [-Pbox=x,y,z,x,y,z]
+tasks.register('carriedIn', JavaExec) {
+    description = 'Runs a survival crew on a big build in the simulator (a measurement, not a gate).'
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.vulpine.mcb.core.build.CarriedInBench'
+    maxHeapSize = '4g'
+    systemProperties tasks.named('test', Test).get().systemProperties
+    args providers.gradleProperty('plan').getOrElse(''), providers.gradleProperty('crew').getOrElse('8'),
+        providers.gradleProperty('ticks').getOrElse('200000'), providers.gradleProperty('box').getOrElse('')
+    outputs.upToDateWhen { false }
+}

@@ -62,6 +62,7 @@ final class Assignment {
         final Due[] dues = new Due[How.values().length];
         final List<Want> carried = new ArrayList<>();
         final List<Want> fetches = new ArrayList<>();
+        private Map<String, Integer> kept;
         int carriedLater;
         int fetchesLater;
         /** The cells of another's part it does, by the owner. */
@@ -74,6 +75,17 @@ final class Assignment {
             this.numbers = numbers;
             this.purse = purse;
             for (How how : How.values()) dues[how.ordinal()] = new Due(id, how);
+        }
+
+        /** The items of the cells of several items it carries: summed when first asked for, when the assignment is made. */
+        Map<String, Integer> kept() {
+            if (kept == null) {
+                kept = new HashMap<>();
+                for (Want w : carried) {
+                    if (w.bill().items.length > 1) w.cost().forEach((item, n) -> kept.merge(item, n, Integer::sum));
+                }
+            }
+            return kept;
         }
 
         void add(Want w, How how) {
@@ -225,11 +237,12 @@ final class Assignment {
      * other body's hands.
      */
     boolean canSpare(String id, Map<String, Integer> cost, Map<String, Integer> held) {
-        Map<String, Integer> whole = new HashMap<>(cost);
-        for (Want w : carried(id)) {
-            if (w.bill().items.length > 1) w.cost().forEach((item, n) -> whole.merge(item, n, Integer::sum));
+        Payer p = byId.get(id);
+        Map<String, Integer> kept = p == null ? Map.of() : p.kept();
+        for (Map.Entry<String, Integer> e : cost.entrySet()) {
+            if (held.getOrDefault(e.getKey(), 0) < e.getValue() + kept.getOrDefault(e.getKey(), 0)) return false;
         }
-        return cost.keySet().stream().allMatch(item -> held.getOrDefault(item, 0) >= whole.get(item));
+        return true;
     }
 
     /**

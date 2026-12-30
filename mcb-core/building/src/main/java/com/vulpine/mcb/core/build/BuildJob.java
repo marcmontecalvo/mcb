@@ -288,6 +288,8 @@ public final class BuildJob implements Job {
         boolean wasForeign = board.foreign().containsKey(c);
         boolean wasScaffold = board.scaffolds().containsKey(c);
         board.onChange(c, oldState, newState);
+        crew.waysOut.changed(c);
+        crew.siteWalks.changed();
         if (!board.watch().contains(c)) return;
         boolean isScaffold = board.scaffolds().containsKey(c);
         if (!isScaffold) crew.siteScaffoldGone(c);

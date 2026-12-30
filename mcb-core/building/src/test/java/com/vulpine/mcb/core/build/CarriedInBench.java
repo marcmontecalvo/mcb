@@ -1,0 +1,228 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+/**
+ * A big build by a survival crew with its whole bill of materials in shulker boxes beside the site. Not a test: run it with
+ * {@code :building:carriedIn -Pplan=<file> -Pcrew=8 -Pticks=200000 [-Pbox=x,y,z,x,y,z]}; the box (template cells) builds a piece only.
+ * Every 1,000 ticks it prints how far the crew is and what each body does. {@code -Dbench.save=<file>} keeps the state every 5,000
+ * ticks in {@code <file>-<tick>}, {@code -Dbench.give=<item>=<n>} puts more into the first box when it goes on, {@code -Dbench.from=<such a file>} goes on from there (same plan and box), and {@code -Dbench.trace=b0,b2}
+ * prints what these bodies turn to, each time.
+ */
+final class CarriedInBench {
+    private static final int FLOOR = 64;
+    private static final Map<String, Integer> KIT = Map.of("minecraft:iron_pickaxe", 1, "minecraft:iron_axe", 1, "minecraft:iron_shovel", 1,
+        "minecraft:iron_hoe", 1, "minecraft:shears", 1, "minecraft:cooked_beef", 64, "minecraft:scaffolding", 128, "minecraft:dirt", 64);
+
+    private CarriedInBench() {}
+
+    public static void main(String[] args) {
+        Template whole = Template.load(Path.of(args[0]), new Cell(0, FLOOR, 0), 0, false);
+        int bodies = Integer.parseInt(args[1]);
+        long limit = Long.parseLong(args[2]);
+        Template template = args.length > 3 && !args[3].isBlank() ? piece(whole, args[3]) : whole;
+        SimWorld world = new SimWorld();
+        world.rest(c -> c.y() < FLOOR - 1 ? "minecraft:dirt" : c.y() == FLOOR - 1 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
+        Saved from = System.getProperty("bench.from") == null ? null : Saved.read(Path.of(System.getProperty("bench.from")));
+        String[] give = System.getProperty("bench.give", "").split("=");
+        if (from != null && give.length == 2) from.stock.stream().min(java.util.Comparator.comparingInt(HashMap::size)).orElseThrow().merge(give[0], Integer.parseInt(give[1]), Integer::sum);
+        List<Cell> boxes = from == null ? boxes(world, template) : from.stand(world);
+        SimBuild b = new SimBuild(world, template, BuildOptions.defaults(), boxes);
+        Cell low = template.origin();
+        if (from == null) for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(low.x() - 8, FLOOR, low.z() + 2 * i), KIT);
+        else {
+            from.bodies.forEach((id, at) -> {
+                boolean stands = b.sim.rules().standable(world, cell(at));
+                if (!stands) System.out.println("MOVED " + id + " from " + cell(at) + " on " + world.state(cell(at).offset(0, -1, 0)) + " in " + world.state(cell(at)));
+                b.add(id, stands ? cell(at) : new Cell(low.x() - 8, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
+            });
+            b.job.goOn(from.progress);
+        }
+        b.start();
+        Set<String> traced = Set.of(System.getProperty("bench.trace", "").split(","));
+        Map<String, String> was = new HashMap<>();
+        System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
+        long began = System.nanoTime(), slowest = 0, spent = 0;
+        Object last = null;
+        long moved = 0;
+        for (long t = 0; t < limit && !b.job.status().terminal(); t++) {
+            long s = System.nanoTime();
+            b.sim.step();
+            long took = System.nanoTime() - s;
+            slowest = Math.max(slowest, took);
+            spent += took;
+            if (!traced.contains("")) {
+                b.job.stats().forEach((id, st) -> {
+                    if (!traced.contains(id)) return;
+                    String now = st.state + " " + st.task;
+                    if (!now.equals(was.put(id, now))) System.out.println("TR " + b.sim.tick() + " " + id + " at " + at(b, id) + " " + now + " " + st.failed);
+                });
+            }
+            String[] ask = System.getProperty("bench.ask", "").split(",");
+            if (ask.length == 2 && Long.parseLong(ask[0]) == t) asked(b, b.sim.body(ask[1]));
+            if (System.getProperty("bench.save") != null && t > 0 && t % 5000 == 0) Saved.of(b, template, boxes).write(Path.of(System.getProperty("bench.save") + "-" + t));
+            if (t % 1000 != 0) continue;
+            Map<String, Object> now = b.job.snapshot();
+            if (!now.get("done").equals(last)) moved = t;
+            last = now.get("done");
+            System.out.printf("T %d %s %s of %s, scaffolds %d, wall %d s, ms mean %.1f most %.0f, short %s%n", t, now.get("phase"), last,
+                now.get("total"), b.job.board().scaffolds().size(), (System.nanoTime() - began) / 1_000_000_000L, spent / 1e6 / (t % 1000 == 0 && t > 0 ? 1000 : 1),
+                slowest / 1e6, now.get("shortfall"));
+            slowest = spent = 0;
+            if (t % 5000 == 0 || t - moved >= 2000) {
+                ((Map<?, ?>) now.get("bodies")).forEach((id, body) -> System.out.println("   " + id + " at " + at(b, id.toString()) + " " + body));
+                System.out.println("   deferred " + ((List<?>) now.get("deferred")).stream().limit(12).toList());
+            }
+            if (t - moved >= 12_000) {
+                System.out.println("STILL for 12,000 ticks");
+                break;
+            }
+        }
+        System.out.println("END " + b.job.status() + " " + b.job.snapshot().get("stop") + " tick " + b.sim.tick() + " done " + b.job.snapshot().get("done")
+            + " of " + b.job.snapshot().get("total"));
+        StageBench.left(b.job, world).entrySet().stream().limit(Integer.getInteger("bench.left", 200)).forEach(e -> System.out.println("LEFT " + e.getKey() + " " + e.getValue()));
+    }
+
+    private static Cell at(SimBuild b, String id) {
+        SimBody body = b.sim.body(id);
+        return body == null ? null : body.feet();
+    }
+
+    /** What a body has to do at this tick: {@code -Dbench.ask=<tick>,<body>}. */
+    private static void asked(SimBuild b, SimBody body) {
+        Crew crew = b.job.crew();
+        long now = b.job.now();
+        Crew.Work work = crew.work(now);
+        Assignment a = crew.supplies.assignment(work, now);
+        System.out.println("ASK " + body.id() + " at " + body.pose() + " bag " + body.inventory().counts() + " free " + body.inventory().freeSlots());
+        List<BuildTask> open = work.pool().tasks().stream().filter(t -> !crew.deferrals.deferred(t.cell(), now) && !crew.guarded().contains(t.cell())).toList();
+        List<BuildTask> mine = open.stream().filter(t -> crew.supplies.mine(a, t, body.id())).toList();
+        List<BuildTask> can = mine.stream().filter(t -> LocalOrder.affordable(t, body.inventory())).toList();
+        System.out.println("ASK pool " + work.pool().tasks().size() + " open " + open.size() + " mine " + mine.size() + " affordable " + can.size()
+            + " layer " + can.stream().filter(t -> LocalOrder.layerOk(work, t)).count() + " not riders " + can.stream().filter(t -> !t.reachOnly()).count());
+        open.stream().filter(t -> !t.reachOnly()).limit(25).forEach(t -> System.out.println("ASK open " + t.kind() + " " + t.cell().text() + " " + t.item() + " due " + a.due(t.cell()) + " zone " + t.zone()));
+        System.out.println("ASK fetches " + a.fetches(body.id()).stream().limit(12).toList() + " of " + a.fetches(body.id()).size() + " later " + a.carriesLater(body.id()));
+        System.out.println("ASK load " + crew.supplies.load(body, a, false, now) + " ahead " + crew.supplies.load(body, a, true, now));
+        WorkReach.Spots found = crew.reach().spots(body.feet(), can.stream().filter(t -> !t.reachOnly()).limit(60).toList(), Set.of());
+        System.out.println("ASK spots " + found.complete() + " " + found.spots().stream().map(x -> x.stand().text() + " walk " + x.walk() + " covers " + x.covers().size()).toList());
+        System.out.println("ASK marooned " + new Egress(crew).shut(body.feet()));
+        Map<String, Integer> why = new TreeMap<>();
+        work.plan().places().forEach(c -> why.merge(c.status() + "/" + c.gate(), 1, Integer::sum));
+        System.out.println("ASK plan " + why);
+    }
+
+    private static Cell cell(int[] at) {
+        return new Cell(at[0], at[1], at[2]);
+    }
+
+    /** The world round the site, the chests, the bodies with their bags, and the job's own record. */
+    private record Saved(HashMap<String, List<int[]>> blocks, ArrayList<int[]> boxes, ArrayList<HashMap<String, Integer>> stock,
+                         TreeMap<String, int[]> bodies, HashMap<String, HashMap<String, Integer>> bags, HashMap<String, Object> progress) implements Serializable {
+        static Saved of(SimBuild b, Template t, List<Cell> boxes) {
+            HashMap<String, List<int[]>> blocks = new HashMap<>();
+            for (Cell c : t.bounds().grow(12)) {
+                String s = b.sim.world().state(c);
+                if (c.y() >= FLOOR - 1 && s != null) blocks.computeIfAbsent(s, k -> new ArrayList<>()).add(new int[] {c.x(), c.y(), c.z()});
+            }
+            ArrayList<HashMap<String, Integer>> stock = new ArrayList<>();
+            for (Cell c : boxes) stock.add(new HashMap<>(b.sim.world().container(c).orElseThrow().snapshot().counts()));
+            TreeMap<String, int[]> bodies = new TreeMap<>();
+            HashMap<String, HashMap<String, Integer>> bags = new HashMap<>();
+            for (SimBody body : b.sim.bodies()) {
+                bodies.put(body.id(), new int[] {body.feet().x(), body.feet().y(), body.feet().z()});
+                bags.put(body.id(), new HashMap<>(body.inventory().counts()));
+            }
+            return new Saved(blocks, new ArrayList<>(boxes.stream().map(c -> new int[] {c.x(), c.y(), c.z()}).toList()), stock, bodies, bags,
+                new HashMap<>(b.job.saved().orElseThrow().progress()));
+        }
+
+        List<Cell> stand(SimWorld world) {
+            blocks.forEach((state, cells) -> cells.forEach(c -> world.set(cell(c), state)));
+            for (int i = 0; i < boxes.size(); i++) world.putContainer(cell(boxes.get(i)), "minecraft:shulker_box[facing=up]", stock.get(i));
+            return boxes.stream().map(CarriedInBench::cell).toList();
+        }
+
+        void write(Path file) {
+            try (var out = new ObjectOutputStream(new GZIPOutputStream(Files.newOutputStream(file)))) {
+                out.writeObject(this);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+
+        static Saved read(Path file) {
+            try (var in = new ObjectInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
+                return (Saved) in.readObject();
+            } catch (IOException | ClassNotFoundException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    private static Template piece(Template whole, String corners) {
+        int[] c = Arrays.stream(corners.split(",")).mapToInt(Integer::parseInt).toArray();
+        Cell o = whole.origin();
+        Box box = new Box(o.offset(c[0], c[1], c[2]), o.offset(c[3], c[4], c[5]));
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        whole.cells().forEach((cell, state) -> { if (box.contains(cell)) cells.put(cell, state); });
+        return com.vulpine.mcb.core.build.testing.BuildRig.template(cells, whole.data());
+    }
+
+    /** The bill of materials and a tenth of spare dirt, in shulker boxes in rows west of the site with a walkway between them. */
+    private static List<Cell> boxes(SimWorld world, Template template) {
+        Map<String, Integer> bill = new TreeMap<>();
+        template.buildable().cells().values().forEach(s -> Materials.cost(s, Facts.vanilla()).forEach((item, n) -> bill.merge(item, n, Integer::sum)));
+        bill.computeIfPresent("minecraft:water_bucket", (k, n) -> Math.min(n, 8));
+        bill.merge("minecraft:scaffolding", 1024, Integer::sum);
+        bill.merge("minecraft:dirt", 1024, Integer::sum);
+        List<Map<String, Integer>> loads = new ArrayList<>();
+        Map<String, Integer> load = new TreeMap<>();
+        int slots = 0;
+        for (var e : bill.entrySet()) {
+            int size = ItemFacts.vanilla().stackSize(e.getKey());
+            for (int left = e.getValue(); left > 0; left -= size) {
+                if (slots == 27) {
+                    loads.add(load);
+                    load = new TreeMap<>();
+                    slots = 0;
+                }
+                load.merge(e.getKey(), Math.min(left, size), Integer::sum);
+                slots++;
+            }
+        }
+        loads.add(load);
+        List<Cell> out = new ArrayList<>();
+        Cell low = template.origin();
+        for (int i = 0; i < loads.size(); i++) {
+            Cell c = new Cell(low.x() - 12 - 3 * (i / 16), FLOOR, low.z() + 2 * (i % 16));
+            world.putContainer(c, "minecraft:shulker_box[facing=up]", loads.get(i));
+            out.add(c);
+        }
+        return out;
+    }
+}

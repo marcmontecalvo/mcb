@@ -103,6 +103,11 @@ a fresh folder even when two start in the same clock tick. Each server resident-
 
 The dashboard follows one arena server for its live arena panel: set `MCLAB_ARENA_INSTANCE=<instance>` before starting it (default `arena`). After a Java change built with `gradlew assemble` (jars only), stop the instance's server, run `mclab mod-install`, then start it again.
 
+A long build in survival on a server of its own: `scripts/live-build.py --survival --along x --feet X Y Z`. Each bot gets iron tools, food,
+scaffolding and its share of the materials in full shulker boxes, in a row along x or z from `--feet`; nothing is given after that. Give the
+instance room for the crew (`max-players`) and heap for a wide site (5 GB for the mansion with ten bots). Stop the script with Ctrl-C and go on with
+`--go-on <job>`; the finished world stays up until you stop its server.
+
 ## Action catalog
 
 | Action | Command | Typical duration |

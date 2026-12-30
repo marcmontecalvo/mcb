@@ -38,6 +38,20 @@ class HardCellsTest {
         done(b, w, cells);
     }
 
+    /** The rim of the mansion's fountain: upside-down stairs whose only neighbour is a lower slab, which has no upper half to click. */
+    @Test
+    void upsideDownStairsBesideALowerSlabGoInAgainstATemporaryBlock() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(new Cell(0, 65, 0), STONE);
+        cells.put(new Cell(0, 66, 0), STONE);
+        cells.put(new Cell(0, 67, 0), "minecraft:stone_brick_slab[type=bottom,waterlogged=false]");
+        cells.put(new Cell(1, 67, 0), "minecraft:stone_brick_stairs[facing=west,half=top,shape=straight,waterlogged=false]");
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(STONE, 4, "minecraft:stone_brick_slab", 1, "minecraft:stone_brick_stairs", 1, SCAFFOLDING, 20), BuildOptions.defaults());
+        b.run(3000);
+        done(b, w, cells);
+    }
+
     /** With no scaffolding a spare block does, and it is taken away again. */
     @Test
     void aSpareBlockIsTheTemporaryOneWhenThereIsNoScaffolding() {
