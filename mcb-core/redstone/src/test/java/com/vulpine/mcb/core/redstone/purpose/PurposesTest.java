@@ -74,7 +74,7 @@ class PurposesTest {
     /** Machines that somebody has to live in, or whose mobs a spawner makes; an iron farm does two things. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"wool_farm | shears sheep and stores their wool", "honey_farm | takes honeycomb from 1 hive and stores it", "egg_farm | stores the eggs of its chickens",
-        "crop_field | lets a villager harvest wheat and stores it",
+        "crop_field | lets a villager harvest carrot and stores it",
         "iron_farm | lets villagers call iron golems; kills iron golems and stores what they drop", "spawner_farm | kills zombies and stores what they drop"})
     void whatNeedsSomebodyInIt(String name, String what) {
         for (int rotation = 0; rotation < 360; rotation += 90) {
@@ -88,7 +88,7 @@ class PurposesTest {
 
     /** The same drawings with the animals left out, as most are. */
     @ParameterizedTest
-    @CsvSource({"wool_farm, shears sheep and stores their wool", "honey_farm, takes honeycomb from 1 hive and stores it", "crop_field, lets a villager harvest wheat and stores it"})
+    @CsvSource({"wool_farm, shears sheep and stores their wool", "honey_farm, takes honeycomb from 1 hive and stores it", "crop_field, lets a villager harvest carrot and stores it"})
     void aDrawingWithoutItsAnimalsTellsItToo(String name, String what) {
         Template t = machine(name, 0, false);
         Map<Cell, CellData> data = new java.util.HashMap<>(t.data());

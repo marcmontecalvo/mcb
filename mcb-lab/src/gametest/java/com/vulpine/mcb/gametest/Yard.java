@@ -166,9 +166,10 @@ final class Yard implements WorldView, DropView {
         });
     }
 
-    /** As from an egg used on the floor of that cell. */
+    /** As from an egg used on the floor of that cell. It stays: another yard may have a player in it, from whom this one is so far that the game takes a zombie away. */
     private void hatch(String type, Cell c) {
-        BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(type)).spawn(game.getLevel(), game.absolutePos(pos(c)), EntitySpawnReason.SPAWN_ITEM_USE);
+        var hatched = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(type)).spawn(game.getLevel(), game.absolutePos(pos(c)), EntitySpawnReason.SPAWN_ITEM_USE);
+        if (hatched instanceof net.minecraft.world.entity.Mob mob) mob.setPersistenceRequired();
     }
 
     /** Whoever stood near a spawner goes home. */

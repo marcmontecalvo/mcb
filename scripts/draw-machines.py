@@ -382,7 +382,9 @@ def iron_farm() -> Drawing:
 
 
 def crop_field() -> Drawing:
-    """A villager harvests the field, and hoppers under it take in what falls before that one picks it up."""
+    """A villager harvests the field, and hoppers under it take in what falls before that one picks it up.
+
+    Carrots, as each plant drops several: of wheat a hopper is often still busy with the seeds."""
     d = Drawing()
     for x in range(0, 7):
         for z in range(0, 7):
@@ -397,7 +399,7 @@ def crop_field() -> Drawing:
                 d.put(x, 1, z, "composter[level=0]")
             elif z in (1, 2):
                 d.put(x, 1, z, "farmland[moisture=7]")
-                d.put(x, 2, z, "wheat[age=7]")
+                d.put(x, 2, z, "carrots[age=7]")
             else:
                 d.stone((x, 1, z))
     for x in range(1, 6):
@@ -456,7 +458,7 @@ def main() -> None:
     for name in sys.argv[1:] or MACHINES:
         path = OUT / f"{name}.build.json"
         text = json.dumps(MACHINES[name]().build(name), separators=(",", ":"))
-        path.write_text(text + "\n", "utf-8")
+        path.write_text(text + "\n", "utf-8", newline="\n")
         print(path.relative_to(ROOT))
 
 
