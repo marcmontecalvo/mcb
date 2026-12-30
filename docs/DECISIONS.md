@@ -2115,3 +2115,5 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
   the mansion) was no faster: what is ready then is a few dozen cells anywhere on the site.
 - **Boxes stay where they were set down.** Whoever handed them out knows best where they go next.
 - **More scaffolding does not help.** With 1,200 more in the chests the same stretch went no faster.
+- **On a wide site nothing waits for a cell nobody can reach.** On a small one it does: with the same rule there a 6x6 piston door was built
+  round a missing part and took itself apart. Dig-ins are for wide sites for the same reason.

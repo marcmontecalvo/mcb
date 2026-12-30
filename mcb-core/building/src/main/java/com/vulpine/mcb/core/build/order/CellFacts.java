@@ -180,16 +180,22 @@ final class CellFacts {
         return new GivenUp.Todo(c, placeState(i));
     }
 
-    /** Template air the finished shell closes in; only needed once a scaffold stands in a template cell. */
     /**
      * Where no column goes up beside a floating cell: the template's blocks, and the air the finished shell closes in. One in
      * there is a foothold about to be sealed in ({@link BreakRules}): it came out at once and went up again, for ever.
+     * Water that runs is no block: nobody puts it there, and the rim of a fountain hangs over nothing else.
      */
     Set<Cell> footless() {
-        if (footless == null) footless = board.sealedAir().isEmpty() ? reserved : FixedCells.with(reserved, board.sealedAir());
+        if (footless == null) footless = template.blocks().but(cells.where(this::runs), board.sealedAir());
         return footless;
     }
 
+    private boolean runs(int i) {
+        String target = board.target(i);
+        return States.FLUIDS.contains(States.parse(target).name()) && !States.isSource(target);
+    }
+
+    /** Template air the finished shell closes in; only needed once a scaffold stands in a template cell. */
     Set<Cell> sealedAir() {
         return board.sealedAir();
     }
