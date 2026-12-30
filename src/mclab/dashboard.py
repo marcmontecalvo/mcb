@@ -772,6 +772,16 @@ def handler(dashboard):
                     return self.reply(200, dashboard.builds())
                 if parsed.path == "/api/results":
                     return self.reply(200, dashboard.history())
+                if parsed.path in ("/api/runs", "/api/runs/compare"):
+                    from mclab import dashboard_records
+
+                    asked = parse_qs(parsed.query)
+                    if parsed.path == "/api/runs/compare":
+                        refs = asked.get("run", [])
+                        return self.reply(200, dashboard_records.comparison(ROOT, refs))
+                    words = asked.get("find", [""])[0]
+                    last = int(asked.get("last", ["40"])[0])
+                    return self.reply(200, dashboard_records.listing(ROOT, words, last))
                 if parsed.path == "/api/suites":
                     from mclab import dashboard_suites
 
@@ -929,6 +939,10 @@ def handler(dashboard):
                     from mclab import dashboard_suites
 
                     return self.reply(200, dashboard_suites.save_suite(request))
+                if self.path == "/api/runs/mark":
+                    from mclab import dashboard_records
+
+                    return self.reply(200, dashboard_records.mark(ROOT, request))
                 if self.path == "/api/resolve":
                     from mclab import dashboard_suites
 
