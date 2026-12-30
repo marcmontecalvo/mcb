@@ -660,6 +660,25 @@ class CreativeBuildJobTest {
         for (int i = 0; i < after.size(); i++) assertEquals(after.get(i), world.state(new Cell(0, i + 2, 0)));
     }
 
+    /** Put where it is drawn, over a gap, it would not go up and down with the rest. */
+    @Test
+    void whatIsMissingOfAColumnThatIsDownGoesOntoIt() {
+        String slime = "minecraft:slime_block", gold = "minecraft:gold_block";
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        List<String> drawn = List.of("minecraft:sticky_piston[extended=true,facing=up]", "minecraft:piston_head[facing=up,short=false,type=sticky]", slime, slime, gold);
+        List<String> down = List.of("minecraft:sticky_piston[extended=false,facing=up]", slime, slime, gold, AIR);
+        List<String> stands = List.of(down.get(0), slime, slime, AIR, gold);
+        for (int i = 0; i < drawn.size(); i++) {
+            targets.put(new Cell(0, i + 2, 0), drawn.get(i));
+            world.set(new Cell(0, i + 2, 0), stands.get(i));
+        }
+        body("Ada", HOME);
+        start();
+        run(800);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        for (int i = 0; i < down.size(); i++) assertEquals(down.get(i), world.state(new Cell(0, i + 2, 0)));
+    }
+
     @Test
     void tntIsNotPutWhereItWouldGoOff() {
         want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);

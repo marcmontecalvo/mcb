@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.tend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.world.Cell;
@@ -96,6 +97,26 @@ class StrokesTest {
         world.remove(up(0));
         assertEquals(List.of(), moved(), "not loaded");
         assertEquals(Set.of(), new Strokes(plan).with(new Cell(9, 9, 9)));
+    }
+
+    /** The carpet machine of the base (December 30): its redstone block was put where it is drawn while the column was down, and it never ran again. */
+    @Test
+    void whatDidNotGoAlongBelongsWhereTheColumnIsNow() {
+        column(plan, piston("sticky_piston", true), HEAD, SLIME, SLIME, BLOCK, AIR);
+        column(world, piston("sticky_piston", false), SLIME, SLIME, AIR, BLOCK, AIR);
+        Strokes strokes = new Strokes(plan);
+        assertEquals(BLOCK, strokes.belongs(up(3), world::get));
+        assertEquals(AIR, strokes.belongs(up(4), world::get));
+        assertNull(strokes.belongs(up(1), world::get), "that is in its place");
+        world.put(up(3), BLOCK);
+        assertEquals(AIR, strokes.belongs(up(4), world::get), "one too many");
+        world.put(up(4), AIR);
+        for (int y = 0; y < 6; y++) assertNull(strokes.belongs(up(y), world::get), "all of it is down: " + y);
+        column(world, piston("sticky_piston", true), HEAD, SLIME, SLIME, AIR, AIR);
+        for (int y = 0; y < 6; y++) assertNull(strokes.belongs(up(y), world::get), "it stands as drawn: " + y);
+        String moving = "minecraft:moving_piston[facing=up,type=sticky]";
+        column(world, moving, moving, moving, AIR, AIR, AIR);
+        for (int y = 0; y < 6; y++) assertNull(strokes.belongs(up(y), world::get), "it is on its way: " + y);
     }
 
     /** Slime stands where an observer belongs that should have gone along. */
