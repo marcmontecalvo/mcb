@@ -68,6 +68,7 @@ public final class BodyRuntime implements AutoCloseable {
     private LeapMotor leapMotor;
     /** Drives until the body is down, whatever was ordered since. */
     private LiveFlight flight;
+    private LiveTide tide;
     private BreakTask breakTask;
     private BodyEntity.Task actionTask;
     /** The running action task (fight) is holding movement controls that tickAction must release. */
@@ -205,6 +206,11 @@ public final class BodyRuntime implements AutoCloseable {
         flight = new LiveFlight(motor, facts);
     }
 
+    void walkTide(TideMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
+        walkStart(facts, keepShut);
+        tide = new LiveTide(motor, facts);
+    }
+
     private void walkStart(java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
         cancelRoute("replaced");
         scheduled.clear();
@@ -228,6 +234,7 @@ public final class BodyRuntime implements AutoCloseable {
             case STEP -> stepMotor == null ? null : stepMotor.status();
             case LEAP -> leapMotor == null ? null : leapMotor.status();
             case FLIGHT -> flight == null ? null : flight.status();
+            case TIDE -> tide == null ? null : tide.status();
             case NONE -> null;
         };
     }
@@ -378,6 +385,7 @@ public final class BodyRuntime implements AutoCloseable {
             if (offhand != null) emit("off_hand", "fabric_start", Map.of("item", offhand, "health", body.player().getHealth()));
         }
         if (flying()) tickFlight();
+        else if (riding()) tickTide();
         else { tickRoute(); tickStep(); tickLeap(); }
         tickBreak();
         tickLeak();
@@ -484,6 +492,10 @@ public final class BodyRuntime implements AutoCloseable {
             flight.stop(reason);
             emit("flight_stopped", "fabric_start", flight.status());
         }
+        if (riding()) {
+            tide.stop(reason, body == null ? null : body.player());
+            emit("tide_stopped", "fabric_start", tide.status());
+        }
         if (leapMotor != null && leapMotor.active()) {
             leapMotor.stop(reason); emit("leap_stopped","fabric_start",leapMotor.status());
         }
@@ -574,6 +586,34 @@ public final class BodyRuntime implements AutoCloseable {
         }
     }
 
+    private boolean riding() { return tide != null && tide.active(); }
+
+    /** A flight or a ride has the body. */
+    private boolean carried() { return flying() || riding(); }
+
+    private void tickTide() {
+        if (body == null || !readyState.equals("ready") && !RouteMotor.mayTread(readyState, body.player() != null && body.player().isInWater())
+                || body.player() == null || !body.player().isAlive()) {
+            cancelRoute("body_not_ready");
+            if (body != null) body.release();
+            return;
+        }
+        var previous = tide.status();
+        try {
+            var controls = tide.tick(body.player(), server.getTickCount());
+            if (riding()) { body.controls(controls); expiryTick = server.getTickCount() + 2; }
+            else { body.release(); expiryTick = -1; }
+            var now = tide.status();
+            if (!previous.get("state").equals(now.get("state")) || !previous.get("throws").equals(now.get("throws")))
+                emit("tide_progress", "fabric_start", now);
+        } catch (RuntimeException error) {
+            cancelRoute("tide_motor_error:" + error.getClass().getSimpleName());
+            emit("tide_motor_error", "fabric_start", Map.of("reason", String.valueOf(error)));
+            body.release();
+            expiryTick = -1;
+        }
+    }
+
     private int treadExpiry = -1;
     /** True when submerged air drops near or below the depth-aware ascent reserve. */
     private boolean drowning(ServerPlayer player, RouteGeometry geometry) {
@@ -591,7 +631,7 @@ public final class BodyRuntime implements AutoCloseable {
                 && RouteMotor.mayTread(readyState, body.player().isInWater())
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && (recorder == null || !recorder.playing())
-                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving()) && !flying()) {
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving()) && !carried()) {
             var p = body.player();
             boolean busy = breakTask != null || actionTask != null;
             RouteGeometry geometry = p.isUnderWater() || !busy ? new RouteGeometry(localReader(p)) : null;
@@ -636,7 +676,7 @@ public final class BodyRuntime implements AutoCloseable {
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && breakTask == null && actionTask == null
                 && (recorder == null || !recorder.playing())
-                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving()) && !flying()) {
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving()) && !carried()) {
             var p = body.player();
             var feet = p.blockPosition();
             var decision = EntombedLogic.decide((x, y, z) -> entombedKind(p, x, y, z),
@@ -677,7 +717,7 @@ public final class BodyRuntime implements AutoCloseable {
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && breakTask == null && (actionTask == null || actionTask instanceof ConsumeTask)
                 && (recorder == null || !recorder.playing())
-                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving()) && !flying()) {
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving()) && !carried()) {
             var p = body.player();
             var clouds = CloudLogic.leaving(p.getX(), p.getY(), p.getZ(), BodyClouds.harmful(p), ours);
             boolean jump = false, sprint = true;
@@ -778,7 +818,7 @@ public final class BodyRuntime implements AutoCloseable {
         if (!inbound.admin()) {
             if (!op.equals("controls")) throw new IllegalArgumentException("controls_endpoint_only");
             if ((routeMotor != null && routeMotor.active()) || (stepMotor != null && stepMotor.active())
-                    || (leapMotor != null && leapMotor.active()) || flying()
+                    || (leapMotor != null && leapMotor.active()) || carried()
                     || breakTask != null || actionTask != null)
                 throw new IllegalArgumentException("route_active");
             var controls = GSON.fromJson(request.getAsJsonObject("controls"), Controls.class);
@@ -1003,7 +1043,7 @@ public final class BodyRuntime implements AutoCloseable {
     /** Only a running motor blocks body actions (a finished route does not). */
     private boolean routeActive() {
         return (routeMotor != null && routeMotor.active()) || (stepMotor != null && stepMotor.active())
-                || (leapMotor != null && leapMotor.active()) || flying();
+                || (leapMotor != null && leapMotor.active()) || carried();
     }
 
     private void requireFree() {
@@ -1013,7 +1053,7 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** place_block may fire in motion during routeMotor (on_pass), never during edits or leaps. */
     private void requirePlaceFree() {
-        if ((stepMotor != null && stepMotor.active()) || (leapMotor != null && leapMotor.active()) || flying())
+        if ((stepMotor != null && stepMotor.active()) || (leapMotor != null && leapMotor.active()) || carried())
             throw new BodyActions.Fail("route_active");
         if (breakTask != null || actionTask != null) throw new BodyActions.Fail("busy");
     }
@@ -1253,7 +1293,7 @@ public final class BodyRuntime implements AutoCloseable {
     private void retireBody() {
         if (body != null) hub.jobs().bodyGone(bodyId);
         hub.walks().forget(bodyId); // a new identity starts with no navigator, claims or op walk
-        cancelRoute("retired"); routeMotor = null; stepMotor = null; leapMotor = null; flight = null;
+        cancelRoute("retired"); routeMotor = null; stepMotor = null; leapMotor = null; flight = null; tide = null;
         scheduled.clear(); expiryTick = -1;
         if (body != null) { body.retire(); retired.add(body); body = null; }
     }
@@ -1325,6 +1365,7 @@ public final class BodyRuntime implements AutoCloseable {
                 leapMotor == null ? Map.of("state", "idle") : leapMotor.status());
         var withDefense = new LinkedHashMap<>(snapshot);
         withDefense.put("flight_follower", flight == null ? Map.of("state", "idle") : flight.status());
+        withDefense.put("tide_follower", tide == null ? Map.of("state", "idle") : tide.status());
         withDefense.put("defense", hub.guard().snapshot(bodyId)); // the guard's state, beside the followers'
         // not Map.copyOf: an idle guard reports "defending": null, which /state serves as JSON null
         snapshot = java.util.Collections.unmodifiableMap(withDefense);

@@ -110,7 +110,22 @@ public final class SimBody implements Body {
     /** The cell the feet are currently in. */
     public Cell feet() { return pose().cell(); }
 
-    @Override public Inventory inventory() { return items.snapshot(); }
+    @Override
+    public Inventory inventory() {
+        Inventory bag = items.snapshot();
+        if (riptide == 0) return bag;
+        var stacks = bag.stacks().stream().map(s -> !s.item().equals(ItemIds.TRIDENT) ? s : new Inventory.Stack(s.slot(), s.item(), s.count(),
+            s.potion(), s.effects(), java.util.Map.of(ItemIds.RIPTIDE, riptide), s.variant(), s.left())).toList();
+        return new Inventory(bag.counts(), bag.freeSlots(), bag.uses(), stacks, bag.offhand());
+    }
+
+    private int riptide;
+
+    /** The tridents it carries are enchanted with this much Riptide: the simulated bag knows no enchantments. */
+    public SimBody riptide(int level) {
+        riptide = level;
+        return this;
+    }
 
     /** The live inventory, for scenario setup and checks. */
     public SimInventory items() { return items; }

@@ -41,6 +41,8 @@ the plain one: its own cells (also one made unknown) are answered before the pla
 | `DoorSwitches` | `of(world, door)`: the buttons, levers and plates that open an iron door and are off; `openedFrom(world, switches, feet)`: whether a body gets at one from there; `hatch`, `overLadder`: a trapdoor that carries on the ladder under it | done |
 | `Look` | what an eye ray meets first: cell, face and point | done |
 | `DropWatch` | follows the items that come from a body's own work | done |
+| `Pen` | `of(world, animal, radius)`: the cells an animal can walk to from its own, gates and doors shut; `cells()`, `gates()`, `open()` (it reaches the edge), `holds(Cell)` | done |
+| `WideWay` | `roomy(world, cell)`, `path(world, from, to)`: where an animal wider than a block fits, and its shortest way | done |
 
 `sources` empty = any neighbour (a build's required support passes its cell). A PLACE into a
 cell holding a non-replaceable block is `occupied`: break it first (purpose BREAK).

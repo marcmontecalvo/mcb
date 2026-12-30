@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * A planned route and what to hand the motors next: a window of ordinary edges for RouteMotor,
@@ -60,6 +61,11 @@ final class RouteFeed {
         return result.status().equals("incomplete");
     }
 
+    /** The route ends at the walk's goal, not where the search or the loaded ground did. */
+    boolean complete() {
+        return result.status().equals("reached");
+    }
+
     Node last() {
         return nodes.get(nodes.size() - 1);
     }
@@ -72,6 +78,27 @@ final class RouteFeed {
             if (sameSpot(nodes.get(i), at)) return i;
         }
         return -1;
+    }
+
+    /**
+     * {@link #locate} for a body off the ground: one that floats bobs up to two cells while its plan is searched, at the
+     * top with its feet out of the water, and is still at that {@code water} node of its column.
+     */
+    int locateAfloat(Node at, Predicate<Node> water) {
+        int here = locate(at);
+        for (int i = 0; here < 0 && i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            if (n.x() == at.x() && n.z() == at.z() && Math.abs(n.y() - Math.floor(at.y())) <= BOB && water.test(n)) here = i;
+        }
+        return here;
+    }
+
+    private static final double BOB = 2;
+
+    /** Node {@code index} when the body floats in its column at the surface or a cell under it, else -1. */
+    int beside(int index, Cell feet) {
+        Node n = nodes.get(index);
+        return n.x() == feet.x() && n.z() == feet.z() && n.y() - feet.y() >= 0 && n.y() - feet.y() <= 1 ? index : -1;
     }
 
     /** A body at {@code at} stands on planned node {@code n}: its column, about its height (a slab or stair off it). */

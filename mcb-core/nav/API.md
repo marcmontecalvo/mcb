@@ -28,6 +28,7 @@ One body's walk inside the server tick. Status per type: `done` or `stub`.
   - `String startRoute(RouteOrder)`: build `RouteMotor(id, points, Policy(diagonals, sprint, shapes, maxDrop, swim, climb), centerOnly, arrivalRadius)`; open doors on the way except `keepShut`. Return "" or the constructor's `IllegalArgumentException` message.
   - `String startStep(StepOrder)`: `StepMotor` from the order (the JSON fields map 1:1: plan source/target/kind/breaks/places/scaffold/exit; terrain_policy = `StepRules` with `material_allowlist` = materials, `interaction_tick_limit` = tickLimit; tools). "" or refusal code.
   - `String startLeap(LeapOrder)`: route's `LeapMotor`, ticked until it is no longer `driving()`: a leap stopped in the air is flown to its landing. "" or refusal.
+  - `String startTide(TideOrder)`: route's `TideMotor`; its `nextIndex` is the last point of the stretch the body came to, `detail` `crowded` when somebody was in the way.
   - `String startFlight(FlightOrder)`: route's `GlideMotor`, likewise ticked until it is no longer `driving()`; `detail` is `GlideMotor.COMMITTED` until a flight that was stopped or failed is down.
   - `void cancel(String reason)`; `MotorStatus status()`: `(kind NONE|ROUTE|STEP|LEAP|FLIGHT, id, state IDLE|FOLLOWING|DONE|EDITS_READY|NEEDS_REPLAN, reason, nextIndex, placed, broken)`. After a step, `placed` / `broken` are the cells it edited. The reflex is NOT the motor's job any more (the navigator retreats through `startRoute`).
 - `BodySense`: `Pose pose()` (base), `Condition condition()` = `(vx, vz, inWater, eyeInWater, air, maxAir, Vitals vitals (base: health, max health, food, saturation), FallDamage.Body fall, Breath.Body breath)` (with an 8-arg compatibility constructor deriving `Breath.Body` with no `oxygenBonus`), `Inventory inventory()` (36 slots), `FlightPlanner.Wings wings()` (the uses its best elytra has left, worn or carried, and its plain rockets; none by default).
@@ -48,7 +49,7 @@ One body's walk inside the server tick. Status per type: `done` or `stub`.
 `RouteOrder(id, points 2..32, policy, centerOnly, arrivalRadius, keepShut)`;
 `StepOrder(id, source, target, kind, breaks, places, scaffold, exit|null, StepRules, tools)`;
 `StepRules(allowBreak, allowPlace, allowBridge, allowPillar, breakBudget, placeBudget, reserveBlocks, maxSupportStack, tickLimit, materials, protectedBlocks, protectedCells)`;
-`LeapOrder(id, Leap kind, source, target, policy)`; `FlightOrder(id, target, rockets)`.
+`LeapOrder(id, Leap kind, source, target, policy)`; `FlightOrder(id, target, rockets)`; `TideOrder(id, points, level)`: the cells over the water, one height, and the trident's Riptide level.
 
 ## Events emitted
 `plan_accepted {plan_id, start, goal, stands, node_limit, edits, place_supply, excluded}` (`goal` = the nearest of `stands` stands; a Near goal's centre), `plan_finished {plan_id, status, expanded, length}`, `partial_route {plan_id, from, left, by_line, length}` (an incomplete search's route is followed: the estimate at its start and end),

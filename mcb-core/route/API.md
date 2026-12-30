@@ -100,6 +100,12 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   at once, along the look. `committed()`: the body has left the ground, or its water is still out; `stop` then ends the order, and `driving()` stays
   true until it has landed. Status: `leap_id`, `kind`, `state`, `reason`, `phase`, `detail` (`committed`).
 
+## TideMotor
+- `TideMotor(id, way, level)`, `tick(Body, RouteGeometry, Hands) -> Input(forward, turn, tilt, jump)`: rides a Riptide trident along open water, the cells
+  `way` over it. `Hands` draw, let go of and lower the trident and say whether anybody is in the way. `opens(geometry, way, from, level)`: whether there is
+  room for a throw. Ends `done` where there is no more, with the body slow and in the water.
+- `RoutePlanner.withTide(boolean)`: the surface costs what a sprint does.
+
 ## FlightPlanner, GlideMotor
 - `FlightPlanner.choose(x, y, z, goal, Wings(uses, rockets), Skyline) -> Choice(rockets, ticks, why)`: whether a body standing there flies to a far
   place; `fly()` when `why` is empty, else near, no_elytra, elytra_worn_out, few_rockets, dearer or no_sky.

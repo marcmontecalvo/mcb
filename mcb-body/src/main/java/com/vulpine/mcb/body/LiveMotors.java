@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.nav.NavFacts;
 import com.vulpine.mcb.core.nav.NavTerrain;
 import com.vulpine.mcb.core.nav.RouteOrder;
 import com.vulpine.mcb.core.nav.StepOrder;
+import com.vulpine.mcb.core.nav.TideOrder;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.BlockPos;
 
@@ -81,6 +82,19 @@ final class LiveMotors implements MotorPort {
         var shut = keepShut.get();
         runtime.walkFlight(MotorOrders.flight(order), () -> NavFacts.reader(terrain, shut), positions(shut));
         kind = MotorStatus.Kind.FLIGHT;
+        return "";
+    }
+
+    @Override
+    public String startTide(TideOrder order) {
+        try {
+            var motor = MotorOrders.tide(order);
+            var shut = keepShut.get();
+            runtime.walkTide(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        kind = MotorStatus.Kind.TIDE;
         return "";
     }
 

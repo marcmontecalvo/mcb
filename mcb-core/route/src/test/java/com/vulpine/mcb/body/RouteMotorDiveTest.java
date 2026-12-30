@@ -36,6 +36,22 @@ class RouteMotorDiveTest {
     }
 
     @Test
+    void aFloatingBodyThatBobbedUpOverItsStartSetsOffAndOneOnABankDoesNot() {
+        var g = new RouteGeometry(ocean());
+        var route = List.of(new RouteMotor.Point(0, 61, 0), new RouteMotor.Point(1, 61, 0), new RouteMotor.Point(2, 61, 0));
+        var motor = new RouteMotor("bobbed", route, SWIM_ONLY);
+        motor.tick(new RouteMotor.Pose(0.5, 63.02, 0.5, 0, 0, -90, false, 20, false), g, FallDamage.Body.HEALTHY);
+        assertTrue(motor.active(), String.valueOf(motor.status()));
+        for (var pose : List.of(new RouteMotor.Pose(0.5, 63.02, 0.5, 0, 0, -90, true, 20, false),
+                new RouteMotor.Pose(0.5, 63.4, 0.5, 0, 0, -90, false, 20, false),
+                new RouteMotor.Pose(-1.5, 63.02, 0.5, 0, 0, -90, false, 20, false))) {
+            motor = new RouteMotor("away", route, SWIM_ONLY);
+            motor.tick(pose, g, FallDamage.Body.HEALTHY);
+            assertEquals("route_start_displaced", motor.status().get("reason"), pose::toString);
+        }
+    }
+
+    @Test
     void verticalDiveCentersHorizontallyThenSneaksDownWithoutJump() {
         var g = new RouteGeometry(ocean());
         var motor = new RouteMotor("down",
