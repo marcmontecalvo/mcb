@@ -25,8 +25,6 @@ public final class ServerKeptTest {
         @Override public String kind() { return "house"; }
         @Override public void join(Body body) { }
         @Override public void leave(String bodyId) { }
-        @Override public void suspend(String bodyId, String reason) { }
-        @Override public void resume(String bodyId) { }
         @Override public void tick(long tick) { }
         @Override public void cancel(String why) { }
         @Override public JobStatus status() { return JobStatus.DONE; }

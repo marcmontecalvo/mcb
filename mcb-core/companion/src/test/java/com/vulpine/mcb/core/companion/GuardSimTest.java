@@ -73,10 +73,10 @@ class GuardSimTest {
         boolean suspended = false;
         for (int i = 0; i < LIMIT && !"DONE".equals(status()); i++) {
             step();
-            suspended |= sim.hub().suspended("bot");
+            suspended |= sim.hub().away("bot").isPresent();
         }
         assertTrue(suspended, "the walk was suspended for the fight");
-        assertFalse(sim.hub().suspended("bot"));
+        assertFalse(sim.hub().away("bot").isPresent());
         assertEquals("DONE", status());
         assertEquals(1, ends.size(), types.toString());
         assertEquals("clear", ends.getFirst().get("end"));

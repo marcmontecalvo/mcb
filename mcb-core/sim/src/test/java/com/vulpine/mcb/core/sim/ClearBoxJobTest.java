@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.HashSet;
@@ -198,7 +200,8 @@ class ClearBoxJobTest {
         sim.start(job);
         sim.step();
         assertEquals(1, job.claims().keysOf("b1", sim.tick()).size());
-        assertTrue(sim.hub().suspend("b1", "defending"));
+        StopTicket ofb1 = Held.by(sim.hub(), "defend", "b1");
+        sim.step();
         assertEquals(List.of(), job.claims().keysOf("b1", sim.tick()), "its cell is free for the other");
         assertFalse(sim.body("b1").busy());
         long acted = sim.result().bodies().get("b1").actions();
@@ -218,11 +221,12 @@ class ClearBoxJobTest {
         ClearBoxJob job = new ClearBoxJob("clear", sim.world(), List.of(box));
         sim.start(job);
         sim.step();
-        assertTrue(sim.hub().suspend("b1", "defending"));
+        StopTicket ofb1 = Held.by(sim.hub(), "defend", "b1");
+        sim.step();
         T.steps(sim, 50);
         assertEquals(JobStatus.RUNNING, job.status());
         assertEquals(2, job.snapshot().get("left"));
-        sim.hub().resume("b1");
+        ofb1.cancel();
         assertTrue(sim.runJobs(2000).finished());
         assertEquals(JobStatus.DONE, job.status());
     }

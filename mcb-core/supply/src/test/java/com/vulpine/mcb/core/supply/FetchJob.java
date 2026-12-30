@@ -67,9 +67,7 @@ final class FetchJob implements Job {
         if (t != null) t.cancel();
     }
 
-    @Override public void suspend(String bodyId, String reason) { }
 
-    @Override public void resume(String bodyId) { }
 
     @Override
     public void cancel(String why) {

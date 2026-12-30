@@ -51,8 +51,6 @@ class GuardLayerTest {
         @Override public Map<String, Object> snapshot() { return Map.of(); }
         @Override public void join(Body body) { }
         @Override public void leave(String bodyId) { }
-        @Override public void suspend(String bodyId, String reason) { }
-        @Override public void resume(String bodyId) { }
         @Override public void cancel(String why) { }
         @Override public boolean guarded(String bodyId) { return false; }
     }
@@ -119,7 +117,7 @@ class GuardLayerTest {
         rig.ticks(2);
         zombie(5.5);
         tick(1);
-        assertTrue(rig.hub.suspended("bot"), "the job is told to let go");
+        assertTrue(rig.hub.away("bot").isPresent(), "the job is told to let go");
         assertEquals(List.of("defense"), types());
         assertEquals("fight", last("defense").data().get("action"));
         assertEquals("j", last("defense").data().get("job"));
@@ -130,7 +128,7 @@ class GuardLayerTest {
         assertEquals("clear", last("defense_end").data().get("end"));
         assertEquals(1, last("defense_end").data().get("steps"));
         assertEquals("j", last("defense_end").data().get("job"));
-        assertFalse(rig.hub.suspended("bot"), "the job has its body back");
+        assertFalse(rig.hub.away("bot").isPresent(), "the job has its body back");
         assertEquals("RUNNING", rig.status());
     }
 
@@ -142,11 +140,11 @@ class GuardLayerTest {
         zombie(5.5);
         bot.aloft(true);
         tick(5);
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
         assertTrue(types().isEmpty(), types().toString());
         bot.aloft(false);
         tick(1);
-        assertTrue(rig.hub.suspended("bot"));
+        assertTrue(rig.hub.away("bot").isPresent());
     }
 
     @Test
@@ -194,11 +192,11 @@ class GuardLayerTest {
         tick(2);
         assertEquals("eat", bot.calls().getLast().op());
         assertEquals(List.of(BEEF), bot.calls().getLast().args());
-        assertTrue(rig.hub.suspended("bot"));
+        assertTrue(rig.hub.away("bot").isPresent());
         bot.vitals(new Vitals(9, 20, 20, 5));
         bot.calls().getLast().handle().done("");
         tick(2);
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
         assertEquals("goTo", bot.calls().getLast().op());
     }
 
@@ -308,7 +306,7 @@ class GuardLayerTest {
         rig.seen.add(new Entity("s1", M + "cave_spider", 3.5, 60, 0.5, 0.7, 0.5, null, false, false));
         tick(40);
         assertEquals(List.of(), types(), "the floor is between them");
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
         assertEquals("RUNNING", rig.status());
     }
 
@@ -430,23 +428,45 @@ class GuardLayerTest {
     }
 
     @Test
-    void anIdleBodysStopGivesTheBodyToTheGuardAndStopsWaitUntilTheDefenceEnds() {
+    void aThreatTakesTheBodyFromAnUrgentStopAndTheNextOneWaitsUntilTheDefenceEnds() {
         BodyAgenda agenda = rig.hub.agendas().attach(bot);
         StopTicket running = agenda.post(StopRequest.of("give", "k1", "mate", Urgency.NOW, endless()));
         rig.ticks(1);
         assertEquals(Optional.of(running), agenda.current());
 
+        bot.onCall(call -> { }); // the fight goes on
         zombie(5.5);
         tick(1);
         assertEquals(StopTicket.State.FAILED, running.state());
-        assertEquals("preempted:guard", running.reason());
+        assertEquals("preempted:defend", running.reason());
         StopTicket waiting = agenda.post(StopRequest.of("take", "k2", "mate", Urgency.NOW, endless()));
         rig.ticks(1);
-        assertTrue(agenda.current().isEmpty(), "the guard has the body");
+        assertEquals(Optional.of("defend"), rig.hub.away("bot"));
 
-        tick(30);
+        rig.seen.clear();
+        bot.last().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        tick(2);
         assertEquals("clear", last("defense_end").data().get("end"));
         assertEquals(Optional.of(waiting), agenda.current(), "the defence is over: the waiting stop starts");
+    }
+
+    @Test
+    void aBodyThatDiesInItsDefenceIsNotGivenBackToItsJob() {
+        walk();
+        rig.ticks(2);
+        bot.onCall(call -> { }); // the fight goes on
+        zombie(5.5);
+        tick(2);
+        int asked = bot.calls().size();
+        bot.vitals(new Vitals(0, 20, 20, 5));
+        tick(5);
+        assertEquals("died", last("defense_end").data().get("end"));
+        assertEquals(1, types().stream().filter("defense_end"::equals).count());
+        assertEquals(Optional.of("defend"), rig.hub.away("bot"), "the stop keeps it until it leaves the hub");
+        assertEquals(asked, bot.calls().size(), "its job asks nothing of a dead body");
+        rig.hub.died("bot", M + "zombie");
+        assertEquals(Optional.empty(), rig.hub.away("bot"));
+        assertEquals(1, types().stream().filter("defense_end"::equals).count(), "told once");
     }
 
     @Test
@@ -455,7 +475,7 @@ class GuardLayerTest {
         zombie(5.5);
         tick(10);
         assertEquals(List.of(), types());
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
         assertTrue(bot.calls().isEmpty());
     }
 
@@ -474,13 +494,13 @@ class GuardLayerTest {
         zombie(5.5);
         bot.onCall(call -> { });
         tick(1);
-        assertTrue(rig.hub.suspended("bot"));
+        assertTrue(rig.hub.away("bot").isPresent());
         long at = rig.now;
         layer.stop("bot", at);
         assertEquals("stopped", last("defense_end").data().get("end"));
         assertEquals("j", last("defense_end").data().get("job"));
         assertEquals(0, last("defense_end").data().get("steps"));
-        assertTrue(rig.hub.suspended("bot"), "stopped, not resumed");
+        assertTrue(rig.hub.away("bot").isEmpty(), "its job has it back, if the stop left it one");
         assertEquals(200L, ((Number) layer.snapshot("bot").get("resting_ticks")).longValue());
         int before = events.size();
         tick(50);
@@ -510,7 +530,7 @@ class GuardLayerTest {
         tick(1);
         assertEquals("died", last("defense_end").data().get("end"));
         assertEquals("j", last("defense_end").data().get("job"));
-        assertTrue(rig.hub.suspended("bot"), "a dead body is not given back");
+        assertTrue(rig.hub.away("bot").isPresent(), "a dead body is not given back");
         int before = events.size();
         tick(5);
         assertEquals(before, events.size());
@@ -522,11 +542,11 @@ class GuardLayerTest {
         zombie(5.5);
         bot.onCall(call -> { });
         tick(1);
-        assertTrue(rig.hub.suspended("bot"));
+        assertTrue(rig.hub.away("bot").isPresent());
         layer.tick(rig.now + 1, List.of());
         assertEquals("died", last("defense_end").data().get("end"));
         assertEquals("j", last("defense_end").data().get("job"));
-        assertTrue(rig.hub.suspended("bot"), "a gone body is not given back");
+        assertTrue(rig.hub.away("bot").isPresent(), "a gone body is not given back");
         int before = events.size();
         layer.tick(rig.now + 2, List.of());
         assertEquals(before, events.size(), "ended once");
@@ -545,9 +565,13 @@ class GuardLayerTest {
             call.handle().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
         });
         layer.tick(rig.now + 1, List.of(again));
+        rig.tick();
         assertEquals("died", events.get(1).data().get("end"), "the old body's defence ended with it");
         assertEquals("defense", events.get(2).type(), "the new body is defended at once");
-        for (int i = 2; i < 40 && !types().contains("defense_step"); i++) layer.tick(rig.now + i, List.of(again));
+        for (int i = 2; i < 40 && !types().contains("defense_step"); i++) {
+            layer.tick(rig.now + 1, List.of(again));
+            rig.tick();
+        }
         assertEquals("clear", last("defense_end").data().get("end"));
         assertTrue(again.calls().stream().anyMatch(c -> c.op().equals("fight")), "the new body fights, not the old one");
     }
@@ -732,7 +756,7 @@ class GuardLayerTest {
         assertEquals(1, count("escape"), "it runs once");
         assertEquals(PICKAXE, orders().getFirst().weapon());
         assertEquals("clear", last("defense_end").data().get("end"));
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
     }
 
     @Test
@@ -742,6 +766,6 @@ class GuardLayerTest {
         assertEquals(1, count("escape"));
         assertEquals(1, count("fight"));
         assertEquals("clear", last("defense_end").data().get("end"));
-        assertFalse(rig.hub.suspended("bot"), "the job goes on with the spider in view");
+        assertFalse(rig.hub.away("bot").isPresent(), "the job goes on with the spider in view");
     }
 }

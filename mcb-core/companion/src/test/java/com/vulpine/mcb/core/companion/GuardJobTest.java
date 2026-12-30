@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.job.Ward;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -55,11 +56,11 @@ class GuardJobTest {
     void aFightThatDrewItAwayIsFollowedByTheWalkBack() {
         guard(Map.of("pos", List.of(1, 64, 0))).tick();
         assertEquals(0, bot.calls().size());
-        rig.hub.suspend("bot", "defending");
+        var stop = Held.by(rig.hub, "defend", "bot");
         rig.at(bot, 12.5);
         rig.tick();
         assertEquals(0, bot.calls().size(), "the guard has the body");
-        rig.hub.resume("bot");
+        stop.cancel();
         rig.tick();
         assertEquals("goTo", bot.calls().getFirst().op());
     }

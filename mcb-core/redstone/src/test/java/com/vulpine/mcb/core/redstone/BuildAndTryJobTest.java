@@ -34,8 +34,6 @@ class BuildAndTryJobTest {
         @Override public void leave(String bodyId) { }
         @Override public void part(String bodyId, String part) { asked = bodyId + " " + part; }
         @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
-        @Override public void suspend(String bodyId, String reason) { }
-        @Override public void resume(String bodyId) { }
         @Override public Set<Cell> keeps() { return Set.of(LEVER); }
     }
 

@@ -138,13 +138,13 @@ class SleeperTest {
         personSleeps = true;
         tick(40);
         assertEquals(List.of("goTo"), ops());
-        assertTrue(rig.hub.suspended("bot"));
+        assertTrue(rig.hub.away("bot").isPresent());
         last().handle().done("");
         tick(1);
         dark = false;
         last().handle().done("");
         tick(2);
-        assertFalse(rig.hub.suspended("bot"), "back to work");
+        assertFalse(rig.hub.away("bot").isPresent(), "back to work");
         assertEquals("RUNNING", rig.status());
         assertEquals("j", last("sleep_end").data().get("job"));
     }
@@ -155,7 +155,7 @@ class SleeperTest {
         personSleeps = false;
         tick(2);
         assertEquals("person_up", last("sleep_end").data().get("end"));
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
     }
 
     private void aPersonAsleepAndTheBotToo() {
@@ -184,7 +184,7 @@ class SleeperTest {
         rig.seen.add(new Entity("z1", M + "zombie", 5.5, 64, 0.5, 0.6, 1.95, null, false, false));
         tick(1);
         assertEquals("fight", last().op());
-        assertTrue(rig.hub.suspended("bot"));
+        assertTrue(rig.hub.away("bot").isPresent());
         assertEquals("j", last("defense").data().get("job"));
     }
 
@@ -204,7 +204,7 @@ class SleeperTest {
         tick(1);
         assertEquals("new_order", last("sleep_end").data().get("end"));
         assertEquals("goTo", last().op());
-        assertFalse(rig.hub.suspended("bot"));
+        assertFalse(rig.hub.away("bot").isPresent());
     }
 
     @Test

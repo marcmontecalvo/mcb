@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
@@ -271,12 +272,13 @@ class GotoJobTest {
     void aSuspendedTravellerIsNotDrivenAndWalksAgainWhenResumed() {
         rig.start("goto", to(30)).tick();
         assertEquals(1, bot.calls().size());
-        assertTrue(rig.hub.suspend("bot", "defending"));
+        var stop = Held.by(rig.hub, "defend", "bot");
+        rig.tick();
         assertEquals("cancelled", bot.last().reason());
         rig.ticks(5);
         assertEquals(1, bot.calls().size(), "no walk while the guard has the body");
         assertEquals("RUNNING", rig.status());
-        rig.hub.resume("bot");
+        stop.cancel();
         rig.tick();
         assertEquals(2, bot.calls().size(), "the walk is planned again");
         assertEquals(near(30), bot.calls().getLast().args().getFirst());

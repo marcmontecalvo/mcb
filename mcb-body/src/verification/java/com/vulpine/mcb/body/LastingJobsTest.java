@@ -52,8 +52,6 @@ public final class LastingJobsTest {
         @Override public String kind() { return "count"; }
         @Override public void join(Body body) { crew.add(body.id()); }
         @Override public void leave(String bodyId) { crew.remove(bodyId); }
-        @Override public void suspend(String bodyId, String reason) { }
-        @Override public void resume(String bodyId) { }
         @Override public void tick(long tick) {
             count++;
             if (crew.isEmpty()) status = JobStatus.FAILED;
