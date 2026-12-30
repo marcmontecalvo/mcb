@@ -758,6 +758,7 @@ class Dig:
 
     def run(self) -> None:
         """Digs, and tells at the end what became of the walls."""
+        ore = self.seen["debris"]
         why = self.dig()
         if self.heights:
             self.lower_deck()
@@ -768,8 +769,13 @@ class Dig:
                 self.world(self.where.base, self.sky, more=1).rows, self.west - 1
             )
             (self.folder / "debris.json").write_text(json.dumps(seen))
-            more = {"debris_to_be_seen": len(seen), "headroom": self.space}
         self.look()
+        if self.a.nether:
+            more = {
+                "debris_to_be_seen": len(seen),
+                "debris_dug_with_the_room": ore - self.seen["debris"],
+                "headroom": self.space,
+            }
         broken = len(self.standing - self.wall())
         self.tell(
             "end",
