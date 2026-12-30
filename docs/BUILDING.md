@@ -150,6 +150,13 @@ each kind the next layers lack, however little of it, one for every 256 of what 
 up there. That is weighed against the handling, so the higher the work the less a box has to hold. They are set down there,
 where the drawing has air and all four sides stay open. They are temporary blocks there. In the clean-up they are carried down again.
 
+### What a missing block holds up
+
+A zone (8 by 8) goes up layer by layer: what is missing low down goes in before what is above it. On a wide site a missing block holds only
+the four layers over it, and only while it can be placed itself (`PlaceRules.layersHeld`). One that nobody found a way to three times holds
+nothing. A walk to the last blocks of a layer counts what waits for them (`Trips.walk`). Before that, 149 blocks of the live tower were open to
+ten bots while 3,695 waited for one to four leftovers far below (December 30).
+
 ### A bag full of what goes in later
 
 On a wide site a load has to be worth the way (`Supplies.worthTheWay`). What a body carries for floors higher up fills its bag, and
