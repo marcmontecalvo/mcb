@@ -2429,8 +2429,12 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - **`defense_end` names who is still around** (`left`), and so does a combat trial's record.
 - **Tests.** `PushPassTest`, `LancePassTest`, `GuardTest`, `DefenderTest`, `GuardLayerTest`.
 - **The finished build**, 72 fights in a row at normal speed, hard, iron weapon and armor (`20261230T173143Z`, MacBook): spear, sword and axe against two
-  and against three vindicators 48 of 48, at 20 health every time. Sword and axe against two skeletons 16 of 16. A spear against two skeletons is not
-  safe yet: 7 of 8, and 9 of 10 earlier that day (`20261230T161859Z`).
+  and against three vindicators 48 of 48, at 20 health every time. Sword and axe against two skeletons 16 of 16. A spear against two skeletons
+  won 7 of 8, and 9 of 10 earlier that day (`20261230T161859Z`), with one death in each run.
+- **A lone spear against two skeletons, mended the same evening:** 41 of 42 at normal speed (`20261230T181340Z`), median 16 health, and it backed off alive
+  at 5 from the other one. One skeleton 14 of 14, a skeleton and a zombie 14 of 14, two vindicators 14 of 14 unhurt. The jump is measured along the
+  spear (`alongTo`), it steps back instead of jabbing (`LancePass.Move.BACK`), it finishes the last archer at its health floor (`LancePass.finishes`), and an
+  archer just fought counts to 22 blocks too.
 - **Live before that**, on Caine, 26.4.1, hard, iron weapon and armor, `scripts/combat-trial.py`. The skeleton rows were measured before the threat range
   first changed:
 
