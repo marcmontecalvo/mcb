@@ -24,6 +24,7 @@ changes. Drops, recipes and tool rules come from the knowledge pack
 | `vision_radius` | 32 | How far a body looks for blocks (1 to 64) |
 | `finish_deposits` | true | Mine out a vein once it is begun, even past the count |
 | `grab_ores` | true | Mine ore that is passed on the way, though nobody asked for it |
+| `seen_only` | false | Go only for blocks with an open side, not for ones buried in rock |
 | `deliver` | | Bring the result to the base: `container` names a chest, `base` a place; with neither it is home |
 | `protected_cells` | | Blocks that must not be touched |
 | `keep` | | Items that must not be spent |
@@ -48,8 +49,8 @@ than one whose taking leaves a hole, and on flat ground a layer comes off the to
 
 A field is cut plant by plant like bulk, but only what is ripe, and the body sows again what it cut.
 
-`"deposit": "vein"` or `"tree"` in the sources file sets the kind. Nether gold, nether quartz and
-ancient debris have no source entry yet.
+`"deposit": "vein"` or `"tree"` in the sources file sets the kind. Ancient debris is a vein.
+Nether gold and nether quartz have no source entry yet.
 
 A body seated on a deposit it has not started gives the seat up when the count is reached. One that is
 finishing a vein goes on to the end and collects every drop.

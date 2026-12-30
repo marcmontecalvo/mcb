@@ -84,6 +84,20 @@ class OreDepthTest {
         assertEquals(4, wilds.held(debris));
     }
 
+    /** Debris in the rock behind the wall is nearer, but nobody in the pit can see it. */
+    @Test
+    void onlyDebrisThatShowsIsGoneFor() {
+        String debris = "minecraft:ancient_debris";
+        wilds.fill(-12, 8, -12, 12, Wilds.GROUND, 12, "minecraft:air")
+            .fill(16, 9, 0, 17, 10, 0, debris).fill(-12, 10, -9, -12, 11, -9, debris);
+        var body = wilds.sim.addBody("a", Wilds.c(10, 8, 0), Map.of("minecraft:diamond_pickaxe", 2, "minecraft:cobblestone", 64, "minecraft:bread", 8));
+        wilds.start(Map.of("want", Map.of(debris, 2), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0, "seen_only", true));
+        run(body, 6_000);
+        wilds.done();
+        assertEquals(2, wilds.held(debris));
+        assertTrue(wilds.broken.get("a").stream().noneMatch(c -> c.x() > 12), "it dug into the wall: " + wilds.broken.get("a"));
+    }
+
     /** Diamonds lie most just over the bedrock. */
     @Test
     void diamondsAreLookedForJustOverTheBedrock() {

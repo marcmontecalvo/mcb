@@ -128,6 +128,7 @@ def mine(a, folder: Path) -> list[dict]:
             "spare_pickaxes": 0,
             "carry_logs": 0,
             "grab_ores": False,
+            "seen_only": True,
         }
         last, events, ticks = job_driver.run_job(
             bots,
