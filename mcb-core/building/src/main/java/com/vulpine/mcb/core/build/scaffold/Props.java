@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.build.rules.ClickFace;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.reach.ClickRules;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -67,9 +68,18 @@ public final class Props {
         for (String d : Dirs.VEC.keySet()) if (faceWorks(state, d)) needed.add(d);
         for (String d : needed) {
             String n = world.state(Dirs.add(pos, Dirs.VEC.get(d)));
-            if (States.isSolid(n, facts) || States.isScaffolding(n) || d.equals("down") && ClickRules.isDust(n)) return List.of();
+            if ((States.isSolid(n, facts) || States.isScaffolding(n)) && offers(n, state, d) || d.equals("down") && ClickRules.isDust(n)) return List.of();
         }
         return needed;
+    }
+
+    /** The block there has the part of its face that takes the click: the side of a slab is only half a side. */
+    private static boolean offers(String neighbour, String state, String direction) {
+        BlockState n = States.parse(neighbour);
+        if (!n.name().endsWith("_slab") || direction.equals("up") || direction.equals("down")) return true;
+        String type = n.property("type");
+        String face = OPPOSITE.get(direction);
+        return "double".equals(type) || ClickFace.gives(state, face, "top".equals(type) ? FRACS[1] : FRACS[0]);
     }
 
     /** Would a click on the face opposite {@code direction}, from the neighbour there, give the state? */
