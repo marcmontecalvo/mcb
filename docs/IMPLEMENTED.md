@@ -2361,7 +2361,8 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   - a carpet that had not gone along with its pistons was put where it is drawn, not onto the column that was down, and the carpet maker jammed (`Strokes.belongs`).
 - **Faults of the judges**, each with a test: a double chest behind a pillar is opened by its other half; a filter that only collected what it got was called
   working, and is filled up now; the bees of the hives next door were counted; an ingot from the smelter got into the box that a loader was to fill.
-- **Tests.** `HerdProofTest`, `MobProofTest`, `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `AirwaysTest`, `StrokesTest`, `CreativeBuildJobTest`; the GameTests `purpose_tests`.
+- **Tests.** `HerdProofTest` (spawners, too), `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `StrokesTest`, `FrostTest`, `CreativeBuildJobTest`; the GameTests
+  `PurposeTests`.
 - **Live**, 26.4.1, bots that build and then judge what they built:
 
   | | Result | Run |
@@ -2374,4 +2375,4 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   has no repeater at 134,-45,69, where all others have one.
 - **What stays open there:** eight lamp switches that are closed in on every side; the honey farm, whose hives stand round closed cells and are drawn without bees; a moss
   farm over cobblestone; a sea pickle farm without a pickle; three things that nobody can tell what they are for (one is a pumpkin carver).
-- **Not done.** Hoglins, cooked chicken and other farms that no drawing here has. The survival builder still puts a missing block where it is drawn, not onto a moved column.
+- **Not done.** A chicken cooker of our own was left out. The survival builder still puts a missing block where it is drawn, not onto a moved column.
