@@ -75,6 +75,7 @@ class OreDepthTest {
     @Test
     void debrisThatHangsInAPitIsBroughtIn() {
         String debris = "minecraft:ancient_debris";
+        wilds.world.dimension("minecraft:the_nether");
         wilds.fill(-12, 8, -12, 12, Wilds.GROUND, 12, "minecraft:air")
             .fill(5, 17, 3, 5, 18, 3, debris).fill(-7, 11, -6, -6, 11, -6, debris);
         var body = wilds.sim.addBody("a", Wilds.c(0, 8, 0), Map.of("minecraft:diamond_pickaxe", 2, "minecraft:cobblestone", 64, "minecraft:bread", 8));
@@ -88,6 +89,7 @@ class OreDepthTest {
     @Test
     void onlyDebrisThatShowsIsGoneFor() {
         String debris = "minecraft:ancient_debris";
+        wilds.world.dimension("minecraft:the_nether");
         wilds.fill(-12, 8, -12, 12, Wilds.GROUND, 12, "minecraft:air")
             .fill(16, 9, 0, 17, 10, 0, debris).fill(-12, 10, -9, -12, 11, -9, debris);
         var body = wilds.sim.addBody("a", Wilds.c(10, 8, 0), Map.of("minecraft:diamond_pickaxe", 2, "minecraft:cobblestone", 64, "minecraft:bread", 8));

@@ -18,8 +18,9 @@ import java.util.TreeMap;
  * @param deposit how it lies in the world; null is bulk. Said in the file, never read from {@code where}: a vine
  *     hangs on a tree but is no tree to fell.
  * @param crop for what is sown and ripens, when it is ripe and what it gives then; null for the rest
+ * @param dimension the one dimension it lies in, or null where the file names none
  */
-public record SourceFacts(String where, String requiresTool, DepositKind deposit, Crop crop) {
+public record SourceFacts(String where, String requiresTool, DepositKind deposit, Crop crop, String dimension) {
     /** How a source lies in the world: an ore vein, a tree, or bulk that is dug anywhere. */
     public enum DepositKind { VEIN, TREE, BULK }
 
@@ -48,7 +49,7 @@ public record SourceFacts(String where, String requiresTool, DepositKind deposit
     }
 
     public SourceFacts(String where, String requiresTool, DepositKind deposit) {
-        this(where, requiresTool, deposit, null);
+        this(where, requiresTool, deposit, null, null);
     }
 
     /** Whether the block in this state gives what the source is listed for: a crop only when it is ripe. */
@@ -72,7 +73,7 @@ public record SourceFacts(String where, String requiresTool, DepositKind deposit
             JsonObject s = e.getValue().getAsJsonObject();
             out.put(e.getKey(), new SourceFacts(s.get("where").getAsString(),
                 s.has("requires_tool") ? s.get("requires_tool").getAsString() : null,
-                declaredDeposit(e.getKey(), s), crop(s)));
+                declaredDeposit(e.getKey(), s), crop(s), s.has("dimension") ? s.get("dimension").getAsString() : null));
         });
         return Collections.unmodifiableMap(out);
     }

@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -78,8 +77,12 @@ public final class GatherPlanner {
     private final Set<String> game = new LinkedHashSet<>();
     private final Set<String> fields = new LinkedHashSet<>();
 
-    public GatherPlanner(GamePack pack) {
-        this.pack = Objects.requireNonNull(pack);
+    /** Plans for the overworld. */
+    public GatherPlanner(GamePack pack) { this(pack, "minecraft:overworld"); }
+
+    /** Plans with what can be found in this dimension. */
+    public GatherPlanner(GamePack all, String dimension) {
+        this.pack = all.in(dimension);
         var sources = new GatherSources(pack, Set.of());
         for (String food : pack.items().foods()) {
             sources.animals.getOrDefault(food, List.of()).forEach(animal -> game.add(animal.type()));

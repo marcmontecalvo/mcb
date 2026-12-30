@@ -49,7 +49,8 @@ than one whose taking leaves a hole, and on flat ground a layer comes off the to
 
 A field is cut plant by plant like bulk, but only what is ripe, and the body sows again what it cut.
 
-`"deposit": "vein"` or `"tree"` in the sources file sets the kind. Ancient debris is a vein.
+`"deposit": "vein"` or `"tree"` in the sources file sets the kind. Ancient debris is a vein. It has `"dimension": "minecraft:the_nether"`, so a job in
+any other dimension says at once that it is missing.
 Nether gold and nether quartz have no source entry yet.
 
 A body seated on a deposit it has not started gives the seat up when the count is reached. One that is

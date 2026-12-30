@@ -106,6 +106,18 @@ class GatherFactsTest {
     }
 
     @Test
+    void whatLiesInOneDimensionIsNoSourceInAnother() {
+        String debris = "minecraft:ancient_debris";
+        assertEquals("minecraft:the_nether", PACK.sources().get(debris).dimension());
+        assertNull(PACK.sources().get("minecraft:iron_ore").dimension());
+        var here = PACK.in("minecraft:overworld");
+        assertFalse(here.sources().containsKey(debris));
+        assertEquals(PACK.sources().size() - 1, here.sources().size());
+        assertEquals(PACK.sources(), PACK.in("minecraft:the_nether").sources());
+        assertEquals(PACK.recipes(), here.recipes());
+    }
+
+    @Test
     void everyLogFormsATreeAndNothingElseDoes() {
         Set<String> trees = new TreeSet<>();
         Set<String> logs = new TreeSet<>();

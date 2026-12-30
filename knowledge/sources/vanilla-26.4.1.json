@@ -234,6 +234,7 @@
   },
   "minecraft:ancient_debris": {
    "where": "underground",
+   "dimension": "minecraft:the_nether",
    "deposit": "vein",
    "y": [
     8,

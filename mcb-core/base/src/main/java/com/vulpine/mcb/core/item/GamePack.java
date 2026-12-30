@@ -54,6 +54,26 @@ public final class GamePack {
         this.ores = OreHeights.fromJson(ores);
     }
 
+    private GamePack(GamePack from, Map<String, SourceFacts> sources) {
+        this.items = from.items;
+        this.itemIds = from.itemIds;
+        this.tags = from.tags;
+        this.recipes = from.recipes;
+        this.blocks = from.blocks;
+        this.drops = from.drops;
+        this.mobs = from.mobs;
+        this.sources = sources;
+        this.transforms = from.transforms;
+        this.ores = from.ores;
+    }
+
+    /** This pack without the sources that lie in another dimension only. */
+    public GamePack in(String dimension) {
+        var here = new TreeMap<>(sources);
+        here.values().removeIf(s -> s.dimension() != null && !s.dimension().equals(dimension));
+        return new GamePack(this, Collections.unmodifiableMap(here));
+    }
+
     /** The texts every pack has. */
     private record Files4(String items, String tags, String recipes, String blocks) {}
 

@@ -123,7 +123,7 @@ public final class GatherJob implements Job {
         this.pack = pack;
         this.reach = reach;
         this.request = GatherRequest.read(job.payload());
-        this.planner = new GatherPlanner(pack);
+        this.planner = new GatherPlanner(pack, context.dimension());
         this.home = request.home();
         this.wants = new Wants(planner::members);
         this.deposits = new DepositBook(pack, context::world, wants, this::kept, () -> request.exploreCap() == 0 ? home : null);
