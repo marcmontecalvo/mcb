@@ -131,6 +131,53 @@ class FlyThenUseTest {
         assertEquals(STONE, world.state(new Cell(3, 13, 0)));
     }
 
+    /** A hall so big that nobody looks at every cell of it, with its only way in high up on the far side. */
+    private Cell hall(String way) {
+        Box hall = Box.of(new Cell(30, 1, -32), new Cell(98, 60, 36));
+        world.fill(hall, STONE);
+        world.fill(Box.of(hall.min().offset(1, 1, 1), hall.max().offset(-1, -1, -1)), AIR);
+        Cell in = new Cell(98, 50, 30);
+        for (int y = 0; y <= 1; y++) world.set(in.offset(0, y, 0), way.replace("half=lower", "half=" + (y == 0 ? "lower" : "upper")));
+        Cell lever = new Cell(34, 2, 0);
+        world.set(lever, "minecraft:lever[face=floor,facing=north,powered=false]");
+        return lever;
+    }
+
+    private FlyThenUse through(Cell lever, Airways airways) {
+        FlyThenUse task = new FlyThenUse(body, lever, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(lever, null)).by(airways);
+        for (int t = 0; t < 4_000 && task.tick(t) == Task.Status.RUNNING; t++) sim.step();
+        return task;
+    }
+
+    private Airways airways() {
+        return new Airways(Box.of(new Cell(-8, 0, -34), new Cell(100, 62, 38)), () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()));
+    }
+
+    @Test
+    void theWayIntoABigBuildingIsFoundFromRoomToRoom() {
+        Cell lever = hall(AIR);
+        assertEquals("too_far", through(lever, null).reason());
+        Airways airways = airways();
+        assertEquals("", through(lever, airways).reason());
+        assertEquals("true", BlockState.property(world.state(lever), "powered"));
+        // what was read before is not true for ever
+        world.fill(Box.of(new Cell(98, 50, 30), new Cell(98, 51, 30)), STONE);
+        world.fill(Box.of(new Cell(98, 40, -20), new Cell(98, 41, -20)), AIR);
+        body.setPose(-4.5, 1, .5);
+        assertEquals("", through(lever, airways).reason());
+        world.fill(Box.of(new Cell(98, 40, -20), new Cell(98, 41, -20)), STONE);
+        body.setPose(-4.5, 1, .5);
+        assertEquals("unreachable", through(lever, airways).reason());
+    }
+
+    @Test
+    void aDoorIsOpenedOnALongWay() {
+        Cell lever = hall("minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]");
+        assertEquals("", through(lever, airways()).reason());
+        assertEquals("true", BlockState.property(world.state(lever), "powered"));
+        assertEquals("false", BlockState.property(world.state(new Cell(98, 50, 30)), "open"));
+    }
+
     @Test
     void cancelledItStops() {
         FlyThenUse task = new FlyThenUse(body, LEVER, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null));

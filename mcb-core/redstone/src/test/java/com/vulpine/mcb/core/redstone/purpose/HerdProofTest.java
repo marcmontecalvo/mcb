@@ -156,6 +156,28 @@ class HerdProofTest {
         assertEquals(2, asked(Proof.Act.USE));
     }
 
+    /** A lever drawn on may be what stops it: it runs as drawn first, then with the lever off. */
+    @Test
+    void aLeverThatIsOnIsTriedOffToo() {
+        lives("minecraft:sheep");
+        world.set(SWITCH, LEVER.formatted(true));
+        each = () -> {
+            if (tick % 500 == 0 && world.state(SWITCH).contains("powered=false")) stores(WOOL, 1);
+        };
+        var harvest = new HerdProof.Harvest("wool", item -> item.endsWith("_wool"), List.of(CHEST), 10_000, "");
+        is(Proof.Verdict.WORKS, "it stored", run(new HerdProof(scene(), sheep(0), harvest, List.of(SWITCH))));
+        assertEquals(LEVER.formatted(true), world.state(SWITCH));
+        assertEquals(2, asked(Proof.Act.USE));
+        assertTrue(tick > 10_000 && tick < 13_000, "as drawn first: " + tick);
+        world.set(SWITCH, LEVER.formatted(true));
+        each = () -> {
+            if (tick % 500 == 0 && world.state(SWITCH).contains("powered=true")) stores(WOOL, 1);
+        };
+        asked.clear();
+        is(Proof.Verdict.WORKS, "it stored", run(new HerdProof(scene(), sheep(0), harvest, List.of(SWITCH))));
+        assertEquals(0, asked(Proof.Act.USE));
+    }
+
     // ---- what comes out of a spawner
 
     private Proof spawner(Cell floor, List<Cell> chests) {

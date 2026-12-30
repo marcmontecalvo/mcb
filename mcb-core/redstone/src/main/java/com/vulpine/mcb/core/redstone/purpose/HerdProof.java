@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
@@ -58,9 +59,11 @@ final class HerdProof extends Proof {
     private Runnable skip;
     private String shut = "";
     private int alive, before, hatched, waited;
-    private boolean turned, again;
+    /** The levers that say off as it finds them. */
+    private final Set<Cell> off = new HashSet<>();
+    private boolean again;
 
-    /** @param levers what may have to be switched on; none when it runs by itself */
+    /** @param levers what may start or stop it; none when it runs by itself */
     HerdProof(Scene scene, Herd herd, Harvest harvest, Collection<Cell> levers) {
         super(scene.world());
         this.scene = scene;
@@ -125,13 +128,19 @@ final class HerdProof extends Proof {
 
     // ---- what comes of it
 
-    /** A lever says on, or it says off: one of the two runs it. */
+    /** With all levers on, and then with all off: one of the two runs it. */
     private void run() {
-        turn(new ArrayDeque<>(levers), () -> {
-            turned = !turned;
+        if (!again) levers.stream().filter(c -> !said(c)).forEach(off::add);
+        boolean on = !again;
+        turn(new ArrayDeque<>(levers.stream().filter(c -> said(c) != on).toList()), () -> {
             waited = 0;
             rest();
         });
+    }
+
+    /** What a lever says now. */
+    private boolean said(Cell lever) {
+        return "true".equals(BlockState.property(String.valueOf(scene.world().state(lever)), "powered"));
     }
 
     private void rest() {
@@ -154,10 +163,10 @@ final class HerdProof extends Proof {
             else if (gains.isEmpty() && !again && !levers.isEmpty() && !gone()) {
                 again = true;
                 run();
-            } else if (turned) {
+            } else {
                 // the levers as they were
-                turn(new ArrayDeque<>(levers), this::tell);
-            } else tell();
+                turn(new ArrayDeque<>(levers.stream().filter(c -> said(c) == off.contains(c)).toList()), this::tell);
+            }
         });
     }
 

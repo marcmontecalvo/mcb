@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.creative.Airways;
 import com.vulpine.mcb.core.creative.FlyThenUse;
 import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.BoxSlots;
@@ -132,10 +133,10 @@ final class PurposeTrials {
             boolean thrown = turn.act() == Proof.Act.THROW, flies = body.creative() && blocks != null;
             Function<Body, Action> act = b -> hand = deed(b, turn);
             if (flies) {
-                if (turn.act() == Proof.Act.STAND) return new FlyThenUse(body, turn.cell(), blocks, act).within(BESIDE);
+                if (turn.act() == Proof.Act.STAND) return new FlyThenUse(body, turn.cell(), blocks, act).by(airways).within(BESIDE);
                 // an egg is used on top of the block, so the body looks into the cell over it
-                if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).over();
-                FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act);
+                if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).by(airways).over();
+                FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act).by(airways);
                 return thrown ? way.over() : rail(turn) ? way.near() : way;
             }
             if (turn.act() == Proof.Act.STAND) return new WalkThenAct(body, Goal.near(turn.cell(), BESIDE), rules, act);
@@ -236,6 +237,7 @@ final class PurposeTrials {
     private final Scene scene;
     private final WorldView world;
     private final Supplier<ReachWorld> blocks;
+    private final Airways airways;
     private final List<Integer> waiting = new ArrayList<>();
     private final Map<Integer, Proof> proofs = new LinkedHashMap<>();
     private final Map<String, Trial> trials = new LinkedHashMap<>();
@@ -244,13 +246,15 @@ final class PurposeTrials {
      * @param plan   the cells of the build: nobody digs or builds in them on the way
      * @param slow   it waits for what has to grow, too
      * @param blocks the world as a flying body reads it
+     * @param airways the ways through the build for one
      */
-    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, Scene scene, boolean slow, Supplier<ReachWorld> blocks) {
+    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, Scene scene, boolean slow, Supplier<ReachWorld> blocks, Airways airways) {
         this.purposes = purposes;
         this.rules = WalkRules.OPEN.withProtected(plan);
         this.scene = scene;
         this.world = scene.world();
         this.blocks = blocks;
+        this.airways = airways;
         for (int i = 0; i < purposes.size(); i++) if (purposes.get(i).trial() != null && (slow || !purposes.get(i).slow())) waiting.add(i);
     }
 

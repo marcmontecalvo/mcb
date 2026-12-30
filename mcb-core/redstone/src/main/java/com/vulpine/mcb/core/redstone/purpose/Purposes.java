@@ -295,6 +295,11 @@ public final class Purposes {
             return switches.stream().filter(c -> drawing.name(c).equals("lever")).filter(c -> "false".equals(drawing.property(c, "powered"))).toList();
         }
 
+        /** Those that are on, too: that may be what stops it. */
+        private List<Cell> allLevers() {
+            return switches.stream().filter(c -> drawing.name(c).equals("lever")).toList();
+        }
+
         // ---- items smelted
 
         private void smelter() {
@@ -747,7 +752,7 @@ public final class Purposes {
             String lacks = !comb && !bottled ? "the drawing shows no shears and no bottles for it" : among(round, name -> flowers.contains("minecraft:" + name)).isEmpty() ? "there is no flower for the bees" : "";
             var herd = new HerdProof.Herd("minecraft:bee", Math.min(BEES, Math.max(1, bees.isEmpty() ? BEES : bees.size())), floors(bees.isEmpty() ? hives.stream().map(drawing::front).toList() : bees), round, IN_HIVE);
             var harvest = new HerdProof.Harvest(comb ? "honeycomb" : "honey", comb ? "minecraft:honeycomb"::equals : "minecraft:honey_bottle"::equals, stores, DAY, lacks);
-            add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, levers()));
+            add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, allLevers()));
         }
 
         /** A dispenser with shears before a place for a sheep. */
@@ -766,7 +771,7 @@ public final class Purposes {
             }
             var herd = new HerdProof.Herd(SHEEP, Math.max(1, drawn.size()), floors(drawn.isEmpty() ? pens : drawn), round, 0);
             var harvest = new HerdProof.Harvest("wool", item -> item.endsWith("_wool"), stores, SHORN, grass ? "" : "there is no grass for them to eat");
-            add(Purpose.Kind.FARM, "shears sheep and stores their wool", hands.size() + (hands.size() == 1 ? " dispenser has shears" : " dispensers have shears"), true, scene -> new HerdProof(scene, herd, harvest, levers()));
+            add(Purpose.Kind.FARM, "shears sheep and stores their wool", hands.size() + (hands.size() == 1 ? " dispenser has shears" : " dispensers have shears"), true, scene -> new HerdProof(scene, herd, harvest, allLevers()));
             return true;
         }
 
