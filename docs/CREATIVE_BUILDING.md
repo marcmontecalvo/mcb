@@ -130,7 +130,8 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - **Flowing water** comes from its source. The cell counts as right while it has room.
 - **A stream that stopped is made to run again** (`Streams`). Water looks where to go only when something beside it changes, so once
   a bot has dug under a stream and put the floor back, the rest of it stays dry. When all else is done, each place where water
-  could run on gets a block of glass that comes out again, once. What is dry after that is named in `dry_streams`.
+  could run on gets a block of glass that comes out again, once. Water that runs over other water spreads to no side: there the glass goes
+  under it until the stream has run on, and the water below comes back. What is dry after that is named in `dry_streams`.
 - **Cauldrons** are filled with one bucket.
 - Sugar cane waits for the water beside it, and seagrass grows tall once the water over it is in.
 

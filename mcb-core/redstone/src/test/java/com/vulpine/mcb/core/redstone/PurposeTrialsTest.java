@@ -103,6 +103,37 @@ class PurposeTrialsTest {
         assertEquals(LEVER.formatted(true), world.state(B));
     }
 
+    /** The sorters of the giant base (December 30): basalt stands before the left half of some chests, and the right half is free. */
+    @Test
+    void aDoubleChestIsOpenedByTheHalfOneGetsAt() {
+        Cell free = LOW.offset(1, 0, 0);
+        drawn(LOW, CHEST.replace("single", "left"));
+        drawn(free, CHEST.replace("single", "right"));
+        ScriptedBody body = new ScriptedBody("b1");
+        body.inventory(new Inventory(Map.of("minecraft:cobblestone", 64), 30));
+        body.onCall(call -> {
+            Cell c = call.args().getFirst() instanceof Cell at ? at : null;
+            if (!call.op().equals("container")) {
+                call.handle().done("");
+                return;
+            }
+            if (LOW.equals(c)) {
+                call.handle().fail("unreachable", "basalt stands before it");
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Integer> items = (Map<String, Integer>) call.args().get(2);
+            if (call.args().get(1) == Body.ContainerOp.DEPOSIT) items.forEach((item, n) -> chests.get(LOW).merge(item, n, Integer::sum));
+            if (call.args().get(1) == Body.ContainerOp.WITHDRAW) items.forEach((item, n) -> chests.get(LOW).merge(item, -n, Integer::sum));
+            call.handle().transfer(null, "", chests.get(free.equals(c) ? LOW : TOP), items);
+        });
+        CheckCircuitsJob job = job(false);
+        job.join(body);
+        for (int t = 0; t < 6_000 && !job.status().terminal(); t++) job.tick(t);
+        assertEquals(true, row(job, "item mover", 40).get("works"), row(job, "item mover", 40).toString());
+        assertEquals(Map.of("minecraft:cobblestone", 9), chests.get(LOW));
+    }
+
     @Test
     void withoutBeingAskedNobodyTouchesAnything() {
         ScriptedBody body = body("b1");

@@ -55,6 +55,8 @@ final class PurposeTrials {
         List<SlotItem> inside;
         boolean suspended;
         int failures;
+        /** The other half of the double chest it is about, once nobody got at the one that was meant. */
+        Cell half;
 
         Trial(Body body, int which) {
             this.body = body;
@@ -89,7 +91,8 @@ final class PurposeTrials {
                 inside = null;
                 if (++failures >= TRIES) {
                     failures = 0;
-                    proof.failed(why);
+                    half = half == null ? otherHalf(turn) : null;
+                    if (half == null) proof.failed(why);
                 }
                 return;
             }
@@ -107,7 +110,21 @@ final class PurposeTrials {
             }
             failures = 0;
             inside = null;
+            half = null;
             proof.done(held(turn, done));
+        }
+
+        /** Its lid shows both halves, whichever is clicked; null for one that has none, or when single slots of the one are to be filled. */
+        private Cell otherHalf(Proof.Turn turn) {
+            return switch (turn.act()) {
+                case LOOK, TAKE -> BoxSlots.otherHalf(turn.cell(), world::state).orElse(null);
+                case PUT -> body.creative() ? null : BoxSlots.otherHalf(turn.cell(), world::state).orElse(null);
+                default -> null;
+            };
+        }
+
+        private Cell place(Proof.Turn turn) {
+            return half != null ? half : turn.cell();
         }
 
         private List<SlotItem> held(Proof.Turn turn, Action done) {
@@ -136,18 +153,18 @@ final class PurposeTrials {
                 if (turn.act() == Proof.Act.STAND) return new FlyThenUse(body, turn.cell(), blocks, act).by(airways).within(BESIDE);
                 // an egg is used on top of the block, so the body looks into the cell over it
                 if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).by(airways).over();
-                FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act).by(airways);
+                FlyThenUse way = new FlyThenUse(body, place(turn), blocks, act).by(airways);
                 return thrown ? way.over() : rail(turn) ? way.near() : way;
             }
             if (turn.act() == Proof.Act.STAND) return new WalkThenAct(body, Goal.near(turn.cell(), BESIDE), rules, act);
             if (rail(turn)) return new WalkThenAct(body, new Goal.Reach(turn.cell().offset(0, 1, 0), Goal.Purpose.HANG, "up", Set.of()), rules, act);
             // what is thrown into water over a hopper is thrown from where one gets at that hopper
-            Cell at = thrown ? turn.cell().offset(0, -1, 0) : turn.cell();
+            Cell at = thrown ? turn.cell().offset(0, -1, 0) : place(turn);
             return new WalkThenAct(body, Goal.reachToUse(at, Set.of()), rules, act);
         }
 
         private Action deed(Body b, Proof.Turn turn) {
-            Cell c = turn.cell();
+            Cell c = place(turn);
             if (rail(turn)) return ride(b, turn);
             return switch (turn.act()) {
                 case USE -> b.useBlock(c, null);
