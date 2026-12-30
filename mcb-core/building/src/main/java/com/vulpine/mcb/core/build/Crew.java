@@ -55,6 +55,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -110,6 +111,8 @@ final class Crew {
     /** The last walk of each body, and the way it was last held up on that the others were asked to leave. */
     private final Map<String, Action> walks = new HashMap<>();
     private final Map<String, List<Cell>> askedThrough = new HashMap<>();
+    /** How far round the chest the idle ones stand, and how far off nobody walks there only to wait. */
+    private static final int MEETING = 4, MEETING_FAR = 48;
     /** So many steps ahead a body looks for somebody it would shove off a narrow way. */
     private static final int NEXT_STEPS = 4;
     /**
@@ -124,6 +127,7 @@ final class Crew {
     final Haul haul;
     final DigIns digIns;
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
+    private final LastWays lastWays = new LastWays(this);
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -828,6 +832,12 @@ final class Crew {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
             pool = new Pool(pool.version(), left, pool.needs(), pool.needScaffoldItem());
+        }
+        if (phase == Phase.DETAILS && !towersPending(deferred, tick)) {
+            List<Cell> spare = new ArrayList<>(lastWays.spare(TaskSource.left(pool, plan, deferred::contains).stream()
+                .filter(c -> !board.scaffolds().containsKey(c)).toList(), held));
+            for (BuildTask t : pool.tasks()) spare.remove(t.cell());
+            pool = TaskSource.with(pool, spare);
         }
         // the column beside a floating cell is in the pool only while no tower is to come, and so are the details: counted as they
         // come and go, they would call back the towers nobody could put up, which take them out of the pool again, and so on for ever
@@ -1602,6 +1612,45 @@ final class Crew {
         }
         free.addAll(bodiesOn(self, List.copyOf(free))); // who has only the head in the way is asked by the feet
         want(self, free);
+    }
+
+    /**
+     * Where a body with nothing to do waits with the others, as players stand together by the chests: a free spot on the
+     * ground a few steps from the material chest nearest the house, clear of the house and of anybody's way. Null when it is
+     * there already, and when there is no such chest within {@link #MEETING_FAR}.
+     */
+    Cell meetingStand(String self, Cell feet, long tick) {
+        Box house = BuildBoard.box(board.template());
+        List<Cell> unreachable = supplies.unreachableChests();
+        Cell chest = ledger().containers().stream().map(CrewStock.Container::cell)
+            .filter(c -> house.near(c, Supplies.HERE) && board.index(c) < 0 && !unreachable.contains(c))
+            .min(Comparator.comparingLong((Cell c) -> outside(house, c)).thenComparing(Comparator.naturalOrder())).orElse(null);
+        if (chest == null || flat(chest, feet) > MEETING_FAR) return null;
+        if (flat(chest, feet) <= MEETING + 1 && Math.abs(chest.y() - feet.y()) <= 1) return null;
+        Set<Cell> taken = taken(self, tick), wanted = wantedByOthers(self);
+        List<Cell> stands = new ArrayList<>();
+        for (int x = -MEETING; x <= MEETING; x++) {
+            for (int z = -MEETING; z <= MEETING; z++) {
+                if (Math.max(Math.abs(x), Math.abs(z)) < 2) continue; // whoever comes for materials gets to the chest
+                for (int y = -1; y <= 1; y++) {
+                    Cell c = chest.offset(x, y, z);
+                    boolean under = c.x() >= house.min().x() && c.x() <= house.max().x() && c.z() >= house.min().z() && c.z() <= house.max().z();
+                    if (!under && !taken.contains(c) && !wanted.contains(c) && reach().world().standable(c)) stands.add(c);
+                }
+            }
+        }
+        return stands.stream().min(Comparator.comparingLong((Cell c) -> chest.distanceSquared(c))
+            .thenComparing(Comparator.comparingLong((Cell c) -> feet.distanceSquared(c))).thenComparing(Comparator.naturalOrder())).orElse(null);
+    }
+
+    private static int flat(Cell a, Cell b) {
+        return Math.max(Math.abs(a.x() - b.x()), Math.abs(a.z() - b.z()));
+    }
+
+    /** How far out from the house the cell is, squared. */
+    private static long outside(Box house, Cell c) {
+        return c.distanceSquared(new Cell(Math.clamp(c.x(), house.min().x(), house.max().x()),
+            Math.clamp(c.y(), house.min().y(), house.max().y()), Math.clamp(c.z(), house.min().z(), house.max().z())));
     }
 
     /** The cells other bodies ask to have left free. */

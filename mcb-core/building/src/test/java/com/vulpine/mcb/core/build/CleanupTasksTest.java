@@ -61,6 +61,17 @@ class CleanupTasksTest {
         assertEquals(List.of(), cleanup.indoorStrays(board, NO_TOWER), "the detail's tower is no stray");
     }
 
+    /** Three bots watched the fourth carry the last door while fifty scaffolds stood about. */
+    @Test
+    void whatStandsClearOfTheLastWorkMayComeDownBeforeIt() {
+        Cell near = new Cell(-8, 68, 60), far = new Cell(0, 68, 70);
+        raise(near);
+        raise(far);
+        assertEquals(List.of(far), CleanupTasks.clearOf(board, List.of(ROOM), java.util.Set.of()));
+        assertEquals(List.of(), CleanupTasks.clearOf(board, List.of(ROOM), java.util.Set.of(far)), "a teammate's way goes over it");
+        assertEquals(List.of(), CleanupTasks.clearOf(board, List.of(ROOM, far.offset(0, 3, 0)), java.util.Set.of()));
+    }
+
     @Test
     void aStrayATowerTookOverIsLeftToTheTower() {
         raise(ROOM);

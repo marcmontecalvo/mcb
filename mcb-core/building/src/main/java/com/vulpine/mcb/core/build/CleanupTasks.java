@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,12 +21,30 @@ import java.util.function.Predicate;
  * scaffolds are the job's, whoever raised them.
  */
 final class CleanupTasks {
+    /** Farther from a scaffold than an arm's reach and a step: it is no stand for the cell. */
+    static final int CLEAR = 6;
     /** The indoor strays are chosen once, when the details begin; towers raised later for a detail stay. */
     private List<Cell> strays;
 
     /** Every scaffold root (and every other temporary block) standing now, top first. */
     List<Cell> all(BuildBoard board) {
         return Cleanup.actions(board.template(), board.world(), board.scaffolds().keySet());
+    }
+
+    /**
+     * The roots of the structures nobody needs for {@code work}: no cell of theirs is within {@link #CLEAR} of any of it, and
+     * none is one of {@code used}, the cells the crew's ways there go through or stand on.
+     */
+    static List<Cell> clearOf(BuildBoard board, Collection<Cell> work, Set<Cell> used) {
+        Set<Cell> away = new HashSet<>();
+        for (Set<Cell> part : components(board.scaffolds().keySet())) {
+            if (part.stream().noneMatch(c -> used.contains(c) || work.stream().anyMatch(w -> near(c, w)))) away.addAll(part);
+        }
+        return away.isEmpty() ? List.of() : Cleanup.actions(board.template(), board.world(), away);
+    }
+
+    static boolean near(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) <= CLEAR && Math.abs(a.y() - b.y()) <= CLEAR && Math.abs(a.z() - b.z()) <= CLEAR;
     }
 
     /**

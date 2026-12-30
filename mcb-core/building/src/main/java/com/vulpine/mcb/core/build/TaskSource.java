@@ -65,7 +65,8 @@ public interface TaskSource {
      * Details from the build order, after the indoor strays are taken down (stances inside would be
      * crowded by them); the scaffolds come down once no other work is left and no tower is still to go up. A resumed stage's scaffolds
      * stood in four detail cells of house-large and the doors waited on those details, so waiting for
-     * the plan to finish before cleanup would never end. A scaffold fallback is work (towers can be
+     * the plan to finish before cleanup would never end. Those nobody needs for the last few come down
+     * before that ({@link LastWays}). A scaffold fallback is work (towers can be
      * raised for it) unless it is set aside.
      */
     private static Pool detailsThenCleanup(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending,
@@ -74,14 +75,18 @@ public interface TaskSource {
         if (board.scaffolds().isEmpty()) return pool;
         List<Cell> breaks = new ArrayList<>(cleanup.indoorStrays(board, towered));
         if (towersPending) return with(pool, breaks); // a tower for the last cells needs the one standing
-        for (BuildTask t : pool.tasks()) {
-            boolean setAside = plan.givenUp().contains(t.cell()) || (t.kind() == BuildTask.Kind.SCAFFOLD && aside.test(t.cell()));
-            if (!setAside) return with(pool, breaks);
-        }
-        return with(pool, cleanup.all(board));
+        if (left(pool, plan, aside).isEmpty()) return with(pool, cleanup.all(board));
+        return with(pool, breaks);
     }
 
-    private static Pool with(Pool pool, List<Cell> breaks) {
+    /** The cells of the pool somebody may still do: neither given up nor a scaffold set aside. */
+    static List<Cell> left(Pool pool, Plan plan, Predicate<Cell> aside) {
+        return pool.tasks().stream()
+            .filter(t -> !plan.givenUp().contains(t.cell()) && !(t.kind() == BuildTask.Kind.SCAFFOLD && aside.test(t.cell())))
+            .map(BuildTask::cell).toList();
+    }
+
+    static Pool with(Pool pool, List<Cell> breaks) {
         if (breaks.isEmpty()) return pool;
         List<BuildTask> tasks = new ArrayList<>(pool.tasks());
         int rank = -breaks.size();
