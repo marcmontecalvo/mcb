@@ -2124,3 +2124,11 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **It does not run from archers.** They shoot it in the back. It stays on them and jumps at the touch.
 - **It hands no fight to the bow that it wins itself.** With both, mobs that press in get the spear, archers the bow.
 - **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.
+
+## The Nether (December 30)
+
+- **A portal is no part of a walk's plan.** A walk plans in one dimension; the job above it goes from portal to portal. So every walk keeps out of
+  portals unless it is told to go in, and one that starts inside steps out first.
+- **What the game did is remembered, not what the formula says.** A portal leads where it once took a body. The eight-to-one rule only picks between portals.
+- **Hitting a fireball back belongs to the body, not to a fight.** It has to happen on a bridge too, and takes one tick.
+- **A neutral mob is a threat when it is after any player,** not only the bot itself: the bots share one view of the world, and a friend would help too.
