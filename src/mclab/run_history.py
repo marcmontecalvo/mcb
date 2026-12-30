@@ -9,8 +9,8 @@
     mclab runs backfill [RUN ...] [--shallow] [--force]  write missing digest.json
 
 RUN is a run id or a part of it (``1229-165236``), the name it was given, or
-``last`` (the newest that ended). ``compare`` with one run takes the run of the same task before it. Runs of
-different tasks are only shown side by side with ``--anyway``. Every command takes
+``last`` (the newest that ended). ``compare`` with one run takes the run of the same
+task before it. Runs of different tasks are only shown side by side with ``--anyway``. Every command takes
 ``--json``. Runs are kept by themselves (``mclab.run_records``); ``save`` is for giving
 one a name, and ``--deep`` reads its event log for the standstills.
 

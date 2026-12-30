@@ -437,7 +437,8 @@ def mark(
 
 
 def resolve(records: list[dict], ref: str) -> dict:
-    """The run a person means: its name, its id or part of it, or ``last``, the newest that ended."""
+    """The run a person means: its name, its id or part of it, or ``last`` (that
+    ended)."""
     ref = str(ref).strip()
     if ref.lower() == "last" and records:
         over = [r for r in records if r["digest"]["outcome"] != "running"]
