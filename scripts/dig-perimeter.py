@@ -257,10 +257,11 @@ class Dig:
             dig.append(f"fill {x} {floor} {z} {x} {high} {z} minecraft:air")
             dig += [
                 f"setblock {x} {base + y} {z} minecraft:air"
-                for y in range(floor - base)
-                if kinds[y] not in (AIR, BEDROCK)
+                for y, kind in enumerate(kinds[: floor - base])
+                if kind not in (AIR, BEDROCK)
             ]
-            springs.append(f"setblock {bx} {ground} {bz} {self.where.fluid}")
+            if ground >= floor:  # or an older hole is there: no wall to keep whole
+                springs.append(f"setblock {bx} {ground} {bz} {self.where.fluid}")
         for n in range(0, len(dig), 5000):
             eater.play(self.rcon, moat=dig[n : n + 5000])
         eater.play(self.rcon, springs=springs)

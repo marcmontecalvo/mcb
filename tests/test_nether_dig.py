@@ -369,3 +369,13 @@ def test_headroom_leaves_debris_that_is_out_of_the_way(digger):
     assert "fill 0 37 5 19 37 5 minecraft:air" in lines
     assert "fill 21 37 5 39 37 5 minecraft:air" in lines
     assert d.taken == {(20, 53, 5)}
+
+
+def test_the_line_goes_through_an_older_hole(digger, dig):
+    """Beside one there is nothing left over the bedrock, neither in the line nor behind it."""
+    for y in range(1, 90):
+        for z in (-2, -1):
+            dig.rows[y, z][6 + 10] = digger.AIR
+    assert dig.moat() > 0
+    assert "setblock 10 1 -2 minecraft:lava" not in dig.played["springs"]
+    assert "setblock 10 0 -2 minecraft:lava" not in dig.played["springs"]
