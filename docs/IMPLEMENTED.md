@@ -2320,7 +2320,9 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | survival, after the last fixes | 10: 3 cows, horse, wolf (tamed), 3 chickens, 2 golems; the wolf had eaten the sheep | `20261230T005619663011Z` |
 
   Never brought in survival: the squid (they come by themselves) and the bees, which had flown off.
-- **Not done yet.** Bees moved in their hive with silk touch, a pen without a gate, and the dome's own animals live.
+- **The giant base's own animals**, live with ten creative bots (December 30, `20261230T053830007285Z`): all 12 came in, 9 bees, 2 snow golems and a
+  sheep. At first they were given up: they waited for hoppers that are filled last, which waited for nothing else to be left.
+- **Not done yet.** Bees moved in their hive with silk touch, and a pen without a gate.
 
 ## Big builds in survival, the materials carried in (December 29, #105)
 

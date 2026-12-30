@@ -264,6 +264,8 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 - For the same reason what gives power by itself, a torch or a block of redstone, goes in after all other parts of its machine and after all
   that its pistons take along, and observers, which see every change, after that (`Machines`). Power and observers that a piston takes along come
   before the other power. What rests on power is not waited for, and where nothing else can be done the power goes in all the same.
+- A full hopper that holds a machine still, since a comparator reads it, is filled before the power goes in. Until December 30 it was filled last:
+  the giant base's carpet maker ran while bots were still building it, and pushed its blocks apart.
 - A machine may come to rest with a piston in that is drawn out, or keep running. What that piston has moved, slime and all, then stands one cell
   on and is right there (`Strokes`): "mending" it would put a block too many into the machine.
 - TNT goes in last of all, after the levers. Where power would set it off at once (`Power`) it is left out, and the build says so: `would_go_off` for that
@@ -352,6 +354,10 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   alone and there are up to five, all their settings are tried: that is how a combination lock gives its code away.
 - **Three answers.** `works` is true, false, or null where nobody can tell, and `saw` says what was seen. Null is for what nobody gets to, what lacks something the drawing does not have (shears, a flower for the bees, the first
   sea pickle, moss under the bone meal), and what turned out to be something else.
+- **The way there.** A bot looks at 20,000 cells round it, then goes by the rooms of the whole building, through doors as well (`Airways`). In the giant
+  base, with 3.7 million cells of connected air, it gave up on six machines before. `unreachable` now means that there is no way: some lamps there are walled in.
+- **Two switches for one lamp** do not make either of them broken: a switch that changes nothing is tried once more with the others off.
+- **A farm whose switch is drawn on** is tried with it off as well. The base's honey farm has such a switch, and stands still while it is on.
 - **Afterwards** levers stand as they did, and what was put in is taken out of the chests again. What a filter or a hopper keeps stays there.
 - `check_circuits` always has `purposes` with one entry for each thing a machine does, and so has a build of a template with `try: true`. With `prove: true` the bodies try them, one to a
   machine, and with `slow: true` they wait for plants: `scripts/check-circuits.py --prove [--slow] --bots 4`. Like `use` it is only done when asked. A companion that has built something says in `machines` what is in it.
