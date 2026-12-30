@@ -96,18 +96,17 @@ final class ScaffoldMoves {
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
             // a body shut in puts up only what it can begin from in there
-            Predicate<Cell> mine = c -> !look.marooned
-                || look.reaches(ScaffoldPlans.task(crew, ScaffoldPlans.Plan.reach(self, t.cell(), List.of(c)), c));
+            Predicate<Cell> mine = begins(look, t);
             boolean lacksFace = prop.lacksFace(t);
             // no tower helps where there is nothing to click: the cells it waits for have their turn first
             if (lacksFace && !prop.needed(t)) {
                 waiting.add(t);
                 continue;
             }
-            boolean made = lacksFace ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
+            boolean made = lacksFace ? prop.plan(self, t, inv, mine, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
             if (made) return new Scout.Planned();
         }
-        if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, tick)) return new Scout.Planned(); // none of those came
+        if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, begins(look, t), tick)) return new Scout.Planned(); // none of those came
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
@@ -123,6 +122,12 @@ final class ScaffoldMoves {
             if (in != null) return in;
         }
         return null;
+    }
+
+    /** The cells a plan for {@code t} may begin with: any, or for a body that is shut in those it reaches from in there. */
+    private static Predicate<Cell> begins(Scout.Search look, BuildTask t) {
+        return c -> !look.marooned
+            || look.reaches(ScaffoldPlans.task(look.crew, ScaffoldPlans.Plan.reach(look.self, t.cell(), List.of(c)), c));
     }
 
     /**
