@@ -70,7 +70,7 @@ public final class PortalJob implements Job {
     private static final int APART = 23;
     /** The bedrock over the nether begins here: a portal stands under it, for nobody gets up on it. */
     private static final int ROOF = 123;
-    /** Heights at which there is room for a portal in the nether. */
+    /** Heights at which there is room for a portal in the nether: under the lower one is the lava sea. */
     private static final int LOW = 32, HIGH = 110;
 
     /** A place somebody named; the cell is null until it is looked up. */
@@ -503,7 +503,7 @@ public final class PortalJob implements Job {
             if (far >= least) continue;
             for (String axis : List.of("x", "z")) {
                 var one = new PortalSpot(place.cell().offset(x, y, z), axis);
-                if (place.dimension().equals(Journey.NETHER) && one.corner().y() >= ROOF) continue;
+                if (place.dimension().equals(Journey.NETHER) && (one.corner().y() >= ROOF || one.sill().y() < Math.min(LOW, place.cell().y()))) continue;
                 int digs = over ? one.lays(world::state) : one.digs(world::state);
                 double cost = far + digs / 2.0;
                 if (digs < 0 || cost >= least || !links.test(one.inside()) || others(one, place.dimension())) continue;

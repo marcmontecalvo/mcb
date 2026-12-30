@@ -240,6 +240,22 @@ class PortalJobTest {
         assertTrue(rig.nether.cells().stream().anyMatch(c -> c.x() > 12 && "minecraft:cobblestone".equals(rig.nether.state(c))), "it stands on something");
     }
 
+    /** The rock under the lava sea has room enough, and lava over the way in. */
+    @Test
+    void neverUnderTheLavaSea() {
+        for (Cell c : List.copyOf(rig.nether.cells())) rig.nether.set(c, "minecraft:air");
+        for (int x = -40; x <= 40; x++) for (int z = -20; z <= 20; z++) for (int y = 14; y <= 31; y++) {
+            rig.nether.set(new Cell(x, y, z), x <= 12 || y < 31 ? "minecraft:netherrack" : "minecraft:lava");
+        }
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", 40, "minecraft:flint_and_steel", 1, "minecraft:diamond_pickaxe", 1, "minecraft:cobblestone", 64), 30));
+        for (int x = 20; x <= 40; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        rig.floor = 32;
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", pos(30, 251, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        for (var portal : portals(rig.nether)) assertTrue(portal.stream().allMatch(c -> c.y() >= 32), () -> portal.toString());
+    }
+
     /** On top of the nether's roof there is ground without end, and no way up to it. */
     @Test
     void neverOnTheRoofOfTheNether() {

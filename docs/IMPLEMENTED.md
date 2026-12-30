@@ -2439,5 +2439,24 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | Piglin with a golden sword | 4 of 4, 2 to 3 s, unhurt; 0 of 5 before the bot saw that it was after it |
   | The same piglin, a golden helmet in the bot's pack | put on, and left alone |
 
-- **Not done.** Building and lighting a portal, End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins. Zombified
+- **Not done.** End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins. Zombified
   piglins and several mobs at once were not fought live.
+
+## Bots build their own Nether portals (December 30)
+
+- **What it does.** `portal` builds and lights one beside the bot, or at a place, and `to` says where it is to lead: the other dimension (a portal at both
+  ends) or another place of the same one, such as the top of a tower (four portals). `goto` builds one when none is near and the bot carries what it
+  takes. `PortalLinks` is the game's rule of which portal leads where, `PortalSpot` a place for one, `PortalJob` the job. How:
+  [NAVIGATION.md](NAVIGATION.md#nether-portals).
+- **What the live trials found,** each now a test: in a closed cave the builder left the site before the frame was done; a portal 13 blocks over the wish
+  counted as the one asked for; the bot did not walk back to the portal it had to break; a frame's side stood over a drop; a frame in solid rock was begun
+  from too far off; a spot on the Nether's roof was chosen; and where all that would do was over a lava cave, there was no spot at all (the bot now
+  bridges there and lays a floor).
+- **A bot kept in the Nether comes back in the Nether** (`CompanionBook.dimension`). After a restart it came back at the same numbers in the Overworld,
+  fell and died, over and over.
+- **Tests.** `PortalLinksTest`, `PortalSpotTest`, `PortalJobTest`, `SetInTest`, `CompanionBookTest`, `CompanionKeeperTest`.
+- **Live**, 26.4.1, hard, `scripts/check-nether.py` on a server of its own:
+
+  | Case | Result |
+  |---|---|
+@@ROWS@@
