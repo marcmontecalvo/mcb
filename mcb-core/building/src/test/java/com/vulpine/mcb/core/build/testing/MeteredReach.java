@@ -45,7 +45,7 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
-    public Map<Cell, Integer> inside(Cell from, com.vulpine.mcb.core.world.Box within, int limit) {
+    public com.vulpine.mcb.core.reach.WalkFlood inside(Cell from, com.vulpine.mcb.core.world.Box within, int limit) {
         return real.inside(from, within, limit);
     }
 

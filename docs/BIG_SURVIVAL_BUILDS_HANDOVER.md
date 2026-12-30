@@ -2,6 +2,89 @@
 
 The work moved off the MacBook to Caine while the tower was in the simulator.
 
+**Read this section first.** The rest was written when the work came to Caine that morning; where they differ, this section holds.
+
+## State when it left Caine again (December 30, 10:38 EST)
+
+Branch `claude/project-thread-6auyxb`. No pull request is open for what is on it.
+
+### On main
+
+PR 213 and 216 (site digging, `Trips`, the tower's higher floors, boxes with books, potions and trimmed armor). The corrected
+dome drawing (PR 214) and Nether portal travel (PR 217) are on main too, from other threads.
+
+### On the branch, not merged
+
+| What | State |
+|---|---|
+| Stepping over a garden wall, thin tops and lightning rods, `WayWatch` (a way is searched again only when a block along it changed) | the full core `check` passed |
+| A thin pane under the middle of a body holds it (`RouteGeometry.sweep`) | the route tests pass |
+| `CarpetBodyAdapter.clear`: a bot kept on a wall comes back on top of it | compiles. The first try did not work live (the chunk was not loaded yet); the correction has never run on a server |
+| A plain walk is looked for first (`PlanRequests.search`, `WalkRules.onFootFirst`), on wide sites only | `PlanRequestsTest` passes |
+| `WayLegs` and `SiteWalks.way`: a bot whose search gives up is led along the way the crew's map knows | `WayLegsTest` and `WideSiteTest` pass, never run live |
+
+The full `check` with the plain walk on for every job failed four tests: `BigDoorSimTest` (5x5 door, 32 scaffolding),
+`GatherScenariosTest.g3ThreeBodiesMineOreApart`, `NavigatorSimulationTest.aWalkToAStandEndsWithTheBodyAtRestOnItsCentre` and
+`SiteWalkChurnTest`. It changes the order of work, so it is now for wide sites only. **They have not been run since.** Not run on this
+branch at all: the `mcb-body` and `mcb-lab` tests and game tests, the Python tests, ruff.
+
+Seen on the way: the 5x5 door is fragile whatever the search. Of eight amounts of scaffolding from 28 to 40, two fail without the
+plain walk (28, 30) and three with it (31, 32, 33). It ends `blocked` with scaffolding left and no tower planned for the last cells.
+
+`scripts/bigbuild-caine/` holds the small helper scripts used here. Their paths are Caine's, and ruff has not seen them: fix or
+drop them before a merge.
+
+### The live tower
+
+- Job `live-3f7a64`, instance `tower`, ten survival bots, stopped at 78,479 of 337,464 blocks after 93,197 ticks. The saved world was
+  compared with the drawing: 78,704 blocks stand right, the highest about 33 above the ground.
+- The log has no "Saving chunks" line for the last stop, so it was probably not a clean one. The last full save is of 10:35:33, with
+  some chunks up to 10:37:56. The save can be read, and a build that goes on compares every block with the world.
+- 550 to 850 blocks a minute, 12 to 17 ticks a second. Two bots stood still at the end: `141b` (inside a wall after a restart) and
+  `0f25` (no way found to the next floor). The branch has a fix for each, see above. `4f09` counted 80 `busy`; not looked into.
+- The mod on the server is commit `a4d0ca99d`, older than the branch tip: build and install the mods first.
+
+To go on, on a server instance `tower` with that world in it (in the folder of the checkout):
+
+```
+uv run --locked python scripts/live-build.py --survival --build tests/fixtures/schematics/tower-large.build.json --origin 100 -60 100 --feet 145 -60 92 --along x --bots 10 --check --go-on live-3f7a64
+```
+
+with `MCLAB_INSTANCE=tower` and `MCLAB_SHARED_RUNTIME` set to the main checkout's `runtime`. `scripts/bigbuild-caine/again.sh` does
+all of it on Caine: stop, install the mods, go on.
+
+### The world is not in git
+
+It is on Caine: `D:\mcb\runtime\instances\tower\server\world`, 13 MB, and packed with its settings in
+`D:\mcb\runtime\backups\tower-live-3f7a64-20261230.zip`, 1.6 MB. Nothing was sent anywhere. Ways to the MacBook: a shared folder,
+a USB stick, or `scp` between the two. Unpack `world` into `runtime/instances/tower/server/` there. Without it the tower starts again from nothing.
+The simulator's saves (`D:\mcb-wt\bb-scratch\sv2`, about 161 MB) are not needed: a run gets there by itself. The one furthest on is `high-40000`.
+
+### What Marc wants
+
+- Boxes and portals, in Marc's words: "They will obviously need to improve the travel and carry shulker boxes. Maybe build nether portals to teleport from the
+  bottom to the top". Agreed order: the boxes first, then measure the climbing and compare a portal with a bubble column.
+- Large house (issue 58): "if 55% is as good as we can reasonably get then its fine. If there are big gaps or waiting or whatever then fix it".
+- No time on the plain hill round the dome; terrain only where it is part of the design.
+
+### Next
+
+1. Run every test on the branch, merge main in, pull request, merge.
+2. Go on with the live tower with the new mods; check that all ten bots work.
+3. **Boxes** (nothing written yet). The plan: a bot about to fetch from boxes far below its work breaks the box itself, takes it up
+   (as many as it has slots for) and sets it down by the work with `Unpack`, which today only knows the ground beside the site.
+   - The box in the site is marked with `BuildBoard.expectScaffold`, so the clean-up takes it out at the end; `Crew.guarded` keeps it until then.
+   - The ledger's scope (`BuildJob`, `ctx.ledger().scope`) leaves out all in the site: such a box has to be let in.
+   - While it is fetched, its contents are reserved for the bot (`ledger.reserve`), so nobody else sets out for it.
+   - The spot is free floor that no block of the drawing goes into, with most cells round it free, so that no corridor is shut.
+4. **Climbing.** First look, 25 to 30 blocks up: about 45% of the walking ticks go into walks that change floors (`wk.py`).
+   Portals: travel is on main (PR 217). Building one belongs to the thread "Teach bots Nether travel and combat". Its calculation, not tried live: the two overworld portals at
+   least 20 blocks apart sideways, two portals about 17 apart in the Nether, some 20 seconds a trip at any height, up to four portals and 40 obsidian.
+5. Finish the tower in the simulator, then the dome: simulator first, with the corrected drawing (206,312 blocks, 415 boxes, more
+   shovels than three a bot, ground at least 15 deep), then live.
+6. Large house: time one and three bots again, fix what is worth it, check once live, close issue 58 with the numbers. Known in the
+   simulator: three bots take 54% of the time of one; 95% of the waiting is for a teammate with the last blocks of a small layer.
+
 ## Done
 
 - The mansion in survival, live: 81,770 of 81,785 blocks (PRs 208, 210, 211, all on main). Its world is on the MacBook, instance `mansion`.

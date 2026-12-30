@@ -112,7 +112,7 @@ final class Planning {
         if (flying.begin(w, f)) return false;
         if (w.inStages && !w.unstaged && steep(w, f) && stage(w, f)) return true;
         PlanRequests.PlanInput in = fromHere(w, f);
-        take(w, in, PlanRequests.build(in));
+        take(w, in, PlanRequests.search(in, env.ports.budget().sliceDeadlineNanos()));
         return true;
     }
 
@@ -123,7 +123,7 @@ final class Planning {
      */
     boolean atOnce(Walk w, Frame f) {
         PlanRequests.PlanInput in = fromHere(w, f);
-        PlanRequests.Built built = PlanRequests.build(in);
+        PlanRequests.Built built = PlanRequests.search(in, env.ports.budget().sliceDeadlineNanos());
         RoutePlanner.Result r = built.planner().advance(built.terms().nodeLimit(), env.ports.budget().sliceDeadlineNanos());
         if (r.status().equals("searching")) return false;
         env.ports.motor().cancel("redirected");

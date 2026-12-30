@@ -1,8 +1,11 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.reach.Batch;
+import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +31,9 @@ final class SiteWalks {
 
     private final Crew crew;
     private final Box within;
-    private Map<Cell, Integer> steps;
+    private WalkFlood steps;
+    /** The site has more cells than {@link #MOST}. */
+    private boolean tooMany;
     private boolean stale;
     private long since;
 
@@ -43,8 +48,8 @@ final class SiteWalks {
 
     /** From now on it may be asked at {@code tick}. */
     void at(long tick) {
-        if (stale && tick - since >= EVERY) steps = null;
-        if (steps == null) since = tick;
+        if (stale && tick - since >= EVERY) forget();
+        if (steps == null && !tooMany) since = tick;
     }
 
     /**
@@ -58,16 +63,45 @@ final class SiteWalks {
             return shut.contains(from) && !shut.contains(to) ? Batch.NEVER : -1;
         }
         boolean abroad = !within.contains(way.getLast()); // out on an errand: it comes back over the ground round the site
-        if (steps == null) {
+        if (steps == null && !tooMany) {
             if (abroad) return -1;
             steps = crew.reach().inside(way.getLast(), within, MOST);
-            if (steps == null) steps = Map.of();
+            tooMany = steps == null;
             stale = false;
         }
-        if (steps.isEmpty() || !abroad && !steps.containsKey(way.getLast())) return -1;
-        Integer there = steps.get(to);
+        if (tooMany || !abroad && steps.cost(way.getLast()) < 0) return -1;
+        int there = steps.cost(to), here = steps.cost(from);
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
-        if (there == null) return within.contains(to) && (abroad || steps.containsKey(from) || flat > LEDGE) ? Batch.NEVER : -1;
-        return Math.max(flat, Math.abs(there - steps.getOrDefault(from, there)));
+        if (there < 0) return within.contains(to) && (abroad || here >= 0 || flat > LEDGE) ? Batch.NEVER : -1;
+        return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
+    }
+
+    /**
+     * The cells of a walk from {@code from} to {@code to}: out of the site as far as need be and in again, or null when the
+     * crew knows none. Not the shortest one, but there without a search: one over all the floors of a tower takes a second.
+     */
+    List<Cell> way(Cell from, Cell to) {
+        List<Cell> in = steps == null ? null : steps.route(to), out = crew.waysOut.from(from, Map.of());
+        if (in == null || out == null) return null;
+        List<Cell> back = steps.route(out.getLast());
+        if (back == null) return null;
+        List<Cell> all = new ArrayList<>(out);
+        // over the ground from where it comes out to where the crew's walks start, unless the two meet before
+        for (int i = back.size() - 2; i >= 0; i--) all.add(back.get(i));
+        Map<Cell, Integer> last = new HashMap<>();
+        for (int i = 0; i < in.size(); i++) last.put(in.get(i), i);
+        for (int i = 0; i < all.size(); i++) {
+            Integer on = last.get(all.get(i));
+            if (on == null) continue;
+            List<Cell> way = new ArrayList<>(all.subList(0, i));
+            way.addAll(in.subList(on, in.size()));
+            return way;
+        }
+        return null;
+    }
+
+    private void forget() {
+        steps = null;
+        tooMany = false;
     }
 }

@@ -156,6 +156,45 @@ class PlanRequestsTest {
         assertTrue(r.steps().stream().anyMatch(e -> e.breaks().stream().anyMatch(c -> c[0] == 3)));
     }
 
+    private static RoutePlanner.Result search(PlanRequests.PlanInput in) {
+        PlanRequests.Built b = PlanRequests.search(in, Long.MAX_VALUE);
+        return b.planner().advance(b.nodeLimit(), Long.MAX_VALUE);
+    }
+
+    @Test
+    void aPlainWayIsTheAnswerWithoutASearchThatMayDig() {
+        flatFloor(-20, 30, -20, 20);
+        PlanRequests.PlanInput in = input(ORIGIN, new Cell(13, 64, 4), WalkRules.OPEN.withOnFootFirst(), held(DIRT, 30));
+        PlanRequests.Built b = PlanRequests.search(in, Long.MAX_VALUE);
+        assertEquals("reached", b.planner().advance(0, 0).status(), "the search comes back finished");
+        assertEquals(plan(in).cost(), search(in).cost(), 1e-6);
+    }
+
+    @Test
+    void aWalkThatDoesNotAskForItIsSearchedAsBefore() {
+        flatFloor(-20, 30, -20, 20);
+        PlanRequests.PlanInput in = input(ORIGIN, new Cell(13, 64, 4), WalkRules.OPEN, held(DIRT, 30));
+        assertEquals("searching", PlanRequests.search(in, Long.MAX_VALUE).planner().advance(0, 0).status());
+    }
+
+    @Test
+    void whereAnEditMayShortenTheWayTheFullSearchDecides() {
+        // a way round the wall is there, eleven blocks off to the side; through it is far shorter
+        flatFloor(-2, 8, -2, 12);
+        world.fill(new Box(new Cell(3, 64, -2), new Cell(3, 66, 10)), DIRT);
+        PlanRequests.PlanInput in = input(ORIGIN, new Cell(6, 64, 0), WalkRules.OPEN.withOnFootFirst(), Inventory.empty(36));
+        assertEquals("searching", PlanRequests.search(in, Long.MAX_VALUE).planner().advance(0, 0).status());
+        assertFalse(search(in).steps().isEmpty());
+    }
+
+    @Test
+    void aGoalThatOnlyAnEditReachesIsStillReached() {
+        world.fill(new Box(new Cell(-1, 60, 0), new Cell(8, 63, 0)), STONE);
+        world.fill(new Box(new Cell(3, 64, 0), new Cell(3, 65, 0)), STONE);
+        PlanRequests.PlanInput in = input(ORIGIN, new Cell(6, 64, 0), WalkRules.OPEN.withOnFootFirst(), Inventory.empty(36));
+        assertEquals(plan(in).route(), search(in).route());
+    }
+
     private static boolean passesThrough(RoutePlanner.Result r, int x, int z) {
         return r.route().stream().anyMatch(n -> n.x() == x && n.z() == z);
     }
