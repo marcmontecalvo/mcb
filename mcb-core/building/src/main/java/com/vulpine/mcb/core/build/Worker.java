@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.trees.Fell;
 import com.vulpine.mcb.core.trees.Tree;
@@ -119,6 +120,12 @@ final class Worker implements Route {
     private String stopReason;
     private long idleTicks;
     private Crew.Work idleWork;
+    /** Nothing to do for this long: it goes and waits with the others at the meeting point, once until it has worked again. */
+    static final int GATHER_AFTER = 100;
+    private boolean gathered, toMeeting;
+    /** What there was for it as it left for the meeting point, and the work that was last compared with. */
+    private Set<Cell> meetingLeft = Set.of();
+    private Crew.Work meetingWork;
     private Assignment idleAssignment;
     private Cell idleFeet;
     /** The cells its box met when it went idle: nudged over the edge of a cell something goes in, it decides again. */
@@ -276,6 +283,7 @@ final class Worker implements Route {
         if (!owesThought) decidedUntil = tick;
         crew.moving(id, walking());
         crew.active(id, busy() && !away);
+        crew.askThrough(id);
         stats.count(use);
         if (use == WorkerStats.Use.IDLE) stall.waited();
         if (owesThought && !outOfWork) return use;
@@ -551,7 +559,7 @@ final class Worker implements Route {
         if (action != null) {
             if (action.status() == Action.Status.RUNNING) {
                 if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
-                if (walkPointless(tick) || walkCutOff() || walkStandTaken()) {
+                if (walkPointless(tick) || walkCutOff() || walkStandTaken() || calledBack(tick)) {
                     abandoned = true;
                     body.cancel();
                     return WorkerStats.Use.WALK;
@@ -649,7 +657,44 @@ final class Worker implements Route {
         if (!outOfWork || pickUp != null || stopReason != null) return use;
         if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
         Drop any = crew.fallen.claim(id, body.pose(), tick, carries());
-        return any == null ? use : startPickUp(crew.fallen, any, tick);
+        if (any != null) return startPickUp(crew.fallen, any, tick);
+        boolean waits = use == WorkerStats.Use.IDLE && idleTicks >= GATHER_AFTER && !String.valueOf(stats.task).startsWith("waiting_for");
+        return waits && !gathered && !shutInNow ? gather(use, tick) : use;
+    }
+
+    /**
+     * A body with nothing to do and nothing to pick up walks to where the others wait ({@link Crew#meetingStand}), as a
+     * player does: one that stops where its last block was stares at a wall on the roof as if it were broken, and stands in
+     * the way there. It puts nothing up to get there, and turns back for work.
+     */
+    private WorkerStats.Use gather(WorkerStats.Use idle, long tick) {
+        gathered = true;
+        Cell feet = body.pose().cell(), stand = crew.meetingStand(id, feet, tick);
+        if (stand == null) return idle;
+        meetingWork = crew.work(tick);
+        meetingLeft = forIt(meetingWork, tick);
+        toMeeting = true;
+        WorkerStats.Use use = walk(new Scout.Walk(Zones.zoneOf(crew.board.template(), stand),
+            new WorkReach.Spot(stand, Math.sqrt(feet.distanceSquared(stand)), List.of()), List.of()), tick);
+        gathered = true;
+        if (action == null) toMeeting = false;
+        return use;
+    }
+
+    /** The cells of the work this body could do now. A door it opens on its way out is no such work: turning back to shut it, it never gets outside. */
+    private Set<Cell> forIt(Crew.Work work, long tick) {
+        Assignment a = crew.supplies.assignment(work, tick);
+        return open(work, tick).stream().filter(t -> t.kind() != BuildTask.Kind.USE).filter(t -> crew.supplies.mine(a, t, id) || crew.supplies.canHelp(a, t, id))
+            .map(BuildTask::cell).collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** On its way to the meeting point: something for it to do has turned up since it left. */
+    private boolean calledBack(long tick) {
+        if (!toMeeting || abandoned) return false;
+        Crew.Work work = crew.work(tick);
+        if (work == meetingWork) return false;
+        meetingWork = work;
+        return !meetingLeft.containsAll(forIt(work, tick));
     }
 
     /** What there is room for in its bag; in a house whose crew has always gone for all of it, anything. */
@@ -664,6 +709,7 @@ final class Worker implements Route {
         idleWork = null;
         idleAvoids = Set.of();
         idleShareDone = false;
+        gathered = false;
         setOutWith = body.inventory().counts();
         WalkRules rules = crew.walkRules(tick);
         // a scaffold is not worth the ones a way to it would take, which come down on the same ledges again
@@ -1180,6 +1226,7 @@ final class Worker implements Route {
     private void setOut(Cell to, long tick) {
         WalkRules rules = crew.walkRules(tick);
         if (Pillars.climbed(crew, id, walk.spot().stand()) != null) rules = Pillars.rules(crew, body.inventory(), rules);
+        if (toMeeting) rules = rules.withReserved(body.inventory().counts());
         action = body.goTo(Goal.standOn(to), rules.withPurpose(WalkPurpose.BUILD));
         if (action.status().terminal()) settle(tick);
     }
@@ -1339,6 +1386,7 @@ final class Worker implements Route {
         startPose = body.pose();
         way.begin(crew.board.version());
         setOutWith = body.inventory().counts();
+        gathered = false;
         stats.task = what;
         idleWork = null;
         idleAvoids = Set.of();
@@ -1359,7 +1407,8 @@ final class Worker implements Route {
         action = null;
         boolean ok = a.status() == Action.Status.DONE;
         // called off because somebody else, a person say, did what it was for or closed the way: no failure of this body
-        boolean calledOff = abandoned && !ok;
+        boolean calledOff = (abandoned || toMeeting) && !ok; // nor does it matter that it waits elsewhere
+        toMeeting = false;
         Cell target;
         if (op.equals(StallWatch.WALK)) {
             if (nextLeg(a, ok, tick)) return;

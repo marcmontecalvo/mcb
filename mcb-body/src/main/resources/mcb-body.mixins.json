@@ -7,6 +7,7 @@
     "GameModeObserverMixin",
     "InteractionObserverMixin",
     "BlockChangeMixin",
+    "MenuCloseMixin",
     "KnownMoveMixin",
     "RocketLifetimeAccessor",
     "WindChargeInvoker"

@@ -71,9 +71,7 @@ final class Planning {
         RoutePlanner planner = w.planner;
         w.planner = null;
         if (w.next != null) {
-            // The place moved on while this searched: its route is for somewhere nobody wants to go now.
-            w.turn(f.tick);
-            w.again = true;
+            overtaken(w, f, r);
             return;
         }
         w.lastPlan = r.status();
@@ -111,6 +109,35 @@ final class Planning {
             default -> deadEnd(w, f, r, planner);
         }
     }
+
+    /** A place that moved no further than this from where a route ends is where it leads, more or less, in blocks and as a share of the way there. */
+    private static final double NEARBY = 8, NEARBY_SHARE = 0.25;
+
+    /**
+     * The place moved on while this searched. When it is still about where the route ends the body walks it, the way on from its
+     * end searched meanwhile; else it plans again. Somebody who walks on faster than each search takes would have the body stand
+     * there for good (8 seconds in a pond, December 30), so after one search for nothing any route that ends nearer them is walked.
+     */
+    private void overtaken(Walk w, Frame f, RoutePlanner.Result r) {
+        boolean leads = !w.staging && r.status().equals("reached") && r.route().size() > 1;
+        double left = leads ? distance(r.route().getLast(), w.next.centre()) : 0, whole = f.pose.distanceTo(w.next.centre());
+        leads &= left <= nearby(whole) || w.overtaken > 0 && left < whole;
+        w.head(f.tick);
+        if (leads && !env.settled(w.goal, f) && w.ends.read(env, w, f)) {
+            w.overtaken = 0;
+            w.lastPlan = r.status();
+            w.probe = null;
+            if (follow(w, f, r, null)) w.feed = w.feed.cutAt(w.feed.nodes().size() - 1);
+            return;
+        }
+        w.overtaken++;
+        w.replan();
+    }
+
+    /** How far a place so many blocks away may move and still be about where it was. */
+    static double nearby(double away) { return Math.max(NEARBY, away * NEARBY_SHARE); }
+
+    static double distance(Node n, Cell c) { return Math.sqrt(Math.pow(n.x() - c.x(), 2) + Math.pow(n.y() - c.y(), 2) + Math.pow(n.z() - c.z(), 2)); }
 
     /** The cell is in the way of a body that steps off {@code start}, or under it there. */
     private static boolean touches(Node start, Cell c) {

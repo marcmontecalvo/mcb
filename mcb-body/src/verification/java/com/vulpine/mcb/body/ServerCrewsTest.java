@@ -130,6 +130,7 @@ public final class ServerCrewsTest {
     public static void main(String[] args) throws IOException {
         new ServerCrewsTest().attaching();
         new ServerCrewsTest().eyes();
+        new ServerCrewsTest().person();
         new ServerCrewsTest().assigning();
         new ServerCrewsTest().otherCrew();
         new ServerCrewsTest().jobStock();
@@ -155,6 +156,19 @@ public final class ServerCrewsTest {
         dims.put("b", null);
         tick();
         check(crews.crews().dimensionOf("b").isEmpty(), "and one with no player");
+    }
+
+    /** What a person leaves in a chest goes to the crews that build beside it, in that dimension, and to nobody else. */
+    private void person() {
+        stock("red", OVER);
+        stock(Crews.DEFAULT, OVER).welcome("house", CHEST::equals);
+        crews.personLeft(OVER, CHEST, Map.of(STONE, 5), 7, "Ann");
+        crews.personLeft(NETHER, CHEST, Map.of(STONE, 9), 7, "Ann");
+        crews.personLeft(OVER, BARREL, Map.of(STONE, 9), 7, "Ann");
+        check(stock(Crews.DEFAULT, OVER).container(CHEST).orElseThrow().contents().equals(Map.of(STONE, 5)), "the crew that builds there knows it");
+        check(stock("red", OVER).container(CHEST).isEmpty(), "another crew does not");
+        check(stock(Crews.DEFAULT, NETHER).container(CHEST).isEmpty(), "nor does another dimension");
+        check(stock(Crews.DEFAULT, OVER).container(BARREL).isEmpty(), "a chest away from the build stays the person's");
     }
 
     /** Every container op writes to the crew of the body that did it, in the dimension it did it in. */

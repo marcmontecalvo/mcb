@@ -83,7 +83,8 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Body keeper in the mod: spawn, dress, guard, death and respawn | Live |
 | Jobs, place book and team book in Java | Live |
 | In-game chat, in the mod | Live, on a test server with scripted players. Calls to a team: live, given by a bot through `/mcb ask` |
-| MCP and HTTP API and intents, still in Python | Live. The checks that need a player are owed ([#81](https://github.com/marcmontecalvo/mcb/issues/81)) |
+| MCP and HTTP API and intents, still in Python | Live |
+| The everyday orders (come, follow, stay, guard, give, fetch, store, resume), after a death, a restart and without the model | Live, with a scripted player (`scripts/check-companion-orders.py`) |
 
 ## Lab
 

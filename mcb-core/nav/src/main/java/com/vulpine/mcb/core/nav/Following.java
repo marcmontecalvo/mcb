@@ -461,6 +461,19 @@ final class Following {
         return true;
     }
 
+    /**
+     * The way round something leads away from the place at first: it is walked on all the same when the place only moved on from
+     * {@code was} and the way ends nearer it than the body is; the way on from there is planned as after any route cut short. False,
+     * nothing changed, when not.
+     */
+    boolean goesOn(Walk w, Frame f, Cell was) {
+        Cell place = w.destination().centre();
+        if (Math.sqrt(was.distanceSquared(place)) > Planning.nearby(f.pose.distanceTo(place))) return false;
+        if (w.feed.nodes().size() < 2 || Planning.distance(w.feed.last(), place) >= f.pose.distanceTo(place)) return false;
+        w.feed = w.feed.cutAt(w.feed.nodes().size() - 1);
+        return true;
+    }
+
     /** One planner over the live world for every edge one tick asks about: its cell cache is read once. */
     static java.util.function.BiPredicate<Node, Node> holds(PlanRequests.PlanInput input) {
         RoutePlanner[] planner = {null};
@@ -495,7 +508,7 @@ final class Following {
                 if (w.cleared && clearedScaffoldShaft(w, f, edge, w.from + s.nextIndex() - 1)) return;
                 // Another body standing in the way says nothing against the edge: leave it out of this walk only.
                 w.edges.excludeForNow(edge[0], edge[1]);
-                w.hindered(GoToAction.BODY_IN_WAY);
+                w.heldUp(w.from + s.nextIndex() - 1);
             }
         } else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();

@@ -13,12 +13,14 @@ import com.vulpine.mcb.core.orders.Commands;
 import com.vulpine.mcb.core.orders.OrderDesk;
 import com.vulpine.mcb.core.orders.Refused;
 import com.vulpine.mcb.core.orders.World;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Type;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class ServerOrders implements World {
     static final String CONFIG = "mcb.companion.config";
     private static final long ANSWER_S = 5;
+    /** Materials to a chest, but these a player keeps on them. */
+    private static final java.util.Set<String> KEEPS = java.util.Set.of("minecraft:arrow", "minecraft:spectral_arrow", "minecraft:torch",
+            "minecraft:totem_of_undying", "minecraft:ender_pearl", "minecraft:wind_charge", "minecraft:firework_rocket", "minecraft:water_bucket",
+            "minecraft:bucket");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
     private static final Type JSON_MAP = new TypeToken<Map<String, Object>>() { }.getType();
 
@@ -127,21 +133,11 @@ final class ServerOrders implements World {
     }
 
     @Override public JsonArray chests(String bot, List<Double> near, int blocks) {
-        var level = present(bot).level();
-        var here = net.minecraft.core.BlockPos.containing(near.get(0), near.get(1), near.get(2));
-        var found = new java.util.ArrayList<net.minecraft.core.BlockPos>();
-        for (int x = here.getX() - blocks >> 4; x <= here.getX() + blocks >> 4; x++) for (int z = here.getZ() - blocks >> 4; z <= here.getZ() + blocks >> 4; z++) {
-            var chunk = level.getChunkSource().getChunkNow(x, z);
-            if (chunk == null) continue;
-            chunk.getBlockEntities().forEach((pos, entity) -> {
-                boolean chest = entity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity || entity instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity
-                        || entity instanceof net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
-                if (chest && pos.distSqr(here) <= (double) blocks * blocks) found.add(pos.immutable());
-            });
-        }
-        found.sort(java.util.Comparator.comparingDouble((net.minecraft.core.BlockPos pos) -> pos.distSqr(here)).thenComparing(java.util.Comparator.naturalOrder()));
+        var here = new Cell((int) Math.floor(near.get(0)), (int) Math.floor(near.get(1)), (int) Math.floor(near.get(2)));
         var out = new JsonArray();
-        for (var pos : found.subList(0, Math.min(found.size(), BuildJobs.MAX_CHESTS))) out.add(GSON.toJsonTree(List.of(pos.getX(), pos.getY(), pos.getZ())));
+        LiveChests.near(present(bot).level(), new Box(here, here), blocks).stream()
+                .sorted(Comparator.comparingLong(here::distanceSquared).thenComparing(Comparator.naturalOrder())).limit(BuildJobs.MAX_CHESTS)
+                .forEach(c -> out.add(GSON.toJsonTree(List.of(c.x(), c.y(), c.z()))));
         return out;
     }
 
@@ -216,10 +212,52 @@ final class ServerOrders implements World {
         return GSON.toJsonTree(hub.places().listAll(body(bot).bodyId(), dimension).stream().map(PlaceOps::describe).toList()).getAsJsonArray();
     }
 
-    @Override public JsonObject remember(String bot, String name, JsonArray cell) {
+    @Override public String dimension(String name) {
+        var there = hub.server().getPlayerList().getPlayerByName(name);
+        return there == null ? null : LiveWorlds.name(there.level());
+    }
+
+    /** What a deposit takes when nobody names the items, less what is kept for a fight, a walk or a night. */
+    @Override public Map<String, Integer> spare(String bot) {
+        var player = present(bot);
+        var out = new java.util.TreeMap<String, Integer>();
+        var bag = player.getInventory();
+        for (int slot = 0; slot < 36; slot++) {
+            var stack = bag.getItem(slot);
+            // one of its own kind (a name, an enchantment, a potion, a full shulker box) is nobody's plain material
+            if (stack.isEmpty() || stack.isDamageableItem() || !stack.getComponentsPatch().isEmpty()) continue;
+            String item = BodyGear.id(stack);
+            if (KEEPS.contains(item) || item.endsWith("_bed") || com.vulpine.mcb.core.item.ItemFacts.vanilla().nutrition(item) > 0) continue;
+            out.merge(item, stack.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
+    @Override public void keep(String bot, JsonObject order) {
+        hub.tender().book().order(called(bot), order == null ? null : GSON.fromJson(order, JSON_MAP));
+    }
+
+    @Override public JsonObject kept(String bot) {
+        var order = hub.tender().book().order(called(bot));
+        return order == null ? null : GSON.toJsonTree(order).getAsJsonObject();
+    }
+
+    /** A companion's name as the book has it, which knows only one spelling. */
+    private String called(String bot) {
+        var body = hub.companion(bot);
+        return body == null ? bot : body.name();
+    }
+
+    @Override public boolean forget(String bot, String name) {
+        String here = LiveWorlds.name(present(bot).level()), id = body(bot).bodyId();
+        var place = hub.places().findAnywhere(id, here, name);
+        return place != null && hub.places().remove(id, place.dimension(), name);
+    }
+
+    @Override public JsonObject remember(String bot, String name, JsonArray cell, String dimension) {
         var player = present(bot);
         var at = cell == null ? BodyRuntime.feet(player) : new Cell(cell.get(0).getAsInt(), cell.get(1).getAsInt(), cell.get(2).getAsInt());
-        return GSON.toJsonTree(PlaceOps.describe(hub.places().set(body(bot).bodyId(), LiveWorlds.name(player.level()), name, at, "named"))).getAsJsonObject();
+        return GSON.toJsonTree(PlaceOps.describe(hub.places().set(body(bot).bodyId(), dimension == null ? LiveWorlds.name(player.level()) : dimension, name, at, "named"))).getAsJsonObject();
     }
 
     @Override public JsonObject tactic(String bot, JsonObject next, String by) {

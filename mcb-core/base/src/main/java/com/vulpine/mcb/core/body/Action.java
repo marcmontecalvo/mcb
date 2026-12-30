@@ -88,6 +88,14 @@ public interface Action {
     }
 
     /**
+     * For a walk that somebody stands in the way of: the cells of the rest of its way, the nearest first, from when it gave
+     * up waiting for them until it is past. Whoever sent the walk asks its own bodies to leave them. Empty for every other action.
+     */
+    default List<Cell> heldUp() {
+        return List.of();
+    }
+
+    /**
      * For a container action, the container's contents by {@link com.vulpine.mcb.core.item.ItemKey} once it settled
      * (what the supply ledger learns); empty for every other action.
      */

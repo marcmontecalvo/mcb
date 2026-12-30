@@ -65,6 +65,8 @@ public final class CrewStock {
     private final CrewStations stations = new CrewStations(this::world);
     private final CrewFurnaces furnaces = new CrewFurnaces(this::world);
     private final Sightings sightings = new Sightings(this::world);
+    /** Per job, the cells where a chest that a person fills is meant for it ({@link #welcome}). Not saved: a job says it again. */
+    private final Map<String, Predicate<Cell>> welcomes = new TreeMap<>();
     /** Counts the times a container was added to the stock or removed from it, however it came about. */
     private long cells;
 
@@ -127,6 +129,25 @@ public final class CrewStock {
         if (other.isEmpty() && single(c)) singles.add(k);
         else singles.remove(k);
         other.ifPresent(o -> mate(k, k.equals(c) ? o : c));
+    }
+
+    /** A chest a person fills where {@code place} says is meant for {@code job}, until {@link #farewell}: the crew learns of it. */
+    public void welcome(String job, Predicate<Cell> place) {
+        welcomes.put(job, place);
+    }
+
+    public void farewell(String job) {
+        welcomes.remove(job);
+    }
+
+    /**
+     * {@code person} closed the container at {@code c} with this in it. The crew knows it as if one of its bots had looked,
+     * but only where a job welcomes it: what a person keeps elsewhere is theirs. Whether the crew took note.
+     */
+    public boolean left(Cell c, Map<String, Integer> contents, long tick, String person) {
+        if (welcomes.values().stream().noneMatch(place -> place.test(c))) return false;
+        observe(c, contents, tick, person);
+        return true;
     }
 
     /**

@@ -78,6 +78,8 @@ JOB_FIELDS = (
     "result",
     "error",
 )
+# what the mod goes on with when a bot is back
+LASTING = frozenset({"build", "follow", "guard"})
 PROGRESS_FIELDS = ("stage", "done", "total", "detail")
 # body states the mod brings the body back from (CompanionKeeper's GONE)
 GONE_STATES = frozenset({"dead", "disconnected_or_dead", "spawn_timeout"})
@@ -157,12 +159,12 @@ class Host:
 
     def shutdown(self, timeout: float = 30.0, *, keep_builds: bool = False) -> None:
         """End what the bot does and stop the worker, which takes the body out (a
-        logout that saves) before it closes the bridge. ``keep_builds``: a build under
-        way is not ended. The mod sets it aside as the body leaves and goes on with it
-        when the bot is back."""
+        logout that saves) before it closes the bridge. ``keep_builds``: a build,
+        a follow or a guard under way is not ended. The mod sets it aside as the body
+        leaves and goes on with it when the bot is back."""
         with self._cond:
             self._keep_body_job = keep_builds and any(
-                job["intent"] == "build" and job["state"] == "running"
+                job["intent"] in LASTING and job["state"] == "running"
                 for job in self._jobs.values()
             )
         self._stopping.set()

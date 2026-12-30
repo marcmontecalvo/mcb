@@ -149,6 +149,8 @@ public final class BodyHub implements AutoCloseable {
         var gates = Gates.of(portals, worlds::feed).with(new Gates.Yard(worlds::feed, builds::create, worlds::portals));
         jobHub.register(PortalJob.KIND, PortalJob.factory(players, places, gates));
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places, gates));
+        jobHub.register(com.vulpine.mcb.core.companion.GiveJob.KIND,
+                com.vulpine.mcb.core.companion.GiveJob.factory(players, places, gates, GamePack.vanilla()::tag));
         jobHub.register(FollowJob.KIND, FollowJob.factory(players, gates));
         jobHub.register(FollowJob.GUARD, FollowJob.guards(players, places, gates));
         var jobBodies = this.jobBodies = new JobBodies();
@@ -161,6 +163,11 @@ public final class BodyHub implements AutoCloseable {
         var world = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
         this.placesFile = new ServerBook(world.resolve(ServerBook.PLACES), places::save, places::load);
         placesFile.load();
+        places.forgetOwners(owner -> owner.startsWith("body-")); // filed under an id of an earlier session, before they went by name
+        places.owners(id -> {
+            var body = bodies.get(id);
+            return body == null || body.name() == null ? id : body.name();
+        });
         places.onChange(placesFile::save);
         var portalsFile = new ServerBook(world.resolve(ServerBook.PORTALS), portals::save, portals::load);
         portalsFile.load();
@@ -857,6 +864,8 @@ public final class BodyHub implements AutoCloseable {
 
     PlaceBook places() { return places; }
 
+    CompanionTender tender() { return tender; }
+
     /** A companion's body became ready: where it stands is its home when it has none in this dimension yet. */
     void appeared(BodyRuntime engine, String dimension, com.vulpine.mcb.core.world.Cell feet) {
         if (bodies.companions().contains(engine.bodyId())) PlaceOps.recordHome(places, engine.bodyId(), dimension, feet);
@@ -892,6 +901,22 @@ public final class BodyHub implements AutoCloseable {
     BodyRuntime companion(String name) {
         var body = bodyNamed(name);
         return body != null && companion(body) ? body : null;
+    }
+
+    /** What the companions carry, by item, for a command's tab completion. */
+    static List<String> carriedNames() {
+        var hub = active;
+        return hub == null ? List.of() : hub.companionsHere().stream().map(hub::companion).filter(java.util.Objects::nonNull)
+                .flatMap(body -> BodyLook.counts(body.snapshot().get("body") instanceof Map<?, ?> state ? state.get("inventory") : null).keySet().stream())
+                .map(item -> item.replaceFirst("^minecraft:", "")).distinct().sorted().toList();
+    }
+
+    /** The places the companions know, for a command's tab completion. */
+    static List<String> placeNames() {
+        var hub = active;
+        return hub == null ? List.of() : hub.companionsHere().stream().map(hub::companion).filter(java.util.Objects::nonNull)
+                .flatMap(body -> hub.places.listAll(body.bodyId(), com.vulpine.mcb.core.companion.CompanionBook.OVERWORLD).stream())
+                .map(PlaceBook.Place::name).distinct().sorted().toList();
     }
 
     /** The companions' names, for a command's tab completion. */
@@ -1049,6 +1074,15 @@ public final class BodyHub implements AutoCloseable {
         if (hub == null || player == null) return false;
         for (var body : hub.bodies.all()) if (body.owns(player)) return true;
         return false;
+    }
+
+    /** A player closes the menu they have open. What a person leaves in a chest is for the crews that build beside it to know. */
+    public static void closing(ServerPlayer player) {
+        var hub = active;
+        if (hub == null || !hub.server.isSameThread() || player.containerMenu == player.inventoryMenu || owns(player)) return;
+        LiveChests.open(player).ifPresent(box -> hub.crews.personLeft(LiveWorlds.name(player.level()), box.cell(),
+                ServerCrews.totals(BodyContainer.contents(player, player.containerMenu, box.slots())), hub.server.getTickCount(),
+                player.getGameProfile().name()));
     }
 
     /** Interaction packets and results for this mod's own bodies only. */

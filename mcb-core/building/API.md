@@ -156,7 +156,8 @@ teammate is still at work; once per idle stretch, again after it has worked or t
 | `rules.*`, `scaffold.*`, `site.*` | pure rule functions (block facts, gate, zones; scaffold stability, towers, bridges, cleanup; site fill and cut), tested against the frozen goldens (`mcb-core/golden/README.md`) |
 
 Two more types are used by the mod: `rules.States` (what a blockstate is, what it needs, and how a template state compares
-with a live one) and `Restock` (the host's way of gathering a material the crew's chests lack; the mod implements it as a gather run). Other public types not named on this page are parts
+with a live one) and `Restock` (the host's way of gathering a material the crew's chests lack; the mod implements it as a gather run). `ChestView` (`BuildContext.withChests`) tells which chests stand
+near the site: a crew short of something asks it every 200 ticks and takes on those that are neither the template's nor another job's; without one it knows only the chests it was told of. Other public types not named on this page are parts
 of the build job, public only because its packages share them. Don't call them from another unit.
 
 Trees and felling one are the `trees` unit (`trees/API.md`); `Felling` shares the site's trees out by `Tree.claim()`.

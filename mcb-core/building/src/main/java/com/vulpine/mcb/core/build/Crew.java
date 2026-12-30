@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
@@ -54,6 +55,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -106,6 +108,13 @@ final class Crew {
     final Deferrals deferrals = new Deferrals();
     /** The way each body that found its stand held by another means to walk: what stands on it makes room. */
     private final Map<String, Set<Cell>> wants = new HashMap<>();
+    /** The last walk of each body, and the way it was last held up on that the others were asked to leave. */
+    private final Map<String, Action> walks = new HashMap<>();
+    private final Map<String, List<Cell>> askedThrough = new HashMap<>();
+    /** How far round the chest the idle ones stand, and how far off nobody walks there only to wait. */
+    private static final int MEETING = 4, MEETING_FAR = 48;
+    /** So many steps ahead a body looks for somebody it would shove off a narrow way. */
+    private static final int NEXT_STEPS = 4;
     /**
      * For each body, the stands its walks for no cell (stepping off a cell, surveying) failed to reach, with the
      * board version they failed at: no such walk asks for the stand again until a block changes.
@@ -118,6 +127,7 @@ final class Crew {
     final Haul haul;
     final DigIns digIns;
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
+    private final LastWays lastWays = new LastWays(this);
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -824,6 +834,12 @@ final class Crew {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
             pool = new Pool(pool.version(), left, pool.needs(), pool.needScaffoldItem());
+        }
+        if (phase == Phase.DETAILS && !towersPending(deferred, tick)) {
+            List<Cell> spare = new ArrayList<>(lastWays.spare(TaskSource.left(pool, plan, deferred::contains).stream()
+                .filter(c -> !board.scaffolds().containsKey(c)).toList(), held));
+            for (BuildTask t : pool.tasks()) spare.remove(t.cell());
+            pool = TaskSource.with(pool, spare);
         }
         // the column beside a floating cell is in the pool only while no tower is to come, and so are the details: counted as they
         // come and go, they would call back the towers nobody could put up, which take them out of the pool again, and so on for ever
@@ -1543,6 +1559,7 @@ final class Crew {
         out.add(ledger().reservations(tick).stream().map(r -> List.of(r.body(), r.cell(), r.item(), r.count())).toList());
         out.add(supplies.waitsForChest(self, tick));
         out.add(supplies.old(tick));
+        out.add(supplies.mayLookRound(tick));
         out.add(wantedByOthers(self));
         out.add(Set.copyOf(moving)); // a door held shut for a body under way is let go when it stops
         out.add(Set.copyOf(active));
@@ -1573,6 +1590,70 @@ final class Crew {
     /** {@code self} cannot walk to its work while another body stands on {@code way}: the cells are asked to be left. */
     void want(String self, Set<Cell> way) {
         wants.put(self, Set.copyOf(way));
+    }
+
+    /** The walk the job last sent the body on, whatever for. */
+    void sent(String self, Action walk) {
+        walks.put(self, walk);
+    }
+
+    /**
+     * Somebody stands in the way of the body's walk: the crew is asked to leave the way, as a player says "let me
+     * through". A builder with nothing to do stood on a ledge for two minutes in front of the one who had the last block
+     * and waited for it there. Beside the next steps nobody stays either: from there one is still shoved off a ledge.
+     */
+    void askThrough(String self) {
+        Action walk = walks.get(self);
+        List<Cell> way = walk == null || walk.status().terminal() ? List.of() : walk.heldUp();
+        if (way.equals(askedThrough.getOrDefault(self, List.of()))) return;
+        askedThrough.put(self, way);
+        if (way.isEmpty()) return;
+        Set<Cell> free = new HashSet<>(way);
+        for (Cell c : way.subList(0, Math.min(NEXT_STEPS, way.size()))) {
+            for (int[] d : SIX) if (d[1] == 0) free.add(c.offset(d[0], 0, d[2]));
+        }
+        free.addAll(bodiesOn(self, List.copyOf(free))); // who has only the head in the way is asked by the feet
+        want(self, free);
+    }
+
+    /**
+     * Where a body with nothing to do waits with the others, as players stand together by the chests: a free spot on the
+     * ground a few steps from the material chest nearest the house, clear of the house and of anybody's way. Null when it is
+     * there already, and when there is no such chest within {@link #MEETING_FAR}.
+     */
+    Cell meetingStand(String self, Cell feet, long tick) {
+        Box house = BuildBoard.box(board.template());
+        List<Cell> unreachable = supplies.unreachableChests();
+        Cell chest = ledger().containers().stream().map(CrewStock.Container::cell)
+            .filter(c -> house.near(c, Supplies.HERE) && board.index(c) < 0 && !unreachable.contains(c))
+            .min(Comparator.comparingLong((Cell c) -> outside(house, c)).thenComparing(Comparator.naturalOrder())).orElse(null);
+        if (chest == null || flat(chest, feet) > MEETING_FAR) return null;
+        if (wide() && Trips.far(feet, chest)) return null; // from the floors of a tower nobody goes down to wait
+        if (flat(chest, feet) <= MEETING + 1 && Math.abs(chest.y() - feet.y()) <= 1) return null;
+        Set<Cell> taken = taken(self, tick), wanted = wantedByOthers(self);
+        List<Cell> stands = new ArrayList<>();
+        for (int x = -MEETING; x <= MEETING; x++) {
+            for (int z = -MEETING; z <= MEETING; z++) {
+                if (Math.max(Math.abs(x), Math.abs(z)) < 2) continue; // whoever comes for materials gets to the chest
+                for (int y = -1; y <= 1; y++) {
+                    Cell c = chest.offset(x, y, z);
+                    boolean under = c.x() >= house.min().x() && c.x() <= house.max().x() && c.z() >= house.min().z() && c.z() <= house.max().z();
+                    if (!under && !taken.contains(c) && !wanted.contains(c) && reach().world().standable(c)) stands.add(c);
+                }
+            }
+        }
+        return stands.stream().min(Comparator.comparingLong((Cell c) -> chest.distanceSquared(c))
+            .thenComparing(Comparator.comparingLong((Cell c) -> feet.distanceSquared(c))).thenComparing(Comparator.naturalOrder())).orElse(null);
+    }
+
+    private static int flat(Cell a, Cell b) {
+        return Math.max(Math.abs(a.x() - b.x()), Math.abs(a.z() - b.z()));
+    }
+
+    /** How far out from the house the cell is, squared. */
+    private static long outside(Box house, Cell c) {
+        return c.distanceSquared(new Cell(Math.clamp(c.x(), house.min().x(), house.max().x()),
+            Math.clamp(c.y(), house.min().y(), house.max().y()), Math.clamp(c.z(), house.min().z(), house.max().z())));
     }
 
     /** The cells other bodies ask to have left free. */

@@ -57,6 +57,8 @@ public final class CarpetBodyAdapter {
     private boolean using;
     private boolean guardInteractions;
     private boolean keepState;
+    /** Blocks a tick: more than a body bobs in water, less than one falls into it with. */
+    private static final double TREADS = 0.2;
     private GameType mode = GameType.SURVIVAL; // what the body plays in; decided at the spawn
     /**
      * The entity this adapter spawned, bound on first sight. A later body by the same name (the
@@ -165,6 +167,14 @@ public final class CarpetBodyAdapter {
         return movedSqr > carried * carried;
     }
 
+    /**
+     * Set down for good, as far as one tick shows. A body in water treads it: it bobs and never stands, and one that had to stand
+     * still first heard no order for as long as it swam (December 30). There, falling no more is enough.
+     */
+    static boolean still(double movedSqr, boolean stands, boolean inWater) {
+        return stands ? movedSqr < 1e-8 : inWater && movedSqr < TREADS * TREADS;
+    }
+
     public String pollReady() {
         var player = player();
         if (retired) {
@@ -188,7 +198,7 @@ public final class CarpetBodyAdapter {
             ready = false; stableTicks = 0;
         }
         if (ready) { lastPosition = position; return "ready"; }
-        if (lastPosition != null && position.distanceToSqr(lastPosition) < 1e-8 && (player.onGround() || player.isCreative())) {
+        if (lastPosition != null && still(position.distanceToSqr(lastPosition), player.onGround() || player.isCreative(), player.isInWater())) {
             stableTicks++;
         } else stableTicks = 0;
         lastPosition = position;

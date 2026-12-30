@@ -346,8 +346,48 @@ class OrderDeskTest {
     }
 
     @Test
+    void somethingToBringIsGatheredAndHandedOver() {
+        ok(OWNER, "gather", "{'item':'dirt','count':4,'bring':true}");
+        assertEquals(List.of("gather", "give"), world.started.stream().map(job -> Json.text(job, "kind")).toList());
+        assertEquals("queue", Json.text(world.started.getLast(), "when"));
+        assertEquals("Owner", Json.text(world.started.getLast(), "player"));
+        assertEquals("bring needs a player who asks; give it to them with give", no(Actor.API, "gather", "{'item':'dirt','count':4,'bring':true}"));
+        assertEquals("give needs a player", no(Actor.API, "give", "{'item':'dirt'}"));
+        String key = "k";
+        desk.call(OWNER, "MCBot", "gather", json("{'item':'dirt','count':4,'bring':true}"), key);
+        desk.call(OWNER, "MCBot", "gather", json("{'item':'dirt','count':4,'bring':true}"), key);
+        assertEquals(4, world.started.size());
+    }
+
+    @Test
+    void handingOverSaysWhatWasGiven() {
+        ok(OWNER, "give", "{'item':'dirt','count':4}");
+        world.job("j-1", "DONE", "{'given':{'minecraft:dirt':3}}");
+        look();
+        assertEquals(json("{'player':'Owner','given':{'minecraft:dirt':3}}"), job("j-1").get("result"));
+        ok(OWNER, "give", "{'item':'dirt'}");
+        world.job("j-2", "FAILED", "{'reason':'nothing_to_give'}");
+        look();
+        assertEquals("I have no dirt to give", Json.text(job("j-2"), "error"));
+    }
+
+    @Test
+    void puttingAwayIsADeliveryOfWhatItHolds() {
+        world.base = json("{'h':[1,2,3]}").getAsJsonArray("h");
+        world.spare = java.util.Map.of("minecraft:dirt", 12);
+        ok(OWNER, "store", "{}");
+        var job = world.started.getLast();
+        assertEquals("gather", Json.text(job, "kind"));
+        assertEquals(json("{'minecraft:dirt':12}"), job.get("want"));
+        assertEquals(json("{'base':[1,2,3]}"), job.get("deliver"));
+        world.job("j-1", "FAILED", "{'reason':'stuck'}");
+        look();
+        assertEquals("I could not put everything away (stuck)", Json.text(job("j-1"), "error"));
+    }
+
+    @Test
     void statusHoldsWhatAModelAsksFor() {
-        assertEquals(Set.of("bot", "health", "job", "queue", "last_failure", "defense", "sleeping", "tactic", "explanation"), ok(KID, "status", "{}").keySet());
+        assertEquals(Set.of("bot", "health", "food", "inventory", "job", "queue", "last_failure", "defense", "sleeping", "tactic", "explanation"), ok(KID, "status", "{}").keySet());
     }
 
     // ---- the rest
@@ -482,14 +522,16 @@ class OrderDeskTest {
         world.chests = json("{'c':[[5,64,5],[6,64,5]]}").getAsJsonArray("c");
         ok(OWNER, "build", "{'template':'hut','chests':true}");
         assertEquals(world.chests, world.started.getLast().get("supply_chests"));
+        assertTrue(Json.yes(world.started.getLast(), "chests_here"), "and in those that come to stand here later");
         ok(OWNER, "build", "{'template':'hut','chests':false}");
         assertFalse(world.started.getLast().has("supply_chests"), "nobody's chests are emptied without a word");
+        assertFalse(world.started.getLast().has("chests_here"));
         assertEquals("chests must be true or false", no(OWNER, "build", "{'template':'hut','chests':'yes'}"));
     }
 
     @Test
     void whatIsToBePutAwayGoesToTheBase() {
-        assertEquals("I have no base here. Name one: remember_place base", no(OWNER, "gather", "{'item':'dirt','count':4,'store':true}"));
+        assertEquals("I have no base here. Stand where it is to be and name it: /mcb remember base", no(OWNER, "gather", "{'item':'dirt','count':4,'store':true}"));
         assertTrue(world.started.isEmpty());
         world.base = json("{'c':[5,64,-5]}").getAsJsonArray("c");
         ok(OWNER, "gather", "{'item':'dirt','count':4,'store':true}");

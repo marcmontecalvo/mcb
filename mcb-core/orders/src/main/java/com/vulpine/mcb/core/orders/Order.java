@@ -31,6 +31,8 @@ final class Order {
     private double announced = Double.NEGATIVE_INFINITY;
     /** Looks in a row at which the job went on without the bot. */
     int without;
+    /** The order that brings the player what this one gathers, or null. */
+    Order carrier;
     /** The log level the bot goes back to when a job that asked for its own is over. */
     String levelBefore;
 

@@ -102,6 +102,13 @@ public final class Crews {
         return stock;
     }
 
+    /** A person closed a container in {@code dimension}: every crew with a job that welcomes it there knows what is in it. */
+    public void personLeft(String dimension, Cell c, Map<String, Integer> contents, long tick, String person) {
+        stocks.forEach((place, stock) -> {
+            if (place.dimension().equals(dimension)) stock.left(c, contents, tick, person);
+        });
+    }
+
     private WorldView world(String dimension) {
         try {
             return worlds.apply(dimension);

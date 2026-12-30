@@ -29,7 +29,6 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | Scaffolding under a floor should come down before the floor goes in. On the mansion some 180 stood in the crawl space at the end, and the crew went in through the floor for them and closed it again | [#105](https://github.com/marcmontecalvo/mcb/issues/105) |
 | Two walks fail live on the mansion: a body pressed against a block on a slab ledge (`route_swept_geometry_unknown_or_unsafe`, `164 -47 141`), and one that bobs with `boxed_in` at `185 -38 137` | |
 | Details wait until the whole structure stands. On a wide site a wing that is finished could have its details while the roof of the next goes up | |
-| Several bots and a person on one build: Marc builds the large house with four bots in the game. The orders, the chat lines and the runs with a scripted meddler are done ([IMPLEMENTED.md](IMPLEMENTED.md), December 29) | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals and pickups of the workers
 as stops on the agenda. Before the structure-tail hand-off of materials, a thrown
@@ -128,7 +127,7 @@ edges after wading became a walk.
 
 | Next | Issue |
 |---|---|
-| Live checks with a player in the world (follow, "come here", recovery after `/kill`, stop with the model unreachable), and the longer follow course on a real server | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
+| Marc plays with the companion once; everything is done and tried with a scripted player ([IMPLEMENTED.md](IMPLEMENTED.md), "The companion holds up") | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
 | Voice from the web page | [#85](https://github.com/marcmontecalvo/mcb/issues/85), later |
 
 Later: long projects over several sessions, picking up dropped items after a death, and a table of

@@ -2,15 +2,17 @@ package com.vulpine.mcb.core.companion;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
 /**
  * What the world remembers of each companion between runs, by the name players know it by: the cell it last stood in
- * well ({@link SafeSpot}) and the guard settings it was given in play (the ones changed from its profile). Thread-safe;
+ * well ({@link SafeSpot}), the order it goes on with after a death or a restart (plain data, the order desk's own) and the guard settings it was given in play (the ones changed from its profile). Thread-safe;
  * the listener runs outside the lock. Saved as plain data like the {@link PlaceBook}.
  */
 public final class CompanionBook {
@@ -24,9 +26,10 @@ public final class CompanionBook {
         Cell position;
         String dimension = OVERWORLD;
         final Map<String, Double> defense = new TreeMap<>();
+        Map<String, Object> order;
 
         boolean empty() {
-            return position == null && defense.isEmpty();
+            return position == null && defense.isEmpty() && order == null;
         }
     }
 
@@ -111,7 +114,24 @@ public final class CompanionBook {
         if (changed) onChange.run();
     }
 
-    /** The book as plain data: {@code {version, companions: {name: {position: [x,y,z], dimension?: name, defense: {key: number}}}}}. */
+    /** The order the companion goes on with, or null. */
+    public synchronized Map<String, Object> order(String name) {
+        Entry entry = companions.get(name);
+        return entry == null ? null : entry.order;
+    }
+
+    /** Keeps the order the companion goes on with; null: none. */
+    public void order(String name, Map<String, Object> order) {
+        synchronized (this) {
+            Entry entry = companions.get(name);
+            if (Objects.equals(order, entry == null ? null : entry.order)) return;
+            if (entry == null) companions.put(name, entry = new Entry());
+            entry.order = order == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(order));
+        }
+        onChange.run();
+    }
+
+    /** The book as plain data: {@code {version, companions: {name: {position: [x,y,z], dimension?: name, defense: {key: number}, order?: {...}}}}}. */
     public synchronized Map<String, Object> save() {
         var out = new LinkedHashMap<String, Object>();
         for (var kept : companions.entrySet()) {
@@ -120,6 +140,7 @@ public final class CompanionBook {
             if (at != null) row.put("position", List.of(at.x(), at.y(), at.z()));
             if (at != null && !kept.getValue().dimension.equals(OVERWORLD)) row.put("dimension", kept.getValue().dimension);
             if (!kept.getValue().defense.isEmpty()) row.put("defense", new TreeMap<>(kept.getValue().defense));
+            if (kept.getValue().order != null) row.put("order", kept.getValue().order);
             out.put(kept.getKey(), row);
         }
         return Map.of("version", VERSION, "companions", out);
@@ -149,6 +170,11 @@ public final class CompanionBook {
                         entry.defense.put((String) setting.getKey(), n.doubleValue());
                     }
                 }
+            }
+            if (fields.get("order") instanceof Map<?, ?> order) {
+                var kept = new LinkedHashMap<String, Object>();
+                order.forEach((key, value) -> kept.put(String.valueOf(key), value));
+                entry.order = Collections.unmodifiableMap(kept);
             }
             if (!entry.empty()) read.put(String.valueOf(row.getKey()), entry);
         }

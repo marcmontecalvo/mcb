@@ -29,6 +29,10 @@ final class FakeWorld implements World {
     JsonArray base;
     RuntimeException refusal;
     String level = "live";
+    JsonArray places = new JsonArray();
+    String dimension = "minecraft:overworld";
+    Map<String, Integer> spare = Map.of();
+    final Map<String, JsonObject> kept = new HashMap<>();
 
     /** The job is now so. */
     void job(String id, String status, String state) { jobs.put(id, Json.of("kind", "x", "status", status, "state", json(state))); }
@@ -50,7 +54,12 @@ final class FakeWorld implements World {
         return chests;
     }
     @Override public JsonArray base(String bot) { return base; }
-    @Override public JsonObject look(String bot) { return at.containsKey(bot) ? json("{'health':20}") : new JsonObject(); }
+    @Override public String dimension(String name) { return dimension; }
+    @Override public Map<String, Integer> spare(String bot) { here(bot); return spare; }
+    @Override public void keep(String bot, JsonObject order) { if (order == null) kept.remove(bot); else kept.put(bot, order.deepCopy()); }
+    @Override public JsonObject kept(String bot) { return kept.get(bot); }
+    @Override public boolean forget(String bot, String name) { here(bot); did.add("forget " + name); return name.equals("mine"); }
+    @Override public JsonObject look(String bot) { return at.containsKey(bot) ? json("{'health':20,'food':18,'inventory':{'minecraft:oak_log':12,'minecraft:torch':3}}") : new JsonObject(); }
     @Override public void start(String bot, JsonObject request) {
         if (refusal != null) throw refusal;
         started.add(request);
@@ -74,8 +83,11 @@ final class FakeWorld implements World {
         did.add("defense " + changes);
         return json("{'floor_health':7,'floor_hearts':3.5,'threat_radius':12.0,'ally_radius':32,'base_radius':64}");
     }
-    @Override public JsonArray places(String bot) { here(bot); return new JsonArray(); }
-    @Override public JsonObject remember(String bot, String name, JsonArray cell) { here(bot); return Json.of("name", name, "position", cell); }
+    @Override public JsonArray places(String bot) { here(bot); return places; }
+    @Override public JsonObject remember(String bot, String name, JsonArray cell, String dimension) {
+        here(bot);
+        return Json.of("name", name, "position", cell, "dimension", dimension);
+    }
     @Override public JsonObject tactic(String bot, JsonObject next, String by) {
         here(bot);
         if (next != null) did.add("tactic " + next + " by " + by);

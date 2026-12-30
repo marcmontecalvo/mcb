@@ -31,6 +31,8 @@ final class Walk {
     enum Kind { NONE, ROUTE, CENTRE, STEP, LEAP, RETREAT, FLIGHT, TIDE }
 
     final GoToAction action;
+    /** Searches in a row whose route the place had moved away from by the time it was found. */
+    int overtaken;
     /** Another place once the walk was redirected. */
     Goal goal;
     /** Where to go instead, taken at the next point the body can turn; null when it stays. */
@@ -371,8 +373,15 @@ final class Walk {
         hindrance = cause;
     }
 
+    /** A body stands in the way at route node {@code from}: whoever sent the walk sees which cells it means to go by. */
+    void heldUp(int from) {
+        hindered(GoToAction.BODY_IN_WAY);
+        action.holdUp(feed.nodes().stream().skip(from).map(n -> new Cell(n.x(), (int) Math.floor(n.y()), n.z())).distinct().toList());
+    }
+
     /** An order finished: the walk is past what hindered it. */
     void passed() {
+        action.holdUp(List.of());
         hindrance = "";
         trouble = "";
     }

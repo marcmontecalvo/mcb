@@ -336,6 +336,15 @@ public final class ServerJobsTest {
         op(s, "job_release", "job_id", "house");
         ok("job_release_done");
         overTheWire(s);
+        chestsHere(s, template);
+    }
+
+    /** A player beside a house half built says "the chests here": the barrels the house itself has are among those seen, and are furniture. */
+    private static void chestsHere(ServerJobs s, Map<String, Object> template) {
+        op(s, "job_start", "job_id", "here", "kind", "build", "bodies", List.of("a"), "template", template, "origin", List.of(5, 65, 5),
+            "supply_chests", List.of(List.of(5, 65, 5), List.of(9, 65, 9)), "chests_here", true);
+        ok("job_start_done");
+        op(s, "job_cancel", "job_id", "here");
     }
 
     /** Each field of the payload, refused by name, with nothing watched and nothing running. */
@@ -351,6 +360,7 @@ public final class ServerJobsTest {
         refused(s, template, "mirror", "mirror", "yes");
         refused(s, template, "supply_chests", "supply_chests", List.of(List.of(1, 2)));
         refused(s, template, "supply_chests: 5,65,5 is inside the template", "supply_chests", List.of(List.of(5, 65, 5)));
+        refused(s, template, "chests_here", "chests_here", "yes");
         refused(s, template, "furnaces", "furnaces", List.of(List.of(1, 2)));
         refused(s, template, "furnaces: 5,65,5 is inside the template", "furnaces", List.of(List.of(5, 65, 5)));
         refused(s, template, "protected_cells: 5,65,5 is inside the template", "protected_cells", List.of(List.of(5, 65, 5)));

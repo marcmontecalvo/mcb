@@ -22,6 +22,18 @@ public interface World {
     /** Where its feet are, or null without a body. */
     List<Double> position(String bot);
 
+    /** The id of the dimension somebody online, a person or a bot, is in; null for one who is not there. */
+    String dimension(String name);
+
+    /** How many of each item its body carries that it can do without: no tools, weapons, armor, food or anything of a kind of its own. */
+    Map<String, Integer> spare(String bot);
+
+    /** Remembers with the world what the bot goes on with after a death or a restart; null: nothing. */
+    void keep(String bot, JsonObject order);
+
+    /** What was kept last, or null. */
+    JsonObject kept(String bot);
+
     /** The chests, barrels and shulker boxes within so many blocks of a place in the bot's world, nearest first. */
     JsonArray chests(String bot, List<Double> near, int blocks);
 
@@ -74,8 +86,11 @@ public interface World {
 
     JsonArray places(String bot);
 
-    /** Names a place; {@code cell} null is where the bot stands. */
-    JsonObject remember(String bot, String name, JsonArray cell);
+    /** Names a place; {@code cell} null is where the bot stands, {@code dimension} null the one it is in. */
+    JsonObject remember(String bot, String name, JsonArray cell, String dimension);
+
+    /** Drops the place of that name the bot would find, in whichever dimension; false when there is none. */
+    boolean forget(String bot, String name);
 
     /** The order for the fight the bot holds; {@code next}, unless null, replaces it. */
     JsonObject tactic(String bot, JsonObject next, String by);

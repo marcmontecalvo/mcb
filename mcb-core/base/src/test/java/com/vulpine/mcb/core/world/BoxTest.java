@@ -33,6 +33,17 @@ class BoxTest {
     }
 
     @Test
+    void nearIsTheStraightLineToTheNearestCell() {
+        Box box = Box.of(new Cell(0, 0, 0), new Cell(2, 2, 2));
+        assertTrue(box.near(new Cell(1, 1, 1), 0));
+        assertFalse(box.near(new Cell(3, 1, 1), 0));
+        assertTrue(box.near(new Cell(5, 6, 1), 5));
+        assertFalse(box.near(new Cell(5, 6, 3), 5));
+        assertTrue(box.near(new Cell(-3, 1, -4), 5));
+        assertFalse(box.near(new Cell(1, -6, 1), 5));
+    }
+
+    @Test
     void containsIsInclusive() {
         Box box = Box.of(new Cell(0, 0, 0), new Cell(2, 2, 2));
         assertTrue(box.contains(new Cell(0, 0, 0)));

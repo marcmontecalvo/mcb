@@ -54,6 +54,7 @@ public final class GoToAction implements Action {
     private Status status = Status.RUNNING;
     private NavOutcome outcome;
     private long advances;
+    private List<Cell> heldUp = List.of();
 
     /** What the walk has broken so far. */
     private final Supplier<Map<Cell, String>> soFar;
@@ -97,6 +98,12 @@ public final class GoToAction implements Action {
 
     void advance() {
         advances++;
+    }
+
+    @Override public List<Cell> heldUp() { return heldUp; }
+
+    void holdUp(List<Cell> way) {
+        heldUp = way;
     }
 
     void settle(NavOutcome end) {

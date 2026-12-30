@@ -66,7 +66,8 @@ def write_atomic(path: Path, value: object) -> None:
 def open_host_bridge(folder: Path):
     """A recorded bridge with no request budget and a fresh companion identity. It is
     scoped to that identity's body: other companions may share the server, and this
-    one reads only what its own body did and what concerns everyone."""
+    one reads only what its own body did and what concerns everyone. A lab mod on the
+    same server is no concern of the host's: its episodes are not the bodies' state."""
     from mclab.recorded_bridge import new_identity
 
     # The play host logs lean (docs/LOGGING_LEVELS.md); MCB_LOG_LEVEL=lab restores
@@ -75,7 +76,7 @@ def open_host_bridge(folder: Path):
         folder, budget=None, log_level=log_level.resolve(None, log_level.LIVE)
     )
     new_identity(bridge, "companion")
-    bridge.scoped = True
+    bridge.lab, bridge.scoped = False, True
     return bridge
 
 
