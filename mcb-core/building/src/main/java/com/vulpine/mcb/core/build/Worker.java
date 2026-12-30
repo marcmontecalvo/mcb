@@ -1419,7 +1419,7 @@ final class Worker implements Route {
             }
             ScaffoldPlans.Plan pillar = Pillars.climbed(crew, id, target);
             if (pillar != null && (ok || !abandoned)) Pillars.settle(crew, pillar, ok, tick);
-            if (!ok && abandoned) {
+            if (calledOff) { // or no work was behind the walk: nobody waits for whoever owns the cells in its way
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {
                 if (a.reason().equals(Action.OTHERS_CELLS) && waitOnOthersForStand(a, target)) {
