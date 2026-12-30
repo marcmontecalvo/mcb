@@ -180,14 +180,26 @@ class Build:
             bot.drop()
             bot.enter(first=False)
 
+        came = [0, time.monotonic()]
+
         def together():
             for bot in self.bots:
                 bot.beat()
             snap = self.snapshot()
-            whole = len(snap.get("bodies") or []) == len(self.bots)
+            crew = len(snap.get("bodies") or [])
+            if crew != came[0]:
+                came[:] = crew, time.monotonic()
+            # one the build let go before the restart does not come back to it
+            whole = crew == len(self.bots) or crew and time.monotonic() - came[1] > 5
             return snap["status"] not in ("PARKED", "RUNNING") or whole and snap
 
-        together_now = wait("the crew goes on", together, BACK_S)
+        try:
+            together_now = wait("the crew goes on", together, BACK_S)
+        except TimeoutError as error:
+            snap = self.snapshot()
+            raise TimeoutError(
+                f"{error}: {snap['status']}, {sorted(snap.get('bodies') or [])}, {snap['state'].get('waits')}"
+            ) from error
         return self.snapshot() if together_now is True else together_now
 
 
