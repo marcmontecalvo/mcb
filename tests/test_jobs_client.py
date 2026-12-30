@@ -158,6 +158,14 @@ def test_stop_names_a_body_and_tells_what_ended(server):
     assert first["body"] == "a" and first["why"] == "stop" and "why" not in second
 
 
+def test_a_body_joins_a_running_job(server):
+    server.replies["job_join"] = lambda p: [
+        ("job_join_done", {"job_id": p["job_id"], "body": p["body"]})
+    ]
+    assert jobs_client.join_job(server.bridge, "house", "a")["body"] == "a"
+    assert op_posts(server, "job_join")[0]["job_id"] == "house"
+
+
 def test_release_names_the_kept_job_and_tells_its_cells(server):
     server.replies["job_release"] = lambda p: [
         ("job_release_done", {"job_id": p["job_id"], "cells": 40})

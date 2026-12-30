@@ -116,6 +116,13 @@ def release_job(bridge: Bridge, job_id: str, *, timeout: float = OP_TIMEOUT_S) -
     return _call(bridge, "job_release", timeout, job_id=job_id)[0]
 
 
+def join_job(
+    bridge: Bridge, job_id: str, body: str, *, timeout: float = OP_TIMEOUT_S
+) -> dict:
+    """Send ``body`` to a running job as one more worker."""
+    return _call(bridge, "job_join", timeout, job_id=job_id, body=body)[0]
+
+
 def stop_job(
     bridge: Bridge,
     body: str,

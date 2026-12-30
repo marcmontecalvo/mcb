@@ -200,7 +200,14 @@ class Build:
             raise TimeoutError(
                 f"{error}: {snap['status']}, {sorted(snap.get('bodies') or [])}, {snap['state'].get('waits')}"
             ) from error
-        return self.snapshot() if together_now is True else together_now
+        snap = self.snapshot() if together_now is True else together_now
+        if snap["status"] != "RUNNING":
+            return snap
+        for bot in self.bots:  # one it let go helps again
+            if bot.bridge.body_id not in (snap.get("bodies") or []):
+                jobs_client.join_job(bot.bridge, self.job, bot.bridge.body_id)
+                print(f"{bot.name} joins again", flush=True)
+        return self.snapshot()
 
 
 def share(snap: dict) -> float:
