@@ -3,13 +3,16 @@ package com.vulpine.mcb.core.nav;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.tend.PortalFrame;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * One body's walk, start to finish, inside the server tick: plan on the live world, follow
@@ -86,11 +89,21 @@ public final class Navigator implements WorldChanges {
      * cancelled. The first tick picks the spot and plans.
      */
     public GoToAction goTo(Goal goal, WalkRules rules) {
-        Walk next = new Walk(goal, rules, env.history);
+        Walk next = new Walk(goal, outOfPortals(rules), env.history);
         cancel();
         walk = next;
         env.purpose = rules.purpose();
         return walk.action;
+    }
+
+    /** A body that stands in a portal walks out of it, and no walk breaks one it goes through. */
+    private WalkRules outOfPortals(WalkRules rules) {
+        var world = env.ports.terrain().world();
+        if (world == null) return rules;
+        Set<Cell> portals = new TreeSet<>(rules.portals());
+        Cell feet = env.ports.body().pose().cell();
+        for (Cell c : List.of(feet, feet.offset(0, 1, 0))) portals.addAll(PortalFrame.joined(c, world::state));
+        return portals.isEmpty() ? rules : rules.withPortals(portals).alsoProtecting(PortalFrame.kept(portals, world::state));
     }
 
     /**
