@@ -201,6 +201,7 @@ class Dig:
         self.wet = self.mended = self.scooped = self.dug = 0
         self.heights, self.first, self.shift = [], self.north + 2, 0  # of the deck
         self.niches = self.dams = self.ice = 0
+        self.taken = set()  # debris that was in the way of the machines
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -361,6 +362,7 @@ class Dig:
         out, solid = [], 0
         for (y, z), row in box.rows.items():
             solid += sum(row.translate(STANDS))
+            self.taken |= {(box.x0 + x, y, z) for x, k in enumerate(row) if k == DEBRIS}
             for run in re.finditer(rb"[^\0]+", row):
                 a, b = box.x0 + run.start(), box.x0 + run.end() - 1
                 out.append(f"fill {a} {y} {z} {b} {y} {z} minecraft:air")
@@ -446,6 +448,9 @@ class Dig:
                 if row := self.box.rows.get((h, z)):
                     part = row if wall else row[:12] + row[-12:]
                     self.dug += sum(part.translate(STANDS))
+                    for x in (x for x, k in enumerate(row) if k == DEBRIS):
+                        if wall or not 12 <= x < len(row) - 12:
+                            self.taken.add((west + x, h, z))
             if n % eater.PITCH == 0:
                 last = min(z + eater.PITCH - 1, self.south - 1)
                 out += [
@@ -453,6 +458,9 @@ class Dig:
                     for a, b in ends
                 ]
             for h in range(y - 14 * shift - 3, y + 2):
+                for x, k in enumerate(self.box.rows.get((h, z), b"")):
+                    if k == DEBRIS:
+                        self.taken.add((west + x, h, z))
                 loose += [
                     f"setblock {west + x} {h} {z} minecraft:air strict"
                     for x, k in enumerate(self.box.rows.get((h, z), b""))
@@ -785,11 +793,15 @@ class Dig:
                 self.world(self.where.base, self.sky, more=1).rows, self.west - 1
             )
             (self.folder / "debris.json").write_text(json.dumps(seen))
+            (self.folder / "debris-in-the-way.json").write_text(
+                json.dumps(sorted(self.taken))
+            )
         self.look()
         if self.a.nether:
             more = {
                 "debris_to_be_seen": len(seen),
-                "debris_dug_with_the_room": ore - self.seen["debris"],
+                "debris_in_the_way": len(self.taken),
+                "debris_gone": ore - self.seen["debris"],
                 "headroom": self.space,
             }
         broken = len(self.standing - self.wall())

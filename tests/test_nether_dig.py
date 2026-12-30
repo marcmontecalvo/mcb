@@ -55,7 +55,7 @@ def nether(digger, deck=60, ground=30, long=LONG, wide=WIDE, more=6):
     d.sky, d.brim = digger.limits(d.where, deck)
     d.west, d.north, d.east, d.south = 0, 0, long, wide
     d.lanes, d.moves, d.heights, d.cleared, d.dug, d.mended = 4, 0, [], 0, 0, 0
-    d.rows = {}
+    d.rows, d.taken = {}, set()
     for y in range(128):
         kind = digger.AIR
         if y < 5 or y > 122:
@@ -279,3 +279,24 @@ def test_no_site_is_looked_for_that_the_eater_cannot_dig(sites, monkeypatch, cap
         with pytest.raises(SystemExit):
             sites.main()
         assert "multiple of six" in capsys.readouterr().err
+
+
+def test_debris_in_the_way_of_the_machines_is_written_down(digger, dig):
+    from region_blocks import DEBRIS
+
+    dig.rows[dig.deck, 9][6 + 9] = DEBRIS
+    dig.headroom()
+    assert dig.taken == {(9, dig.deck, 9)}
+    dig.taken.clear()
+    dig.rows[dig.deck, 9][6 + 9] = digger.AIR
+    dig.rows[45, 5][6 + 20] = DEBRIS  # hangs where a lane flies
+    dig.rows[40, 9][6 + 1] = DEBRIS  # at the wall
+    dig.rows[33, 9][6 + 20] = (
+        DEBRIS  # under the lanes, only in the way of a shifted deck
+    )
+    dig.rows[12, 9][6 + 20] = DEBRIS
+    dig.box, dig.heights, dig.first = dig.world(0, dig.sky), [45] * 4, 2
+    dig.room(0)
+    assert sorted(dig.taken) == [(1, 40, 9), (20, 45, 5)]
+    dig.room(1)
+    assert sorted(dig.taken) == [(1, 40, 9), (20, 33, 9), (20, 45, 5)]
