@@ -270,3 +270,12 @@ def test_lava_that_would_run_in_is_walled_off(digger, dig):
     assert "setblock 30 20 -3 minecraft:netherrack" not in dry
     drained = [one for one in dry if one.startswith("fill")]
     assert drained and all("replace minecraft:lava[level=" in one for one in drained)
+
+
+def test_no_site_is_looked_for_that_the_eater_cannot_dig(sites, monkeypatch, capsys):
+    monkeypatch.setattr(sites, "Rcon", lambda **_: pytest.fail("it asked the server"))
+    for size in (["--long", "48", "--wide", "34"], ["--long", "16", "--wide", "32"]):
+        monkeypatch.setattr(sys, "argv", ["nether-site.py", "0", "0", *size])
+        with pytest.raises(SystemExit):
+            sites.main()
+        assert "multiple of six" in capsys.readouterr().err

@@ -110,6 +110,10 @@ def main() -> None:
     parser.add_argument("--long", type=int, default=48)
     parser.add_argument("--wide", type=int, default=50)
     a = parser.parse_args()
+    if (a.wide - 2) % 6 or a.long < 24:
+        parser.error(
+            "the hole has to be two blocks wider than a multiple of six, and 24 long"
+        )
     rcon = Rcon(within="minecraft:the_nether")
     for x in range(a.x, a.x + a.size, 256):
         for z in range(a.z, a.z + a.size, 256):
