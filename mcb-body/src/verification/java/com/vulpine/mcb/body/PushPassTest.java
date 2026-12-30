@@ -12,7 +12,7 @@ public final class PushPassTest {
     private static void check(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
 
     private static Move at(double eye, double toFull, boolean inReach, boolean open) {
-        return PushPass.decide(new View(eye, FAST, toFull, inReach, open));
+        return PushPass.decide(new View(eye, FAST, FAST, toFull, inReach, open));
     }
 
     public static void main(String[] args) {
@@ -23,6 +23,9 @@ public final class PushPassTest {
 
         check(at(2.9, 0, true, true) == Move.STRIKE, "charged and in reach");
         check(at(5, 0, false, true) == Move.MEET, "charged: at it");
+        // traced: a body that ran into its blow slid on, and the one beside came within 2.1 blocks before the run was up to speed
+        check(at(4, 0, false, true) == Move.STAND, "it comes by itself: the blow falls from a stand, a step nearer the way out");
+        check(PushPass.decide(new View(4, FAST, 0, 0, false, true)) == Move.MEET, "one that stands is gone to");
         // the trace that lost: one hit away, the other two blocks off, and the sword at a third
         check(at(2.2, 9, true, true) == Move.RUN, "not charged and one near: off");
         check(at(5, 9, false, true) == Move.STAND, "it cannot get here before the weapon is charged");
@@ -36,6 +39,13 @@ public final class PushPassTest {
             check(covered(from, -1) >= covered(from, 0) + .2, "a jump at once is a slow one, from " + from);
         }
         check(PushPass.hops(CritForecast.RUN), "at a run already");
+
+        // logged live: a run of 45 ticks from one vindicator left the other 20 blocks behind, where it gave up
+        check(PushPass.keeps(5, 6, 1), "one that is close is run from, wherever it leads");
+        check(!PushPass.keeps(9, 10, 1), "straight away from one that falls behind");
+        check(PushPass.keeps(9, 9.7, 1), "half a turn is enough, it keeps up with that");
+        check(!PushPass.keeps(9, 9 + Math.sqrt(2), Math.sqrt(2)), "nor straight away corner to corner");
+        check(PushPass.keeps(14, 13.5, 1), "back toward one left behind already");
         System.out.println("PushPassTest ok");
     }
 

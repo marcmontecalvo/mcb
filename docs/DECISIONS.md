@@ -2134,6 +2134,10 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
   of 16 with one 18 off. Past that it is let go, as a zombie lost at 24 blocks is.
 - **A run off begins on the ground.** A jump from a standstill keeps that slow pace for its whole length. Three or four steps first take the bot about
   a third of a block farther by the time a sword is charged, and that is the room a second vindicator had closed.
+- **A charged sword or axe lets a fast mob take the last steps.** Running into the blow left the body sliding toward the ones beside it: among three side
+  by side the nearest then came within 2.1 blocks, and two blows of 7.7 landed in some fights. From a stand it is 2.4 or more.
+- **A run bends round a mob that falls behind, but not with two at the heels** (a spear: not with three). Bending always, a sword or axe was hit in
+  4 of 23 fights against three; bending never, a spear left the third alive in 4 of 10.
 - **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.
 
 ## The Nether (December 30)

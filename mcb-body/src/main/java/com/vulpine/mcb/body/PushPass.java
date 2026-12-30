@@ -19,6 +19,8 @@ final class PushPass {
     static final double NEAR = 16;
     /** The gap (eye to box) a mob hits within, on the diagonal, and a bit. */
     static final double TOUCH = 1.8;
+    /** The last steps are left to a mob that comes: from this gap a body at a run is at a stand as it walks into reach. */
+    static final double LET_COME = 4.5;
     /** Room kept beyond that: what a mob gains while the body gets going. */
     static final double START = .6;
 
@@ -28,11 +30,12 @@ final class PushPass {
     /**
      * @param eye eye to the nearest one's box
      * @param pace the fastest one's walk, blocks a tick
+     * @param coming the nearest one's own move toward the body, blocks a tick
      * @param toFull ticks until the weapon is charged, 0 when it is
      * @param inReach whether the nearest one can be hit now
      * @param open whether there is a way to run
      */
-    record View(double eye, double pace, double toFull, boolean inReach, boolean open) {}
+    record View(double eye, double pace, double coming, double toFull, boolean inReach, boolean open) {}
 
     /** Whether these mobs, by their walks in blocks a tick, are met this way: two or more, and one that a step back does not shake off. */
     static boolean fits(List<Double> paces) {
@@ -46,8 +49,23 @@ final class PushPass {
     /** Whether a body that runs off jumps now; {@code along}: its last move the way it runs. */
     static boolean hops(double along) { return along >= UP_TO_SPEED; }
 
+    /** One this far off falls behind: a vindicator gives up at 12 blocks. */
+    static final double BEHIND = 8;
+    /** The part of a step that may lead away from it: it keeps up with a run half a turn off the straight way. */
+    static final double AWAY = .75;
+
+    /**
+     * Whether a step of the run ({@code step} blocks long) may lead from {@code now} to {@code then} blocks from one of
+     * the mobs. The run is from those at its heels. One that falls behind has to stay in the chase, or it is left
+     * standing somewhere, alive; so the run bends round it. It does not turn back for it, through the others.
+     */
+    static boolean keeps(double now, double then, double step) { return now < BEHIND || then - now <= AWAY * step; }
+
     static Move decide(View v) {
-        if (v.toFull() <= 0) return v.inReach() ? Move.STRIKE : Move.MEET;
+        if (v.toFull() <= 0) {
+            if (v.inReach()) return Move.STRIKE;
+            return v.eye() <= LET_COME && v.coming() >= v.pace() / 2 ? Move.STAND : Move.MEET;
+        }
         if (v.eye() - v.pace() * v.toFull() >= TOUCH + START || !v.open()) return Move.STAND;
         return Move.RUN;
     }

@@ -944,7 +944,7 @@ final class BodyEntity {
             int window = kinetic.damageConditions().map(KineticWeapon.Condition::maxDurationTicks).orElse(0);
             int held = using ? player.getTicksUsingItem() : 0;
             double eye = Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
-            lookAway(player);
+            lookAway(player, together(player, 2));
             Vec3 to = nearest.position().subtract(player.position()).multiply(1, 0, 1).normalize();
             // what the game will find as this tick runs: the body where it stands now, the spear a tick on
             if (!nearest.getUUID().equals(passTouched)) { passTouched = nearest.getUUID(); passTouch = -100; }
@@ -991,10 +991,10 @@ final class BodyEntity {
         private static final float POINT_UP = -80;
 
         /** The way off from everybody near, looked at anew every few ticks. */
-        private void lookAway(ServerPlayer player) {
+        private void lookAway(ServerPlayer player, Kite.Ground ground) {
             if (!player.onGround() || ticks - passAt < KITE_LOOK && passWay >= 0) return;
             var foes = near.stream().map(e -> new double[] {e.getX(), e.getZ()}).toList();
-            passWay = Kite.way(player.getX(), player.getZ(), foes, EscapeLogic.DX, EscapeLogic.DZ, leashed(player), passWay);
+            passWay = Kite.way(player.getX(), player.getZ(), foes, EscapeLogic.DX, EscapeLogic.DZ, ground, passWay);
             passAt = ticks;
         }
 
@@ -1042,11 +1042,12 @@ final class BodyEntity {
             if (!PushPass.fits(paces) || biting(player) != null) return false;
             holdWeapon(player, params.weapon());
             lowerShield(player);
-            lookAway(player);
+            lookAway(player, together(player, 1));
             double pace = java.util.Collections.max(paces);
             float scale = player.getAttackStrengthScale(0.5f);
             double eye = Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
-            var move = PushPass.decide(new PushPass.View(eye, pace, scale > CombatLogic.STRONG ? 0 : ticksToFull(player, scale),
+            double coming = -nearest.getKnownSpeed().dot(nearest.position().subtract(player.position()).multiply(1, 0, 1).normalize());
+            var move = PushPass.decide(new PushPass.View(eye, pace, coming, scale > CombatLogic.STRONG ? 0 : ticksToFull(player, scale),
                     inReach(player, nearest), passWay >= 0));
             pushMoves.merge(move.name().toLowerCase(), 1, Integer::sum);
             air = null;
@@ -1065,6 +1066,26 @@ final class BodyEntity {
             int bx = (int) Math.floor(player.getX()), bz = (int) Math.floor(player.getZ());
             return (x, z, h) -> FightLogic.withinLeash(params.anchor(), params.leash(), bx + x + EscapeLogic.DX[h], player.getY(),
                     bz + z + EscapeLogic.DZ[h]) && ground.open(x, z, h);
+        }
+
+        /**
+         * The leashed ground, shut where the run would leave a mob behind that fights hand to hand ({@link PushPass#keeps}).
+         * With more than {@code heels} at its heels the body has no room to bend. A sword or axe strikes from three blocks:
+         * with two there it was hit in 4 of 23 fights that did (traced). A spear keeps them farther off.
+         */
+        private Kite.Ground together(ServerPlayer player, int heels) {
+            var ground = leashed(player);
+            double px = player.getX(), pz = player.getZ();
+            var pressing = near.stream().filter(e -> Profiles.presses(typeId(e)) && swings(e)).toList();
+            var behind = pressing.stream().filter(e -> player.distanceTo(e) >= PushPass.BEHIND).toList();
+            if (behind.isEmpty() || pressing.size() - behind.size() > heels) return ground;
+            return (x, z, h) -> {
+                double toX = px + x + EscapeLogic.DX[h], toZ = pz + z + EscapeLogic.DZ[h];
+                for (var e : behind)
+                    if (!PushPass.keeps(Math.hypot(e.getX() - px - x, e.getZ() - pz - z), Math.hypot(e.getX() - toX, e.getZ() - toZ),
+                            Math.hypot(EscapeLogic.DX[h], EscapeLogic.DZ[h]))) return false;
+                return ground.open(x, z, h);
+            };
         }
 
         /** One step back from the crowd, facing it; with no way open the body stands. */

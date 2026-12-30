@@ -146,7 +146,12 @@ nearest then. Not against players, with a creeper close by, in water, or too hun
 Mobs that come side by side are the hard case: the one that was not hit is right behind as the run begins. So the bot runs
 its first few steps on the ground and jumps once it is up to speed (`PushPass.hops`), since a hop keeps the pace it begins
 with. After a blow struck in the air it turns its look back along the way it runs, or the rest of the hop would push it
-toward the mobs.
+toward the mobs. With the weapon charged it goes to meet them, but stops 4.5 blocks from one that comes on
+(`PushPass.LET_COME`) and lets it walk into the blow: a body at a run slides on toward the ones beside it.
+
+A long run leaves the slower ones behind, and a vindicator gives up at 12 blocks and stays there alive. So with one at its
+heels, or with a spear two, the run bends round whoever is 8 blocks off or more, half a turn from straight away
+(`PushPass.keeps`).
 
 These runs can take the bot more than the usual 12 blocks (the threat radius) from a mob it is fighting. A mob that fights
 hand to hand and was near in a fight in the last 30 seconds therefore counts as a threat out to 22 blocks
