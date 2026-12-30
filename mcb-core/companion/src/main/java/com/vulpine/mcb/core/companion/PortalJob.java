@@ -81,7 +81,8 @@ public final class PortalJob implements Job {
         String dimension() { return gate.dimension(); }
     }
 
-    private enum End { NEAR, FAR, SECOND }
+    /** {@code INSTEAD}: takes the place of the one the game made on the way. */
+    private enum End { NEAR, FAR, INSTEAD, SECOND }
 
     private enum Stage { PLAN, GO, STAND, BUILD, BACK, TAKE_DOWN, CROSS }
 
@@ -249,14 +250,17 @@ public final class PortalJob implements Job {
         else if (to == null) done("lit at " + text(near));
         else if (here(at, to) && far == null) head(End.FAR);
         else if (first == null) through(here(at, to) ? far : near, null);
-        else if (second == null && !here(at, to) && beside(first.gate().cell(), to.cell()) && leads(first, near, overOr(near))) {
+        else if (portals.containsKey(End.INSTEAD) && !down) {
+            first = portals.remove(End.INSTEAD);
+            ours = false;
+            plan();
+        } else if (second == null && !portals.containsKey(End.INSTEAD) && !here(at, to) && beside(first.gate().cell(), to.cell()) && leads(first, near, overOr(near))) {
             done(text(near) + " leads to " + text(first) + " and back");
-        } else if (second == null) head(End.SECOND);
+        } else if (second == null && !down) head(End.SECOND);
         else if (down) {
             stage = Stage.BACK;
             walker.stop();
-        }
-        else if (!checked) through(second, here(at, to) ? missing() : near);
+        } else if (!checked) through(second, here(at, to) ? missing() : near);
         else if (here(at, to)) {
             Portal other = missing() == near ? far : near;
             done("in " + Journey.named(first.dimension()) + ", " + text(second) + " leads to " + text(missing()) + " and " + text(first) + " to " + text(other));
@@ -356,6 +360,14 @@ public final class PortalJob implements Job {
         var here = overOr(first);
         if (but != null) here.remove(but.cells());
         boolean down = near.dimension().equals(Journey.OVERWORLD);
+        if (building == End.INSTEAD) {
+            here.remove(first.cells());
+            return cells -> {
+                var all = new ArrayList<>(here);
+                all.add(cells);
+                return PortalLinks.leads(cells, !down, near.cells(), above) && PortalLinks.leads(near.cells(), down, cells, all);
+            };
+        }
         Portal wanted = far == null ? near : missing();
         return cells -> {
             if (!PortalLinks.leads(cells, !down, wanted.cells(), above)) return false;
@@ -376,6 +388,10 @@ public final class PortalJob implements Job {
         return switch (end) {
             case NEAR -> at;
             case FAR -> to;
+            case INSTEAD -> {
+                Cell c = portals.get(End.NEAR).gate().cell(), over = PortalLinks.target(true, c.x(), c.y(), c.z());
+                yield new Wish(null, first.dimension(), new Cell(over.x(), first.gate().cell().y(), over.z()));
+            }
             case SECOND -> here(at, to) ? new Wish(null, first.dimension(), first.gate().cell()) : to;
         };
     }
@@ -410,8 +426,8 @@ public final class PortalJob implements Job {
     private void choose() {
         Wish place = place(building);
         Gates.Side side = gates.sides().apply(place.dimension());
-        boolean second = building == End.SECOND && here(at, to);
-        int reach = second ? FAR_REACH : REACH, height = second ? FAR_HEIGHT : HEIGHT;
+        boolean second = building == End.SECOND && here(at, to), wide = second || building == End.INSTEAD;
+        int reach = second ? FAR_REACH : REACH, height = wide ? FAR_HEIGHT : HEIGHT;
         var links = links(null);
         Portal standing = standing(side, place, reach, links);
         if (standing != null) {
@@ -425,7 +441,7 @@ public final class PortalJob implements Job {
         }
         stands.clear();
         spot = best(side.world(), place, reach, height, links, false);
-        if (spot == null && second) {
+        if (spot == null && wide) {
             // between a first portal and where the other end is there may be no more than a few blocks that will do, and a cave there
             spot = best(side.world(), place, reach, height, links, true);
             if (spot != null) {
@@ -433,11 +449,12 @@ public final class PortalJob implements Job {
                 return;
             }
         }
+        if (spot == null && second && ours && replace()) return;
         if (spot == null && building == End.SECOND && !here(at, to)) {
             // the game's own end is the nearer one
             spot = best(side.world(), place, reach, height, links(first), false);
             if (spot != null) {
-                String why = !ours ? "stood there before" : PICKAXES.stream().noneMatch(p -> body.inventory().count(p) > 0) ? "takes a diamond pickaxe to break" : null;
+                String why = !ours ? "stood there before" : breaks() ? null : "takes a diamond pickaxe to break";
                 if (why != null) {
                     fail("portal_in_the_way", "the portal at " + where(first.gate().cell()) + " is nearer and " + why);
                     return;
@@ -453,13 +470,29 @@ public final class PortalJob implements Job {
         } else fail("no_spot", "there is no place for a portal within " + reach + " blocks of " + where(place.cell()) + (building == End.NEAR ? "" : " that leads where it should"));
     }
 
+    private boolean breaks() {
+        return body.creative() || PICKAXES.stream().anyMatch(p -> body.inventory().count(p) > 0);
+    }
+
+    /**
+     * The game put its end so far aside of where it leads from that no second one can stand anywhere: one right there takes
+     * its place. False when the body has not got what that takes, or no place for it.
+     */
+    private boolean replace() {
+        if (!body.creative() && body.inventory().count(OBSIDIAN) < 2 * PortalSpot.OBSIDIAN_NEEDED || !breaks()) return false;
+        building = End.INSTEAD;
+        down = true;
+        choose();
+        return true;
+    }
+
     /** Its floor comes first, which the body's walk lays as it lays a bridge to it. */
     private void over(WorldView world) {
         Cell feet = body.pose().cell();
         int takes = spot.lays(world::state) + (int) Math.ceil(PortalBook.apart(feet, spot.sill())) + SPARE;
         int has = PLAIN.stream().mapToInt(body.inventory()::count).sum();
         if (!body.creative() && has < takes) {
-            fail("short_of_materials", "the second portal has to stand at " + where(spot.sill()) + ", over nothing: the bridge there and its floor take "
+            fail("short_of_materials", "the portal has to stand at " + where(spot.sill()) + ", over nothing: the bridge there and its floor take "
                 + takes + " cobblestone or the like, and I carry " + has);
             return;
         }

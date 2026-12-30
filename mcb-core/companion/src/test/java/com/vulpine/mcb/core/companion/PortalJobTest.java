@@ -79,7 +79,7 @@ class PortalJobTest {
         var out = PortalLinks.exit(down, p.x(), p.y(), p.z(), portals(there));
         if (out == null) {
             Cell c = PortalLinks.target(down, p.x(), p.y(), p.z());
-            var made = new PortalSpot(new Cell(c.x() + 2, down ? rig.floor : 64, c.z() + 1), "x");
+            var made = new PortalSpot(new Cell(c.x() + (down ? rig.aside : 2), down ? rig.floor : 64, c.z() + 1), "x");
             made.inside().forEach(x -> there.set(x, "minecraft:nether_portal[axis=x]"));
             made.border().forEach(x -> there.set(x, "minecraft:obsidian"));
             out = made.inside();
@@ -216,6 +216,21 @@ class PortalJobTest {
         assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() > 200), () -> "one leads to the top: " + up);
         assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() < 100), () -> "one leads to the bottom: " + up);
         for (var portal : portals(rig.world)) assertNotNull(leadsTo(rig.world, portal), "the game makes no more");
+    }
+
+    /** The game may put its end so far aside that no second one can stand anywhere: then a better one takes its place. */
+    @Test
+    void anEndTheGamePutTooFarAsideIsReplaced() {
+        for (int x = 20; x <= 44; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        rig.aside = 15;
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", pos(32, 251, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertEquals(2, portals(rig.world).size());
+        assertEquals(2, portals(rig.nether).size(), "the game's own is gone");
+        for (var portal : portals(rig.world)) assertNotNull(leadsTo(rig.world, portal), "the game makes no more");
+        var up = portals(rig.nether).stream().map(p -> leadsTo(rig.nether, p).iterator().next().y()).toList();
+        assertTrue(up.stream().anyMatch(y -> y > 200) && up.stream().anyMatch(y -> y < 100), () -> up.toString());
     }
 
     /** Where the second one of the nether has to stand there is only air: the bot bridges to it and lays the floor. */

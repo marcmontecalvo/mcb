@@ -377,7 +377,9 @@ KIT = (
 
 def ground(lab: Lab, case: int, number: int) -> tuple:
     """A stone floor in the air of the overworld, out of reach of every other portal."""
-    x, y, z = 20000 + case * 40000 + (int(time.time()) % 1000) * 32, 150, number * 4000
+    # two runs beside each other keep out of reach of each other's portals
+    x = 20000 + case * 40000 + (int(time.time()) % 1000) * 32
+    y, z = 150, number * 4000 + (0 if BOTS[0][0] == "default" else 2000)
     lab.fill(OVERWORLD, (x - 12, y, z - 12), (x + 12, y + 8, z + 12), "air")
     lab.fill(OVERWORLD, (x - 12, y - 1, z - 12), (x + 12, y - 1, z + 12), "stone")
     lab.ready(OVERWORLD, (x, y, z), KIT)
