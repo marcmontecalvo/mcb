@@ -146,6 +146,11 @@ final class Fittings {
         return step.kind() == Step.Kind.FILL && ANIMAL.equals(step.what());
     }
 
+    /** An animal, or the mob of a spawner: what goes in when all else is there. */
+    boolean lives(Step step) {
+        return step != null && (animal(step) || spawns(step));
+    }
+
     private static boolean spawns(Step step) {
         return step.kind() == Step.Kind.FILL && SPAWNS.equals(step.what());
     }

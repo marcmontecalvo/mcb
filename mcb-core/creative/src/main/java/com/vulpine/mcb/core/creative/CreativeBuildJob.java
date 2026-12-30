@@ -2105,6 +2105,9 @@ public final class CreativeBuildJob implements Job {
     /** What the cell comes after: 0 for nothing, 1 for the hoppers and levers once all is built, 2 for what is lit after those, and carts. */
     private int turnOf(Cell cell) {
         Step step = pending.get(cell);
+        if (fittings.lives(step)) {
+            return 3; // what is filled or lit at the end does not wait for these, but they for it
+        }
         if (lights.last(cell) || fittings.cart(cell, step)) {
             return 2;
         }

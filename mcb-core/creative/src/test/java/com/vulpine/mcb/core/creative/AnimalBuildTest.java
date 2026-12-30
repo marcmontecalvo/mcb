@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -99,6 +100,21 @@ class AnimalBuildTest {
         sim.runUntil(s -> job.status().terminal(), 4000);
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         assertEquals(CellLists.flat(List.of(spawner)), ((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("spawners"));
+    }
+
+    /** Seen live, on the base: hoppers that are filled last waited for the animals, and those for the hoppers, until the animals were given up. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void whatIsFilledLastDoesNotWaitForTheAnimals(int bodies) {
+        Cell hopper = new Cell(12, 1, 2), lever = new Cell(12, 1, 6);
+        targets.put(hopper, "minecraft:hopper[enabled=true,facing=down]");
+        data.put(hopper, new CellData(List.of(new SlotItem(0, "minecraft:coal", 3)), null, null));
+        targets.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        animal(COW, new Cell(3, 1, 3), null);
+        build(bodies);
+        assertEquals(List.of(), job.snapshot().get("animals_left"));
+        assertEquals(List.of(COW), penned());
+        assertEquals(3, world.inside(hopper).getFirst().count());
     }
 
     @Test
