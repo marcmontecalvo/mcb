@@ -59,7 +59,7 @@ class GotoJobTest {
         rig.start("goto", Map.of("target", Map.of("place", "mine"))).tick();
         assertEquals("FAILED", rig.status());
         assertEquals("unknown_place", rig.state().get("reason"));
-        assertEquals("I don't know a place called 'mine'; known: farm, home", rig.state().get("detail"));
+        assertEquals("I don't know a place called 'mine'; known: farm, home, gate (the nether)", rig.state().get("detail"));
         assertTrue(bot.calls().isEmpty());
     }
 

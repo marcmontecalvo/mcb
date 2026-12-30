@@ -19,11 +19,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Kind {@code goto}: {@code {target: {pos: [x, y, z]} | {player: name} | {place: name}, radius?: 0..32 (2), hint?: [x, y, z]}}. Every
+ * Kind {@code goto}: {@code {target: {pos: [x, y, z], dimension?} | {player: name} | {place: name} | {dimension: id}, radius?: 0..32 (2), hint?: [x, y, z]}}. Every
  * body walks to within {@code radius} of the place, or of the player wherever they walk meanwhile (their last seen place
  * when they get out of sight); beside a player counts once they have stayed there {@link #SETTLE_TICKS}, so a player who
  * walks on is gone after. A named place is looked up in the {@link PlaceBook} for the first body, in the job's
- * dimension, when the job first ticks; one that is not there makes it FAILED with {@code unknown_place}. It ends when every body has arrived or has no way there; the first that has none makes it
+ * dimension and then in the others, when the job first ticks; one that is nowhere makes it FAILED with
+ * {@code unknown_place}. What is in another dimension is gone to through a nether portal ({@link Journey}); with only a
+ * dimension to go to, being there is enough. It ends when every body has arrived or has no way there; the first that has none makes it
  * FAILED with the navigator's reason.
  */
 public final class GotoJob implements Job {
@@ -33,6 +35,7 @@ public final class GotoJob implements Job {
 
     private static final class Traveller {
         final Walker walker;
+        final Journey journey;
         String status = "walking";
         String reason = "", detail = "";
         /** Blocks to go as of its last tick; null before the first, since zero would read as being there. */
@@ -44,18 +47,22 @@ public final class GotoJob implements Job {
         /** The guard has the body: no walk is driven for it. */
         boolean suspended;
 
-        Traveller(Body body, WalkRules rules) {
-            walker = new Walker(body, rules);
+        Traveller(Walker walker, Journey journey) {
+            this.walker = walker;
+            this.journey = journey;
         }
     }
 
     private final String id;
-    private final WalkRules rules;
+    private final JobContext context;
+    private final Players players;
+    private final Gates gates;
     /** One of {@code place}, {@code target} and {@code placeName} is set; a named place sets {@code place} once looked up. */
     private Cell place;
     private final String placeName;
     private final PlaceBook places;
-    private final String dimension;
+    /** Where {@link #place} is, or the dimension that is the whole goal. */
+    private String dimension;
     private final Target target;
     private final double radius;
     private final List<Traveller> travellers = new ArrayList<>();
@@ -63,27 +70,30 @@ public final class GotoJob implements Job {
     private String reason = "";
     private String detail;
 
-    private GotoJob(JobRequest request, JobContext context, Players players, PlaceBook places) {
+    private GotoJob(JobRequest request, JobContext context, Players players, PlaceBook places, Gates gates) {
         this.id = request.id();
-        this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.GOTO);
+        this.context = context;
+        this.players = players;
+        this.gates = gates;
         var payload = request.payload();
         var to = JobPayload.object(payload.get("target"), "target");
-        if ((to.containsKey("pos") ? 1 : 0) + (to.containsKey("player") ? 1 : 0) + (to.containsKey("place") ? 1 : 0) != 1) {
+        if ((to.containsKey("pos") ? 1 : 0) + (to.containsKey("player") ? 1 : 0) + (to.containsKey("place") ? 1 : 0) + (to.size() == 1 && to.containsKey("dimension") ? 1 : 0) != 1
+            || to.containsKey("dimension") && to.size() > 1 && !to.containsKey("pos")) {
             throw JobPayload.bad("target");
         }
         this.places = places;
-        this.dimension = context.dimension();
+        this.dimension = to.containsKey("dimension") ? JobPayload.text(to, "dimension") : context.dimension();
         placeName = to.containsKey("place") ? JobPayload.text(to, "place") : null;
         if (placeName != null && placeName.isBlank()) throw JobPayload.bad("target");
         place = to.containsKey("pos") ? JobPayload.cell(to.get("pos"), "target") : null;
-        target = to.containsKey("player") ? Target.read(payload, JobPayload.text(to, "player"), players, context.world()) : null;
+        target = to.containsKey("player") ? Target.read(payload, JobPayload.text(to, "player"), players, context.dimension(), gates) : null;
         Object asked = payload.get("radius");
         radius = asked == null ? 2 : JobPayload.number(asked, "radius", 0, Goal.Near.MAX_RADIUS);
         detail = "to " + label();
     }
 
-    public static JobFactory factory(Players players, PlaceBook places) {
-        return (request, context) -> new GotoJob(request, context, players, places);
+    public static JobFactory factory(Players players, PlaceBook places, Gates gates) {
+        return (request, context) -> new GotoJob(request, context, players, places, gates);
     }
 
     @Override public String id() { return id; }
@@ -92,7 +102,10 @@ public final class GotoJob implements Job {
 
     @Override
     public void join(Body body) {
-        travellers.add(new Traveller(body, rules));
+        WalkRules rules = Walker.rules(id, context, () -> players.body(body.id()).map(Players.Player::dimension).orElse(context.dimension()))
+            .withPurpose(WalkPurpose.GOTO);
+        Walker walker = new Walker(body, rules);
+        travellers.add(new Traveller(walker, new Journey(walker, rules, gates, players)));
     }
 
     @Override
@@ -137,12 +150,14 @@ public final class GotoJob implements Job {
             return;
         }
         if (placeName != null && place == null) {
-            place = places.find(travellers.getFirst().walker.body().id(), dimension, placeName) instanceof PlaceBook.Place p
-                ? p.cell() : null;
-            if (place == null) {
-                end(JobStatus.FAILED, "unknown_place", places.unknown(travellers.getFirst().walker.body().id(), dimension, placeName));
+            String first = travellers.getFirst().walker.body().id();
+            PlaceBook.Place known = places.findAnywhere(first, context.dimension(), placeName);
+            if (known == null) {
+                end(JobStatus.FAILED, "unknown_place", places.unknown(first, context.dimension(), placeName));
                 return;
             }
+            place = known.cell();
+            dimension = known.dimension();
         }
         if (target != null) {
             target.look(tick, travellers.stream().map(t -> t.walker.body()).toList());
@@ -151,9 +166,8 @@ public final class GotoJob implements Job {
                 return;
             }
         }
-        detail = "to " + label();
-        Goal.Near goal = Goal.near(goal(), radius);
-        for (Traveller t : travellers) if (!t.suspended) step(t, goal, tick);
+        for (Traveller t : travellers) if (!t.suspended && !abroad(t, tick)) step(t, tick);
+        detail = "to " + label() + travellers.getFirst().journey.leg();
         if (travellers.stream().anyMatch(t -> t.status.equals("walking"))) return;
         Traveller failed = travellers.stream().filter(t -> t.status.equals("failed")).findFirst().orElse(null);
         if (failed != null) {
@@ -161,13 +175,42 @@ public final class GotoJob implements Job {
                 + (failed.detail.isEmpty() ? "" : " (" + failed.detail + ")"));
         } else if (target != null && target.elsewhere() != null) {
             end(JobStatus.FAILED, "target_left_dimension", target.name() + " went to " + target.elsewhere());
+        } else if (target != null && target.guessed()) {
+            end(JobStatus.FAILED, "not_seen", "I can't see " + target.name());
         } else {
             end(JobStatus.DONE, "", "at " + label());
         }
     }
 
-    private void step(Traveller t, Goal.Near goal, long tick) {
+    /** On its way to the goal's dimension, or found no way there. */
+    private boolean abroad(Traveller t, long tick) {
+        if (t.status.equals("failed")) return false;
+        String there = target != null ? target.whereabouts() : dimension;
+        boolean abroad = t.journey.tick(tick, there, target == null ? place : null, target == null ? null : target.cell());
+        if (abroad) {
+            t.status = "walking";
+            t.reachedAt = -1;
+            t.gap = null;
+        }
+        if (!t.journey.reason().isEmpty()) {
+            t.status = "failed";
+            // Somebody who went where it cannot follow: that they are gone is what there is to say.
+            boolean lost = target != null && t.journey.reason().startsWith("no_");
+            t.reason = lost ? "target_left_dimension" : t.journey.reason();
+            t.detail = t.journey.detail();
+        }
+        t.walker.clock(tick);
+        return abroad;
+    }
+
+    private void step(Traveller t, long tick) {
         Walker walker = t.walker;
+        // The dimension is all there was to reach, or all that is known of where they are.
+        if (goal() == null || target != null && target.guessed()) {
+            t.status = "arrived";
+            return;
+        }
+        Goal.Near goal = Goal.near(goal(), radius);
         Action ended = walker.ended();
         if (ended != null && ended.status() == Action.Status.FAILED) {
             t.status = "failed";
@@ -214,7 +257,7 @@ public final class GotoJob implements Job {
     }
 
     private String label() {
-        return placeName != null ? placeName : place != null ? place.x() + " " + place.y() + " " + place.z() : target.name();
+        return placeName != null ? placeName : place == null && target == null ? Journey.named(dimension) : place != null ? place.x() + " " + place.y() + " " + place.z() : target.name();
     }
 
     private void end(JobStatus to, String why, String text) {

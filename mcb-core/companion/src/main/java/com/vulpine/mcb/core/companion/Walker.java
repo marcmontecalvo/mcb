@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** One body's walk of a companion job: one at a time, turned when its goal moves, with a clock for standing still on it. */
 final class Walker {
@@ -30,9 +31,9 @@ final class Walker {
         this.rules = rules;
     }
 
-    /** What any other job owns is left alone for as long as that job runs. */
-    static WalkRules rules(String jobId, JobContext context) {
-        return WalkRules.OPEN.withOthers(cell -> context.hub().ownedByOther(jobId, context.dimension(), cell));
+    /** What any other job owns where the body is ({@code dimension}) is left alone for as long as that job runs. */
+    static WalkRules rules(String jobId, JobContext context, Supplier<String> dimension) {
+        return WalkRules.OPEN.withOthers(cell -> context.hub().ownedByOther(jobId, dimension.get(), cell));
     }
 
     Body body() { return body; }
@@ -51,9 +52,15 @@ final class Walker {
         walk = body.goTo(to, rules);
     }
 
+    /** A walk of its own kind, under rules of its own; {@link #turn} leaves it as it is. */
+    void start(Goal to, WalkRules under) {
+        goal = null;
+        walk = body.goTo(to, under);
+    }
+
     /** Turns the running walk when its goal has moved far enough for that; nothing while no walk runs. */
     void turn(Goal.Near to) {
-        if (walk == null || to.equals(goal)) return;
+        if (walk == null || goal == null || to.equals(goal)) return;
         double moved = Math.sqrt(squared(to.centre(), goal.centre()));
         if (moved < Math.max(TURN_BLOCKS, TURN_SHARE * body.pose().distanceTo(to.centre()))) return;
         if (body.redirect(to)) goal = to;

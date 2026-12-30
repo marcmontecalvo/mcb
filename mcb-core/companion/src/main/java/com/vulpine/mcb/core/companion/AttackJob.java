@@ -267,7 +267,7 @@ public final class AttackJob implements Job {
             Supplier<List<Person>> roster, ItemFacts facts, Function<String, DefensePolicy> policy) {
         this.id = request.id();
         this.context = context;
-        this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.ATTACK);
+        this.rules = Walker.rules(id, context, context::dimension).withPurpose(WalkPurpose.ATTACK);
         this.players = players;
         this.team = team;
         this.arenas = arenas;

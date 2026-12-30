@@ -7,7 +7,9 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.vulpine.mcb.core.companion.FollowJob;
 import com.vulpine.mcb.core.companion.GotoJob;
+import com.vulpine.mcb.core.companion.Gates;
 import com.vulpine.mcb.core.companion.PlaceBook;
+import com.vulpine.mcb.core.companion.PortalBook;
 import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.gather.GatherJob;
 import com.vulpine.mcb.core.item.GamePack;
@@ -96,6 +98,8 @@ public final class BodyHub implements AutoCloseable {
     /** The named places, saved to mcb-places.json beside it whenever one changes. */
     private final PlaceBook places = new PlaceBook();
     private final ServerBook placesFile;
+    /** The nether portals bodies went through, saved to mcb-portals.json the same way. */
+    private final PortalBook portals = new PortalBook();
     /** The devices bots built, saved to mcb-devices.json the same way. */
     private final DeviceBook devices = new DeviceBook();
     private final ServerBook devicesFile;
@@ -139,10 +143,11 @@ public final class BodyHub implements AutoCloseable {
         });
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
-        jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
-        jobHub.register(FollowJob.KIND, FollowJob.factory(players));
-        jobHub.register(FollowJob.GUARD, FollowJob.guards(players, places));
         var worlds = new LiveWorlds(server, this::bodyIdOf);
+        var gates = Gates.of(portals, worlds::feed);
+        jobHub.register(GotoJob.KIND, GotoJob.factory(players, places, gates));
+        jobHub.register(FollowJob.KIND, FollowJob.factory(players, gates));
+        jobHub.register(FollowJob.GUARD, FollowJob.guards(players, places, gates));
         var jobBodies = this.jobBodies = new JobBodies();
         this.crews = new ServerCrews(launchId, jobBodies, dimension -> worlds.feed(dimension).world());
         this.crewsFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerCrews.FILE);
@@ -154,6 +159,9 @@ public final class BodyHub implements AutoCloseable {
         this.placesFile = new ServerBook(world.resolve(ServerBook.PLACES), places::save, places::load);
         placesFile.load();
         places.onChange(placesFile::save);
+        var portalsFile = new ServerBook(world.resolve(ServerBook.PORTALS), portals::save, portals::load);
+        portalsFile.load();
+        portals.onChange(portalsFile::save);
         this.devicesFile = new ServerBook(world.resolve(ServerBook.DEVICES), devices::save, devices::load);
         devicesFile.load();
         devices.onChange(devicesFile::save);
