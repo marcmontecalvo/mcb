@@ -343,6 +343,28 @@ class ProofsTest {
         }
     }
 
+    /** The water over a filter of the base is closed in, so everything is put straight into it: there is no room for more than it holds. */
+    @Test
+    void aFilterThatIsFilledByHandGetsNoMoreThanFits() {
+        world.set(LOW, CHEST);
+        world.set(FILTER, HOPPER);
+        Cell water = FILTER.offset(0, 1, 0);
+        closed = Set.of(water);
+        chests.put(FILTER, new HashMap<>(Map.of(PEBBLE, 34)));
+        ItemsProof.Kept filter = new ItemsProof.Kept(FILTER, PEBBLE, 64, List.of(LOW), new ItemsProof.Feed(water, true, Map.of(PEBBLE, 5), false));
+        int[] most = {0};
+        each = () -> {
+            int in = chests.get(FILTER).getOrDefault(PEBBLE, 0);
+            most[0] = Math.max(most[0], in);
+            if (in < 45) return;
+            chests.get(FILTER).put(PEBBLE, 44);
+            chests.computeIfAbsent(LOW, k -> new HashMap<>()).merge(PEBBLE, in - 44, Integer::sum);
+        };
+        is(Proof.Verdict.WORKS, "it came", run(new ItemsProof(world, List.of(), List.of(filter.feed()),
+            List.of(new ItemsProof.Wanted(PEBBLE, 5, List.of(FILTER, LOW), "its own chest")), List.of(filter), 50, "it came")));
+        assertEquals(64, most[0]);
+    }
+
     private Proof sorts(ItemsProof.Kept filter, String item) {
         world.set(TOP, CHEST);
         world.set(LOW, CHEST);

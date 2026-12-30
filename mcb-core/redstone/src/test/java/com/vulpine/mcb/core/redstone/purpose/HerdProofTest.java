@@ -118,6 +118,16 @@ class HerdProofTest {
         assertTrue(tick < 200, "it waits for nobody: " + tick);
     }
 
+    /** The hives of the base's honey farm stand round closed cells, and the bees one sees are those of the meadow. */
+    @Test
+    void whereNobodyCanBeLetInAndOnlyOthersLiveNobodyCanTell() {
+        cannot = Set.of(Proof.Act.HATCH);
+        lives("minecraft:bee");
+        is(Proof.Verdict.UNSURE, "no bee lives there, and nobody could let one in: unreachable",
+            run(wool(new HerdProof.Herd("minecraft:bee", 3, List.of(GRASS), Box.of(PEN, PEN).grow(2), 100, true), "")));
+        assertTrue(tick < 200, "it waits for nobody: " + tick);
+    }
+
     /** One bee takes days to fill a hive, three of them do it in one. */
     @Test
     void whoSharesAHouseIsLetInAtTheSameOne() {

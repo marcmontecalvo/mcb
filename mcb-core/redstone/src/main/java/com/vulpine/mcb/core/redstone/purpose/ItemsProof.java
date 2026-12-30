@@ -198,7 +198,11 @@ final class ItemsProof extends SwitchProof {
             looking.run();
         } else if (was.act() == Act.THROW) {
             // the water is closed in: straight into the hopper under it
-            ask(Act.PUT, was.cell().offset(0, -1, 0), was.items(), inside -> feed());
+            Cell under = was.cell().offset(0, -1, 0);
+            Map<String, Integer> items = new LinkedHashMap<>(was.items());
+            // a filter that is filled up takes no more than it holds
+            kept.stream().filter(k -> k.place.equals(under) && filled.contains(under)).forEach(k -> items.computeIfPresent(k.item, (item, n) -> k.stack - inside(k)));
+            ask(Act.PUT, under, items, inside -> feed());
         } else if (was.act() == Act.TAKE) cleared();
         else if (was.act() == Act.PUT && why.equals(NO_ROOM) && latest.rest > 0) {
             // it goes in bit by bit, and the bit before is still there

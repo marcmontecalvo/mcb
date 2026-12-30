@@ -112,7 +112,7 @@ final class HerdProof extends Proof {
             if (before + hatched == 0) {
                 if (shut.isEmpty()) shut = "nobody sees where one could be let in";
                 // those that have a house may sit in it
-                if (herd.hides() == 0) {
+                if (herd.hides() == 0 || herd.mixed()) {
                     nobody();
                     return;
                 }
