@@ -38,6 +38,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class ServerOrders implements World {
     static final String CONFIG = "mcb.companion.config";
     private static final long ANSWER_S = 5;
+    /** Materials to a chest, but these a player keeps on them. */
+    private static final java.util.Set<String> KEEPS = java.util.Set.of("minecraft:arrow", "minecraft:spectral_arrow", "minecraft:torch",
+            "minecraft:totem_of_undying", "minecraft:ender_pearl", "minecraft:wind_charge", "minecraft:firework_rocket", "minecraft:water_bucket",
+            "minecraft:bucket");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
     private static final Type JSON_MAP = new TypeToken<Map<String, Object>>() { }.getType();
 
@@ -208,10 +212,52 @@ final class ServerOrders implements World {
         return GSON.toJsonTree(hub.places().listAll(body(bot).bodyId(), dimension).stream().map(PlaceOps::describe).toList()).getAsJsonArray();
     }
 
-    @Override public JsonObject remember(String bot, String name, JsonArray cell) {
+    @Override public String dimension(String name) {
+        var there = hub.server().getPlayerList().getPlayerByName(name);
+        return there == null ? null : LiveWorlds.name(there.level());
+    }
+
+    /** What a deposit takes when nobody names the items, less what is kept for a fight, a walk or a night. */
+    @Override public Map<String, Integer> spare(String bot) {
+        var player = present(bot);
+        var out = new java.util.TreeMap<String, Integer>();
+        var bag = player.getInventory();
+        for (int slot = 0; slot < 36; slot++) {
+            var stack = bag.getItem(slot);
+            // one of its own kind (a name, an enchantment, a potion, a full shulker box) is nobody's plain material
+            if (stack.isEmpty() || stack.isDamageableItem() || !stack.getComponentsPatch().isEmpty()) continue;
+            String item = BodyGear.id(stack);
+            if (KEEPS.contains(item) || item.endsWith("_bed") || com.vulpine.mcb.core.item.ItemFacts.vanilla().nutrition(item) > 0) continue;
+            out.merge(item, stack.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
+    @Override public void keep(String bot, JsonObject order) {
+        hub.tender().book().order(called(bot), order == null ? null : GSON.fromJson(order, JSON_MAP));
+    }
+
+    @Override public JsonObject kept(String bot) {
+        var order = hub.tender().book().order(called(bot));
+        return order == null ? null : GSON.toJsonTree(order).getAsJsonObject();
+    }
+
+    /** A companion's name as the book has it, which knows only one spelling. */
+    private String called(String bot) {
+        var body = hub.companion(bot);
+        return body == null ? bot : body.name();
+    }
+
+    @Override public boolean forget(String bot, String name) {
+        String here = LiveWorlds.name(present(bot).level()), id = body(bot).bodyId();
+        var place = hub.places().findAnywhere(id, here, name);
+        return place != null && hub.places().remove(id, place.dimension(), name);
+    }
+
+    @Override public JsonObject remember(String bot, String name, JsonArray cell, String dimension) {
         var player = present(bot);
         var at = cell == null ? BodyRuntime.feet(player) : new Cell(cell.get(0).getAsInt(), cell.get(1).getAsInt(), cell.get(2).getAsInt());
-        return GSON.toJsonTree(PlaceOps.describe(hub.places().set(body(bot).bodyId(), LiveWorlds.name(player.level()), name, at, "named"))).getAsJsonObject();
+        return GSON.toJsonTree(PlaceOps.describe(hub.places().set(body(bot).bodyId(), dimension == null ? LiveWorlds.name(player.level()) : dimension, name, at, "named"))).getAsJsonObject();
     }
 
     @Override public JsonObject tactic(String bot, JsonObject next, String by) {

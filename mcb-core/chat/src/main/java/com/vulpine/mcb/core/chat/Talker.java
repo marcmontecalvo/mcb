@@ -116,6 +116,24 @@ final class Talker {
         desk.world().emit("chat_turn", entry);
     }
 
+    /** Carries out a {@link PlainOrder} at once; false when the line is none, or an order of somebody who may give none: the model's to answer. */
+    boolean plain(Speaker who, String text) {
+        var order = PlainOrder.of(text, name(), who.name());
+        if (order == null || !order.asks() && !desk.world().commands(who)) return false;
+        if (!order.asks()) dropOrders(); // the later order counts, not the one it was still thinking about
+        var answer = desk.world().run(name(), order.intent(), order.args(), who);
+        String reply = order.reply(answer);
+        speak(reply);
+        boolean ok = answer.get("ok").getAsBoolean();
+        var entry = entry(who, text);
+        entry.put("fast_path", "plain");
+        entry.put("authorized", desk.world().commands(who));
+        entry.put("tool_calls", List.of(record(order.intent(), order.args(), ok, ok ? null : answer.get("error").getAsString())));
+        entry.put("reply", reply);
+        desk.world().emit("chat_turn", entry);
+        return true;
+    }
+
     /** Takes a call to its side; {@code aloud}: it answers for them all. False when it could not take it. */
     boolean call(Speaker who, String text, TeamWord call, boolean aloud) {
         String error = null;

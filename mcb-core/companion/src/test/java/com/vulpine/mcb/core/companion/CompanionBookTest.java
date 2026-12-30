@@ -152,4 +152,22 @@ class CompanionBookTest {
         assertEquals(2, changes[0], "the same numbers in another world");
         assertEquals(CompanionBook.OVERWORLD, book.dimension("Ada"));
     }
+
+    @org.junit.jupiter.api.Test
+    void theOrderItGoesOnWithIsKeptAndDropped() {
+        var book = new CompanionBook();
+        int[] changes = {0};
+        book.onChange(() -> changes[0]++);
+        java.util.Map<String, Object> order = java.util.Map.of("intent", "follow", "args", java.util.Map.of("player", "Marc"));
+        book.order("MCBot", order);
+        book.order("MCBot", order);
+        org.junit.jupiter.api.Assertions.assertEquals(1, changes[0], "the same order is written once");
+        var back = new CompanionBook();
+        back.load(book.save());
+        org.junit.jupiter.api.Assertions.assertEquals(order, back.order("MCBot"));
+        back.order("MCBot", null);
+        org.junit.jupiter.api.Assertions.assertNull(back.order("MCBot"));
+        back.order("Nobody", null);
+        org.junit.jupiter.api.Assertions.assertFalse(back.known("Nobody"));
+    }
 }

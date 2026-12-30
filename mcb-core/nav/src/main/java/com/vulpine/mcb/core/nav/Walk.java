@@ -31,6 +31,8 @@ final class Walk {
     enum Kind { NONE, ROUTE, CENTRE, STEP, LEAP, RETREAT, FLIGHT, TIDE }
 
     final GoToAction action;
+    /** Searches in a row whose route the place had moved away from by the time it was found. */
+    int overtaken;
     /** Another place once the walk was redirected. */
     Goal goal;
     /** Where to go instead, taken at the next point the body can turn; null when it stays. */

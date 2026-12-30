@@ -142,7 +142,7 @@ public final class ChatDesk {
                 talker.stop(who, heard.text(), heard.engaged().contains(talker.id()));
             } else if (talker.answers() && heard.addressed().contains(talker.id())) {
                 if (ChatWords.isStop(heard.text(), talker.name())) talker.speak(REFUSED);
-                else before = talker.ask(who, heard.text(), before);
+                else if (!talker.plain(who, heard.text())) before = talker.ask(who, heard.text(), before);
             }
         }
     }

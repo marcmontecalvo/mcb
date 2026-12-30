@@ -53,15 +53,18 @@ and retry; do not retry in a loop.
   weapon?, reason?, ttl_s?}` (update live combat posture — `focus`, `protect`,
   `regroup`, `split`, `kite`, `hold`, `flank`, `auto` — without cancelling a running
   job), `set_teams {teams, arena?, mode? | clear: true}` (fleet mode only),
-  `list_places`, `remember_place {name, x?, y?, z?}`, `job_status {job_id}`, `stop`
+  `list_places`, `remember_place {name, x?, y?, z?}`, `forget_place {name}`, `job_status {job_id}`,
+  `resume` (what the last stop ended), `stop`
   (accepts `bot: "all"` in fleet mode), `defense {floor_hearts?, threat_radius?,
   ally_radius?, base_radius?}`.
 - **Jobs** (return `{ok, result: {job}}`; take `when: "now" | "next"` and optional
   idempotency `key` + `bot` in fleet mode):
   - `goto {x,y,z | place | player, radius?}`
   - `follow {player, distance?}`
-  - `guard {player | place | x,y,z}` (stays beside it and fights mobs that come near it)
-  - `gather {item, count}` (also hunts animals via their drops, e.g. `porkchop`)
+  - `guard {player | place | x,y,z | here: true}` (stays beside it and fights mobs that come near it)
+  - `give {item, count?, player?}` (hands over what the bot carries), `store {}` (puts its materials in the
+    chests at the base)
+  - `gather {item, count, store?, bring?}` (also hunts animals via their drops, e.g. `porkchop`)
   - `build {template, x?,y?,z?, rotation?, part?, helpers?, chests?}` (`helpers`: bot names or
     `["all"]`; `chests: true` when the player says the materials are in chests beside them)
   - `help {whose?, part?}`: work on the build another bot is on; `part` is `north`, `south`,

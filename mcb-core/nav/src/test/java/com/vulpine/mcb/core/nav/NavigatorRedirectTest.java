@@ -185,6 +185,35 @@ class NavigatorRedirectTest {
         assertTrue(near(place).contains(rig.pose().cell()));
     }
 
+    /** A wall ahead with its only end far to one side, so the way to the place leads away from it first; the search takes many ticks. */
+    private static NavRig behindAWall() {
+        NavRig rig = NavRig.walking().floor(-4, 150, -24, 24, 64);
+        rig.world.fill(new Box(new Cell(4, 64, -24), new Cell(4, 72, 20)), "minecraft:bedrock");
+        rig.deadline = 0;
+        return rig;
+    }
+
+    @Test
+    void aPlaceThatMovesFasterThanTheSearchDoesNotKeepTheBodyStanding() {
+        NavRig rig = behindAWall();
+        int place = 12;
+        rig.goTo(near(place));
+        double x = rig.pose().x(), z = rig.pose().z();
+        int still = 0, longest = 0;
+        while (rig.now < 500) {
+            if (rig.now % 5 == 0 && place < 100) rig.nav.redirect(near(++place));
+            rig.tick();
+            boolean moved = Math.hypot(rig.pose().x() - x, rig.pose().z() - z) > 0.01;
+            still = moved ? 0 : still + 1;
+            longest = Math.max(longest, still);
+            x = rig.pose().x();
+            z = rig.pose().z();
+        }
+        assertTrue(longest <= 60, "stood still for " + longest + " ticks, at " + rig.pose() + " after " + rig.count("plan_accepted") + " searches");
+        while (rig.nav.busy() && rig.now < 6000) rig.tick();
+        assertTrue(near(place).contains(rig.pose().cell()), "at " + rig.pose());
+    }
+
     @Test
     void whatTheMotorProvedBadStaysExcluded() {
         NavRig rig = NavRig.walking().floor(0, 45, -3, 3, 64);

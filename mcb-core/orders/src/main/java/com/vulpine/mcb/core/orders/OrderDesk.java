@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -27,6 +28,10 @@ public final class OrderDesk {
     private static final int KEY_MAX = 128;
     /** Blocks round the player in which "the chests here" are. */
     private static final int CHESTS_WITHIN = 16;
+    /** Orders without an end of their own: they hold until somebody says otherwise, whatever happens to the body or the server. */
+    private static final Set<String> STANDING = Set.of("follow", "guard");
+    /** Being with somebody or somewhere: what a bot is called away for, not its work. */
+    private static final Set<String> ERRANDS = Set.of("goto", "follow", "guard", "give");
 
     /** What the desk keeps of one bot. */
     private static final class Bot {
@@ -35,6 +40,16 @@ public final class OrderDesk {
         double moved;
         String lastFailure;
         String chore;
+        /** What it was told to do and was kept from by a stop or another order, to be taken up again. */
+        List<Order> stopped = List.of();
+
+        /** Some orders were cut short. A walk or a wait does not make it forget the work it was called away from. */
+        void cut(List<Order> ended) {
+            var told = ended.stream().filter(order -> !order.args.isEmpty()).toList(); // one the game gave has no order to repeat
+            var work = told.stream().filter(order -> !ERRANDS.contains(order.intent)).toList();
+            if (!work.isEmpty()) stopped = work;
+            else if (!told.isEmpty() && stopped.stream().allMatch(order -> ERRANDS.contains(order.intent))) stopped = told;
+        }
 
         Bot(String name, double now) {
             this.name = name;
@@ -113,13 +128,18 @@ public final class OrderDesk {
         return switch (intent) {
             case "status" -> status(bot);
             case "stop" -> stop(bot);
+            case "resume" -> resume(bot, who);
             case "say" -> say(bot, Json.text(args, "text"), Json.text(args, "to"));
             case "team_say" -> teamTalk.say(bot, Json.text(args, "text"));
             case "team_status" -> world.team(bot);
             case "tactic" -> Json.of("tactic", world.tactic(bot, args.isEmpty() ? null : args, who.label()));
             case "list_places" -> Json.of("places", world.places(bot));
-            case "remember_place" -> Json.of("place", world.remember(bot, Json.text(args, "name"),
-                    Json.has(args, "pos") ? args.getAsJsonArray("pos") : null));
+            case "remember_place" -> Json.of("place", remember(bot, args, who));
+            case "forget_place" -> {
+                String name = Json.text(args, "name");
+                if (!world.forget(bot, name)) throw new Refused("I don't know a place called '" + name + "'");
+                yield Json.of("forgot", name);
+            }
             case "defense" -> Json.of("defense", world.defense(bot, args));
             case "log_level" -> Json.of("level", world.logLevel(bot, Json.text(args, "level")));
             case "job_status" -> {
@@ -129,6 +149,17 @@ public final class OrderDesk {
             }
             default -> Json.of("job", submit(bot, intent, args, who, key).toJson());
         };
+    }
+
+    /** "Here" is where the player who says it stands, not where the bot has got to. */
+    private JsonObject remember(String bot, JsonObject args, Actor who) {
+        var at = Json.has(args, "pos") ? args.getAsJsonArray("pos") : null;
+        String dimension = Json.text(args, "dimension");
+        if (at == null && who.player() && who.position() != null) {
+            at = JobPlans.cellOf(who.position());
+            dimension = world.dimension(who.name());
+        }
+        return world.remember(bot, Json.text(args, "name"), at, dimension);
     }
 
     private JsonObject say(String bot, String text, String to) {
@@ -147,28 +178,120 @@ public final class OrderDesk {
     /** Where what is to be put away goes. */
     private JsonArray base(String bot) {
         var base = world.base(bot);
-        if (base == null) throw new Refused("I have no base here. Name one: remember_place base");
+        if (base == null) throw new Refused("I have no base here. Stand where it is to be and name it: /mcb remember base");
         return base;
     }
 
-    /** A new job. One refused leaves the bot at what it was doing. */
+    /** All it can do without, to put away. */
+    private JsonObject spare(String bot) {
+        var spare = world.spare(bot);
+        if (spare.isEmpty()) throw new Refused("I carry nothing to put away");
+        return Json.tree(spare).getAsJsonObject();
+    }
+
+    /** "Here" and "me" as what they are now: a job that is taken up again later means the same. */
+    private void settle(String bot, String intent, JsonObject args, Actor who) {
+        if (intent.equals("guard") && Json.yes(args, "here")) {
+            var at = world.position(bot);
+            if (at == null) throw Refused.away();
+            args.remove("here");
+            args.add("target", Json.of("pos", JobPlans.cellOf(at)));
+        }
+        if (intent.equals("give") && !Json.has(args, "player")) {
+            if (!who.player() || who.name() == null) throw new Refused("give needs a player");
+            args.addProperty("player", who.name());
+        }
+    }
+
+    /** A new job, and what it brings with it. */
     private Order submit(String bot, String intent, JsonObject args, Actor who, String key) {
+        boolean bring = Json.yes(args, "bring");
+        if (bring && (!who.player() || who.name() == null)) throw new Refused("bring needs a player who asks; give it to them with give");
+        var order = submit(bot, intent, args, who, key, null);
+        if (bring && order.carrier == null) {
+            var give = Json.of("item", args.get("item"), "count", args.get("count"), "player", who.name(), "when", "next");
+            order.carrier = submit(bot, "give", give, who, null, null);
+        }
+        return order;
+    }
+
+    /**
+     * One refused leaves the bot at what it was doing.
+     *
+     * @param hint where a player was last seen, for an order that is taken up again; null: where they ask from
+     */
+    private Order submit(String bot, String intent, JsonObject args, Actor who, String key, JsonArray hint) {
         String keyed = key == null ? null : same(bot) + " " + key;
         if (keyed != null && keys.containsKey(keyed)) return keys.get(keyed);
         if (intent.equals("help")) return help(bot, args, who, keyed, key);
+        settle(bot, intent, args, who);
         var at = world.position(bot);
         var plan = JobPlans.of(intent, args, who, at == null ? null : JobPlans.cellOf(at), drawings);
         if (Json.yes(args, "chests")) {
             plan.payload().add("supply_chests", shown(bot, who.position() != null ? who.position() : at));
             plan.payload().addProperty("chests_here", true); // and those put here while it builds
         }
-        if (Json.yes(args, "store")) plan.payload().add("deliver", Json.of("base", base(bot)));
+        if (intent.equals("store") || Json.yes(args, "store")) plan.payload().add("deliver", Json.of("base", base(bot)));
+        if (intent.equals("store")) plan.payload().add("want", spare(bot));
+        if (hint != null) plan.payload().add("hint", hint);
+        String dimension = Json.has(args, "dimension") ? Json.text(args, "dimension") : world.dimension(bot);
+        // a post is a spot in one dimension, wherever the body wakes up after a death
+        if (intent.equals("guard") && Json.has(Json.object(args, "target"), "pos") && dimension != null) {
+            args.addProperty("dimension", dimension);
+            plan.payload().addProperty("dimension", dimension);
+        }
         var order = new Order(ids.get(), bot, intent, args, who, key, plan, clock.getAsDouble());
         if (world.ready(bot) && (order.now() || waiting(bot).isEmpty())) send(order);
-        if (order.now()) open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + order.id));
+        if (order.now()) supersede(bot, order);
         if (keyed != null) keys.put(keyed, order);
         record(order);
         return order;
+    }
+
+    /** What it was at, and what it would have gone on with, is over: it has another order. */
+    private void supersede(String bot, Order by) {
+        var before = open(bot);
+        bot(bot).cut(before);
+        before.forEach(order -> finish(order, "cancelled", null, "replaced by " + by.id));
+        world.keep(bot, STANDING.contains(by.intent) ? standing(by) : null);
+    }
+
+    /** An order as it is remembered. */
+    private static JsonObject standing(Order order) {
+        return Json.of("intent", order.intent, "args", order.args, "actor", order.who.toJson());
+    }
+
+    /** Takes up an order that outlived a death or the server: the same one, for the same player. */
+    private void goOn(String bot) {
+        if (!world.ready(bot) || !open(bot).isEmpty() || world.jobOf(bot) != null) return;
+        var kept = world.kept(bot);
+        if (kept == null) return;
+        var asked = Actor.parse(kept.getAsJsonObject("actor"));
+        var who = new Actor(asked.source(), asked.name(), asked.uuid(), null); // where they stood then says nothing now
+        // nobody seen yet: it waits where it is until they come into sight
+        var hint = kept.get("hint") instanceof JsonArray seen ? seen : JobPlans.cellOf(world.position(bot));
+        try {
+            submit(bot, Json.text(kept, "intent"), Json.object(kept, "args").deepCopy(), who, null, hint);
+        } catch (RuntimeException no) { // tried once: it would be refused at every tick
+            world.keep(bot, null);
+            throw no;
+        }
+    }
+
+    /** What the last stop ended, in its order: the first at once, the others behind it. */
+    private JsonObject resume(String bot, Actor who) {
+        var stopped = bot(bot).stopped;
+        if (stopped.isEmpty()) throw new Refused("Nothing was stopped");
+        var jobs = new JsonArray();
+        for (var old : stopped) {
+            var args = old.args.deepCopy();
+            args.addProperty("when", jobs.isEmpty() ? "now" : "next");
+            // a build whose place nobody named is where it was begun, not beside wherever the bot is now
+            if (old.intent.equals("build") && old.plan.payload().has("origin")) args.add("origin", old.plan.payload().get("origin"));
+            jobs.add(submit(bot, old.intent, args, who, null, null).toJson());
+        }
+        bot(bot).stopped = List.of(); // it is at it again; what this called it away from was the errand
+        return Json.of("job", jobs.get(0), "jobs", jobs);
     }
 
     /**
@@ -190,7 +313,7 @@ public final class OrderDesk {
         }
         var order = new Order(orders.containsKey(job) ? ids.get() : job, job, bot, "help", args, who, key, JobPlans.of("help", args, who, null, drawings), clock.getAsDouble());
         order.sent = true;
-        open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + order.id));
+        supersede(bot, order);
         if (keyed != null) keys.put(keyed, order);
         record(order);
         return order;
@@ -259,6 +382,8 @@ public final class OrderDesk {
         var ended = open(bot);
         var guarding = world.guarding(bot);
         world.halt(bot);
+        world.keep(bot, null);
+        bot(bot).cut(ended);
         if (guarding.busy()) world.rest(bot);
         String running = null;
         var cancelled = new JsonArray();
@@ -285,6 +410,7 @@ public final class OrderDesk {
                 look(bot);
                 takeUp(bot);
                 sendWaiting(bot);
+                goOn(bot);
             });
         }
         for (var order : orders.values().stream().filter(order -> order.open() && order.sent).toList())
@@ -379,6 +505,7 @@ public final class OrderDesk {
 
     private void begin(Order order) {
         order.begin(clock.getAsDouble());
+        if (STANDING.contains(order.intent)) world.keep(order.bot, standing(order));
         tell("job_started", order, order.toJson());
         String level = Json.text(order.args, "log");
         if (level != null) guarded("the log level of " + order.bot, () -> {
@@ -400,6 +527,17 @@ public final class OrderDesk {
     }
 
     private void conclude(Order order, String status, JsonObject state) {
+        boolean stopping = status.equals("CANCELLED") && "server_stopping".equals(Json.text(state, "reason"));
+        if (STANDING.contains(order.intent) && (stopping || "no_bodies".equals(why(status, state)))) {
+            var kept = world.kept(order.bot);
+            if (kept != null && state.get("last_seen") instanceof JsonArray seen) {
+                kept.add("hint", seen);
+                world.keep(order.bot, kept);
+            }
+            finish(order, "cancelled", null, "interrupted; I go on with it when I am back");
+            return;
+        }
+        if (STANDING.contains(order.intent)) world.keep(order.bot, null);
         if (status.equals("CANCELLED")) { // by a stop, or by what took the body from it
             finish(order, "cancelled", spent(order, Json.of("state", state)), "stopped");
             return;

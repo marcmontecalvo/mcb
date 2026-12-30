@@ -34,6 +34,8 @@ final class JobPlans {
                 yield escort("guard", hinted(Json.pick(args, "target", "distance"), player, who), called(target), player);
             }
             case "gather" -> gather(args);
+            case "give" -> give(args, who);
+            case "store" -> store();
             case "build" -> BuildPlans.of(args, feet, drawings);
             case "help" -> BuildPlans.helping();
             case "device" -> device(args);
@@ -187,6 +189,27 @@ final class JobPlans {
                     });
                     throw new Refused("I have " + have + "/" + count + " " + words(item) + "; gathering stopped (" + end.why()
                             + (reasons.isEmpty() ? "" : ": " + String.join(", ", reasons)) + ")" + (worn.isEmpty() ? "" : ". " + worn));
+                }, null, null);
+    }
+
+    private static JobPlan give(JsonObject args, Actor who) {
+        String item = Json.text(args, "item"), player = Json.text(args, "player");
+        return new JobPlan("give", hinted(Json.has(args, "count") ? Json.pick(args, "player", "item", "count") : Json.pick(args, "player", "item"), player, who),
+                state -> Json.pick(state, "stage", "detail"),
+                end -> {
+                    if ("nothing_to_give".equals(end.why())) throw new Refused("I have no " + words(item) + " to give");
+                    if (end.why() != null) throw fellShort("give " + player + " the " + words(item), player, end);
+                    return Json.of("player", player, "given", end.state().get("given"));
+                }, null, null);
+    }
+
+    /** A gather of what it holds already, all of it for the chests: no trip for tools, wood or anything else. What it holds the desk adds. */
+    private static JobPlan store() {
+        return new JobPlan("gather", Json.of("starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0, "explore_cap", 0, "grab_ores", false),
+                state -> Json.of("stage", Json.text(state, "phase"), "detail", "putting things away"),
+                end -> {
+                    if (end.why() != null) throw new Refused("I could not put everything away (" + end.why() + ")");
+                    return new JsonObject();
                 }, null, null);
     }
 
