@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
 /**
@@ -95,11 +96,12 @@ public interface WorkReach {
 
     /**
      * As {@link #wayOut(Cell, Map, Predicate)}, across a large site: looks first where {@code left}, the steps a walk from
-     * a cell still takes at least, is least, and up to {@code limit} cells.
+     * a cell still takes at least, is least, up to {@code limit} cells, and not into the {@code dead} ones, which lead nowhere.
      */
-    default List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left) {
-        return wayOut(from, placed, out);
-    }
+    List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left, Set<Cell> dead);
+
+    /** {@link com.vulpine.mcb.core.reach.WalkFlood#beyond} with these blocks in the world. */
+    Cell beyond(Collection<Cell> starts, Map<Cell, String> placed, Set<Cell> known, int limit, Predicate<Cell> out);
 
     /**
      * As {@link #wayOut(Cell, Map, Predicate)}, for a body with this health that may take every fall it survives
@@ -123,6 +125,12 @@ public interface WorkReach {
 
     /** Where a body with its feet in {@code from} could walk with scaffolding put up: for {@link Scaffolder}. */
     Ways ways(Cell from);
+
+    /**
+     * Asks everything {@code decision} asks on one reading of the world: a body's decision looks at the same floors and
+     * walks for a dozen zones. Nothing may change in the world meanwhile.
+     */
+    default <T> T inOneWorld(Supplier<T> decision) { return decision.get(); }
 
     /** How much every question asked of this port so far took. A port that searches nothing answers none. */
     default Effort effort() {

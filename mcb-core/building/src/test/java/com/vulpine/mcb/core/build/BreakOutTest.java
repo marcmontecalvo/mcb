@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -743,6 +744,16 @@ class BreakOutTest {
         @Override
         public List<Cell> wayOut(Cell start, Map<Cell, String> placed, Predicate<Cell> out) {
             return real.wayOut(start, placed, out);
+        }
+
+        @Override
+        public List<Cell> wayOut(Cell start, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left, Set<Cell> dead) {
+            return real.wayOut(start, placed, out, limit, left, dead);
+        }
+
+        @Override
+        public Cell beyond(Collection<Cell> starts, Map<Cell, String> placed, Set<Cell> known, int limit, Predicate<Cell> out) {
+            return real.beyond(starts, placed, known, limit, out);
         }
 
         @Override

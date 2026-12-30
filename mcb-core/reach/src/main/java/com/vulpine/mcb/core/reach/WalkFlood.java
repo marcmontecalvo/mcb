@@ -5,6 +5,7 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -48,6 +49,8 @@ public final class WalkFlood {
     private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::rank).thenComparing(Node::cell));
     /** At least this many steps are left from a cell; 0 for a flood that goes nowhere in particular. */
     private final ToIntFunction<Cell> left;
+    /** Cells it does not walk into: where they lead is known. */
+    private final Set<Cell> known;
     private Map<Cell, Integer> costs;
     /** Cells walked on from: their cost is final. */
     private final Set<Cell> settled = new HashSet<>();
@@ -55,8 +58,10 @@ public final class WalkFlood {
     private boolean limited;
     private Cell found;
 
-    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left) {
+    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left,
+                      Set<Cell> known) {
         this.left = left;
+        this.known = known;
         this.world = world;
         this.from = from;
         this.maxDrop = maxDrop;
@@ -101,7 +106,7 @@ public final class WalkFlood {
      * as its world does.
      */
     public static WalkFlood from(ReachWorld world, Cell from, int maxDrop, int limit) {
-        return new WalkFlood(world, from, maxDrop, limit, c -> false, c -> 0);
+        return new WalkFlood(world, from, maxDrop, limit, c -> false, c -> 0, Set.of());
     }
 
     /**
@@ -117,9 +122,28 @@ public final class WalkFlood {
      * takes at least. From the middle of a large site the limit is reached long before its edge without it.
      */
     public static WalkFlood toward(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left) {
-        WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, until, left);
+        return toward(world, from, maxDrop, limit, until, left, Set.of());
+    }
+
+    /** As the other, not walking into {@code known} cells: those lead to nothing that would be accepted. */
+    public static WalkFlood toward(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left,
+                                   Set<Cell> known) {
+        WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, until, left, known);
         flood.walk(null);
         return flood;
+    }
+
+    /**
+     * The nearest cell {@code until} accepts that a walk from one of {@code starts} gets to through cells not {@code known}
+     * already; null when there is none, or none within {@code limit} cells. For one who has followed every walk from the
+     * known cells to its end and asks what a changed block has added.
+     */
+    public static Cell beyond(ReachWorld world, Collection<Cell> starts, Set<Cell> known, int maxDrop, int limit, Predicate<Cell> until) {
+        if (starts.isEmpty()) return null;
+        WalkFlood flood = new WalkFlood(world, starts.iterator().next(), maxDrop, limit, until, c -> 0, known);
+        for (Cell s : starts) if (flood.cost.putIfAbsent(s, 0) == null) flood.heap.add(new Node(0, 0, s));
+        flood.walk(null);
+        return flood.found;
     }
 
     /**
@@ -276,9 +300,10 @@ public final class WalkFlood {
     }
 
     private void relax(Cell parent, Cell node, int sofar) {
-        Integer known = cost.get(node);
-        if (known != null && sofar > known) return;
-        if (known != null && sofar == known) {
+        if (known.contains(node)) return;
+        Integer before = cost.get(node);
+        if (before != null && sofar > before) return;
+        if (before != null && sofar == before) {
             // Of two walks that cost the same, the one up its own column: the body climbs where it already is
             // instead of crossing from a column beside it.
             if (rank(parent, node) < rank(parents.get(node), node)) parents.put(node, parent);

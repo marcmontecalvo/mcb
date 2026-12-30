@@ -44,23 +44,26 @@ final class Scout {
     static final int SEARCHES = 3;
     /** The same in the details, where every zone with ready work is looked at (house-large has six). */
     static final int SEARCHES_ACROSS = 8;
-    /** Ticks after which a body that has not come to the end of the zones starts over: the site has changed. */
-    static final long ROUND = 100;
 
-    /** A body going through the zones of a large site, a few each decision, from where it stands. */
+    /**
+     * A body going through the zones of a large site, a few each decision, from where it stands, until it finds something
+     * to do or has been through them all. However long that takes: with a round ended after 100 ticks, a body whose
+     * decisions cost more than that began again and again and never came to the last zones.
+     */
     static final class Round {
-        private final Set<Zone> zones = new HashSet<>();
+        private final Set<Zone> zones = new HashSet<>(), helped = new HashSet<>(), traded = new HashSet<>();
         private Cell from;
-        private long since;
 
-        private boolean isFrom(Cell feet, long tick) {
-            return feet.equals(from) && tick - since < ROUND;
+        private void at(Cell feet) {
+            if (!feet.equals(from)) over();
+            from = feet;
         }
 
-        private void start(Cell feet, long tick) {
+        /** The body does something, or has looked at every zone: the next time it begins with the best zone again. */
+        void over() {
             zones.clear();
-            from = feet;
-            since = tick;
+            helped.clear();
+            traded.clear();
         }
     }
 
@@ -157,7 +160,7 @@ final class Scout {
         boolean across = crew.phase() == Phase.DETAILS || crew.phase() == Phase.CLEANUP;
         Ranked best = null;
         boolean more = false; // zones with work this decision has not come to
-        if (!missed.isFrom(feet, tick)) missed.start(feet, tick);
+        missed.at(feet);
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
         for (Zone z : ranked) {
@@ -173,20 +176,22 @@ final class Scout {
                     missed.zones.add(z);
                     continue;
                 }
-                if (!across) return w.walk();
+                if (!across) return towerFirst(look, inv, w.walk());
                 if (best == null || w.score() > best.score()) best = w;
             }
         }
-        if (best != null) return best.walk();
+        if (best != null) return towerFirst(look, inv, best.walk());
         // A large site has dozens of zones: with three of them looked at a body went back to the chests, its bag full of
         // what the others were waiting for, and again when it came back.
         if (more) return new Planned();
-        missed.zones.clear(); // all were looked at: the next time it looks again
         // when nothing else is ready, the cells no stance reaches are all there is: their tower comes before this body's
         // own trip for stock (while other work is ready, the trip is for it, and a floor may make those cells reachable)
         if (ready.isEmpty()) {
             Move early = ScaffoldMoves.plan(look, inv, true);
-            if (early != null) return early;
+            if (early != null) {
+                missed.over();
+                return early;
+            }
         }
         Zone loadZone = loadZone(crew, ranked, feet);
         Map<String, Integer> want = crew.supplies.load(body, assignment, false, tick);
@@ -202,19 +207,24 @@ final class Scout {
         for (Zone z : ranked) {
             List<BuildTask> spare = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canHelp(assignment, t, self)).toList();
-            if (spare.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (missed.helped.contains(z) || spare.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (searches++ >= SEARCHES) return new Planned();
             Walk w = spot(work, spare, z, look);
             if (w != null) return w;
+            missed.helped.add(z);
         }
         for (Zone z : ranked) {
             List<BuildTask> trade = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canTrade(assignment, t, body)).toList();
             BuildTask here = local.apply(trade);
             if (here != null) return new Edit(here);
-            if (trade.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (missed.traded.contains(z) || trade.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (searches++ >= SEARCHES) return new Planned();
             Walk w = spot(work, trade, z, look);
             if (w != null) return w;
+            missed.traded.add(z);
         }
+        missed.over(); // all were looked at: with a plan made now, or on its next decision, it looks again
         Move entry = enter(work, look, inv);
         if (entry != null) return entry;
         Move tower = ScaffoldMoves.plan(look, inv);
@@ -239,6 +249,11 @@ final class Scout {
                         && !crew.claims().heldByOther(Scout.cover(t.cell()), self, tick)
                         && !look.peerReached.contains(t.cell()))));
         return new Idle(why, shareDone);
+    }
+
+    private static Move towerFirst(Search look, Inventory inv, Walk far) {
+        Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
+        return tower != null ? tower : far;
     }
 
     /** The zone a trip to the chests is held for: the best ranked, else the one the body stands in. */

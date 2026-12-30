@@ -20,14 +20,13 @@ import java.util.Set;
 final class StandPlan {
     private StandPlan() {}
 
-    static WorkReach.Spots of(ReachWorld world, Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int limit) {
+    static WorkReach.Spots of(ReachWorld world, Batch batch, Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int limit) {
         // Equal works (a PLACE and a SCAFFOLD of one state into one cell) are one edit to the batch, two tasks to us.
         Map<Work, List<BuildTask>> byWork = new LinkedHashMap<>();
         for (BuildTask t : tasks) byWork.computeIfAbsent(ReachWork.workOf(world, t), w -> new ArrayList<>()).add(t);
         // What is above the layer is done from a stand that does some of the layer, and is no reason to walk anywhere.
         List<Work> layer = new ArrayList<>(), riders = new ArrayList<>();
         byWork.forEach((w, ts) -> (ts.stream().allMatch(BuildTask::reachOnly) ? riders : layer).add(w));
-        Batch batch = new Batch(world);
         Batch.Plan found = batch.plan(from, layer, riders, taken, Set.of(), ReachWork.MAX_DROP, limit);
         List<SpotWork> plan = found.spots();
 

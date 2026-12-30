@@ -29,7 +29,7 @@ final class WayOut {
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
         if (!room.contains(feet)) return true; // outside the site there is ground all around
         Map<Cell, String> with = placed(t);
-        if (crew.waysOut.from(feet, with, null) != null) return true;
+        if (crew.waysOut.from(feet, with) != null) return true;
         // A fall it survives is a way down too, as it was to Python's navigator; a body shut in takes it first (ShutIn).
         if (crew.reach().dropOut(feet, with, c -> !room.contains(c), health) != null) return true;
         return marooned(feet); // a body with no way out has none to keep
@@ -43,6 +43,6 @@ final class WayOut {
 
     /** The body standing in {@code feet} cannot walk out of the site. */
     boolean marooned(Cell feet) {
-        return room.contains(feet) ? crew.waysOut.from(feet, Map.of(), null) == null : new Egress(crew).shut(feet);
+        return room.contains(feet) ? crew.waysOut.from(feet, Map.of()) == null : new Egress(crew).shut(feet);
     }
 }

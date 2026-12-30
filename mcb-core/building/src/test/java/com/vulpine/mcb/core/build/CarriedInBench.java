@@ -31,7 +31,7 @@ import java.util.zip.GZIPOutputStream;
  * A big build by a survival crew with its whole bill of materials in shulker boxes beside the site. Not a test: run it with
  * {@code :building:carriedIn -Pplan=<file> -Pcrew=8 -Pticks=200000 [-Pbox=x,y,z,x,y,z]}; the box (template cells) builds a piece only.
  * Every 1,000 ticks it prints how far the crew is and what each body does. {@code -Dbench.save=<file>} keeps the state every 5,000
- * ticks in {@code <file>-<tick>}, {@code -Dbench.from=<such a file>} goes on from there (same plan and box), and {@code -Dbench.trace=b0,b2}
+ * ticks in {@code <file>-<tick>}, {@code -Dbench.give=<item>=<n>} puts more into the first box when it goes on, {@code -Dbench.from=<such a file>} goes on from there (same plan and box), and {@code -Dbench.trace=b0,b2}
  * prints what these bodies turn to, each time.
  */
 final class CarriedInBench {
@@ -49,6 +49,8 @@ final class CarriedInBench {
         SimWorld world = new SimWorld();
         world.rest(c -> c.y() < FLOOR - 1 ? "minecraft:dirt" : c.y() == FLOOR - 1 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Saved from = System.getProperty("bench.from") == null ? null : Saved.read(Path.of(System.getProperty("bench.from")));
+        String[] give = System.getProperty("bench.give", "").split("=");
+        if (from != null && give.length == 2) from.stock.stream().min(java.util.Comparator.comparingInt(HashMap::size)).orElseThrow().merge(give[0], Integer.parseInt(give[1]), Integer::sum);
         List<Cell> boxes = from == null ? boxes(world, template) : from.stand(world);
         SimBuild b = new SimBuild(world, template, BuildOptions.defaults(), boxes);
         Cell low = template.origin();
@@ -103,7 +105,7 @@ final class CarriedInBench {
         }
         System.out.println("END " + b.job.status() + " " + b.job.snapshot().get("stop") + " tick " + b.sim.tick() + " done " + b.job.snapshot().get("done")
             + " of " + b.job.snapshot().get("total"));
-        StageBench.left(b.job, world).entrySet().stream().limit(200).forEach(e -> System.out.println("LEFT " + e.getKey() + " " + e.getValue()));
+        StageBench.left(b.job, world).entrySet().stream().limit(Integer.getInteger("bench.left", 200)).forEach(e -> System.out.println("LEFT " + e.getKey() + " " + e.getValue()));
     }
 
     private static Cell at(SimBuild b, String id) {

@@ -793,7 +793,7 @@ final class Worker implements Route {
         }
         long before = crew.reach().effort().reads();
         try {
-            return decide(tick, true);
+            return crew.reach().inOneWorld(() -> decide(tick, true));
         } finally {
             pace.spent(crew.reach().effort().reads() - before, crew.members().size(), tick);
         }
@@ -882,6 +882,7 @@ final class Worker implements Route {
         open.removeIf(t -> crew.deferrals.deferred(t.cell(), tick));
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
             tasks -> local(work, tasks, feet, hitAvoids, tick), offCentre(), hitAvoids, missedZones, tick);
+        if (!(move instanceof Scout.Planned)) missedZones.over();
         if (!(move instanceof Scout.Walk || move instanceof Scout.Edit || move instanceof Scout.Planned)) {
             // nothing to walk to or to do from here: a body that is shut in gets out before it waits, whether or not
             // there is work left for it (a job does not end with a body in a pocket it can leave)
@@ -1076,6 +1077,7 @@ final class Worker implements Route {
             return WorkerStats.Use.IDLE;
         }
         task = t;
+        missedZones.over();
         begin(tick, t.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + t.cell().text());
         switch (t.kind()) {
             case PLACE -> {

@@ -18,13 +18,17 @@ import java.util.function.Predicate;
  * The ways out of the site the crew knows. Whether a body can leave where it stands is asked of every block it places
  * and of every stand it might walk to. On a site 170 blocks wide a search from the middle came to its limit before it
  * came to the edge, so that each body there counted as shut in, and each answer cost a tick of the whole crew's
- * thinking. So a way that was found is kept until a block changes on it, and a search ends where it meets one.
+ * thinking. So a way that was found is kept until a block changes on it, and a search ends where it meets one. So is a
+ * place with no way out, a roof say that is only reached by scaffolding: a block that changes there makes the crew look
+ * from that block on, not over the whole roof again.
  */
 final class WaysOut {
     /** Ways kept: about two for each body of a large crew. */
     private static final int KEPT = 24;
-    /** Cells one search looks at: the site is searched toward its nearest edge, so only a real pocket takes this many. */
-    static final int LIMIT = 4 * WalkFlood.LIMIT;
+    /** Cells one search looks at: the site is searched toward its nearest edge, so only a place with no way out takes this many (the upper floors of a mansion before its stairs are in), and that is remembered. */
+    static final int LIMIT = 16 * WalkFlood.LIMIT;
+    /** Ticks until a crew looks again for a column out of a place that had none. */
+    private static final long COLUMN_AGAIN = 200;
 
     /** A way out, where each of its cells comes in it, and the cells it needs to stay as they are. */
     private record Way(List<Cell> cells, Map<Cell, Integer> at, Set<Cell> needs) {
@@ -52,6 +56,15 @@ final class WaysOut {
     private final Crew crew;
     private final Box room;
     private final Deque<Way> ways = new ArrayDeque<>();
+    /** Every cell found to have no way out: a walk from any of them stays among them. */
+    private final Set<Cell> shut = new HashSet<>();
+    /** The blocks that changed beside {@link #shut} since it was looked into. */
+    private final Set<Cell> changed = new HashSet<>();
+    /** Up to when nobody looks again for a column of scaffolding to leave by, by where the body stands. */
+    private final Map<Cell, Long> noColumn = new HashMap<>();
+
+    /** A step falls {@link ReachWork#MAX_DROP} blocks at most, with head room over it. */
+    private static final int FALL = ReachWork.MAX_DROP + 3;
 
     WaysOut(Crew crew) {
         this.crew = crew;
@@ -61,25 +74,88 @@ final class WaysOut {
     /** A block changed: the ways it was part of are looked for again when somebody asks. */
     void changed(Cell c) {
         ways.removeIf(w -> w.needs().contains(c));
+        if (!shut.isEmpty() && !beside(c).isEmpty()) changed.add(c);
+    }
+
+    /** The cells without a way out from which a step may lead where it did not before this block changed. */
+    private List<Cell> beside(Cell c) {
+        List<Cell> out = new ArrayList<>();
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -FALL; dy <= FALL; dy++) {
+            Cell n = c.offset(dx, dy, dz);
+            if (shut.contains(n)) out.add(n);
+        }
+        return out;
+    }
+
+    private Set<Cell> beside(Set<Cell> blocks) {
+        Set<Cell> out = new HashSet<>();
+        for (Cell c : blocks) out.addAll(beside(c));
+        return out;
+    }
+
+    /** Every cell known to have no way out, as things are now. */
+    Set<Cell> pockets() {
+        if (changed.isEmpty()) return shut;
+        Set<Cell> from = beside(changed);
+        changed.clear();
+        Set<Cell> seen = new HashSet<>();
+        Cell out = crew.reach().beyond(from, Map.of(), shut, LIMIT, c -> {
+            seen.add(c);
+            return leads(c);
+        });
+        if (out == null && seen.size() < LIMIT) {
+            shut.addAll(seen);
+        } else { // some of them have a way now: which ones is looked for when somebody asks
+            shut.clear();
+            noColumn.clear();
+        }
+        return shut;
+    }
+
+    /** The cell is outside, or on a known way there. */
+    private boolean leads(Cell c) {
+        return !room.contains(c) || ways.stream().anyMatch(w -> w.at().containsKey(c));
+    }
+
+    /** Whether to look for a column of scaffolding that leads out from here; one that was not there comes no sooner than this. */
+    boolean columnWorthLooking(Cell feet, long tick) {
+        return !pockets().contains(feet) || tick >= noColumn.getOrDefault(feet, Long.MIN_VALUE);
+    }
+
+    void noColumn(Cell feet, long tick) {
+        noColumn.put(feet, tick + COLUMN_AGAIN);
     }
 
     /**
      * The feet cells of a walk from {@code feet} out of the site with the {@code placed} blocks in the world; null when
-     * none is found. Every cell looked at goes into {@code seen}, if there is one.
+     * none is found; of a place that is known to have none only its first and last cell.
      */
-    List<Cell> from(Cell feet, Map<Cell, String> placed, Set<Cell> seen) {
+    List<Cell> from(Cell feet, Map<Cell, String> placed) {
         if (!room.contains(feet)) return List.of(feet);
+        Set<Cell> dead = pockets();
+        Set<Cell> beside = placed.isEmpty() ? Set.of() : beside(placed.keySet());
+        if (dead.contains(feet)) {
+            // only over the new blocks: up a column of scaffolding, say
+            Cell out = beside.isEmpty() ? null : crew.reach().beyond(beside, placed, dead, LIMIT, this::leads);
+            return out == null ? null : List.of(feet, out);
+        }
         List<Way> hold = ways.stream().filter(w -> w.holdsWith(placed.keySet())).toList();
         List<Cell> known = rest(hold, feet);
         if (known != null) return known;
+        Set<Cell> looked = new HashSet<>();
         Predicate<Cell> out = c -> {
-            if (seen != null) seen.add(c);
-            if (!room.contains(c)) return true;
-            for (Way w : hold) if (w.at().containsKey(c)) return true;
-            return false;
+            looked.add(c);
+            return !room.contains(c) || hold.stream().anyMatch(w -> w.at().containsKey(c));
         };
-        List<Cell> found = crew.reach().wayOut(feet, placed, out, LIMIT, this::toEdge);
-        if (found == null) return null;
+        List<Cell> found = crew.reach().wayOut(feet, placed, out, LIMIT, this::toEdge, beside.isEmpty() ? dead : Set.of());
+        if (found == null) {
+            // with a block that is not there yet it says nothing of the place as it is
+            if (placed.isEmpty() && looked.size() < LIMIT) {
+                shut.addAll(looked);
+                shut.add(feet);
+            }
+            return null;
+        }
         List<Cell> way = new ArrayList<>(found);
         List<Cell> on = rest(hold, found.getLast());
         if (on != null) way.addAll(on.subList(1, on.size()));

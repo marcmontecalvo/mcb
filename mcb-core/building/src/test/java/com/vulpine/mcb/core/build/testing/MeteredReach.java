@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /** The production {@link ReachWork}, with the searches counted and timed for the benches. */
 public final class MeteredReach implements WorkReach {
@@ -36,6 +37,11 @@ public final class MeteredReach implements WorkReach {
     @Override
     public com.vulpine.mcb.core.reach.Effort effort() {
         return real.effort();
+    }
+
+    @Override
+    public <T> T inOneWorld(java.util.function.Supplier<T> decision) {
+        return real.inOneWorld(decision);
     }
 
     @Override
@@ -72,6 +78,28 @@ public final class MeteredReach implements WorkReach {
         ways++;
         try {
             return real.wayOut(from, placed, out);
+        } finally {
+            wayNanos += System.nanoTime() - t0;
+        }
+    }
+
+    @Override
+    public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left, Set<Cell> dead) {
+        long t0 = System.nanoTime();
+        ways++;
+        try {
+            return real.wayOut(from, placed, out, limit, left, dead);
+        } finally {
+            wayNanos += System.nanoTime() - t0;
+        }
+    }
+
+    @Override
+    public Cell beyond(Collection<Cell> starts, Map<Cell, String> placed, Set<Cell> known, int limit, Predicate<Cell> out) {
+        long t0 = System.nanoTime();
+        ways++;
+        try {
+            return real.beyond(starts, placed, known, limit, out);
         } finally {
             wayNanos += System.nanoTime() - t0;
         }
