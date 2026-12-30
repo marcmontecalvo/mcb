@@ -18,8 +18,9 @@ import java.util.TreeSet;
  * are gone such a job is parked in the hub ({@link JobHub#park}); it goes on when one of them is back. Bodies are known
  * here by name, since a body's id lasts one session. The jobs are on disk with the world ({@link ServerProjects}).
  *
- * <p>A body that leaves the server without dying is waited for. One that was taken out of the job (a stop, another order)
- * is not. Part of {@link ServerJobs}, on the server thread; free of Minecraft types.
+ * <p>A body that leaves the server is waited for. One that died is too while others work on: it comes back and helps
+ * again, as a player does (one of the live tower stood idle for the rest of the run, December 30); the last one's death
+ * ends the job. One that was taken out of the job (a stop, another order) is not waited for. Part of {@link ServerJobs}, on the server thread; free of Minecraft types.
  */
 final class LastingJobs {
     /** What a request says to be one of these. */
@@ -113,7 +114,7 @@ final class LastingJobs {
         if (lasting == null) return;
         prune(jobId, lasting);
         String name = lasting.here.remove(bodyId);
-        if (!died && name != null) lasting.away.add(name);
+        if (name != null && (!died || !lasting.here.isEmpty())) lasting.away.add(name);
         if (lasting.here.isEmpty() && !lasting.away.isEmpty()) hub.park(jobId, died ? "body_died" : "bodies_gone");
     }
 

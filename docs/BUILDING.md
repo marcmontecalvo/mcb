@@ -49,7 +49,8 @@ flag (default off), and a `margin` of ground round it to prepare (0 to 16; defau
 
 Each template has one shared `BuildJob`. Bodies and people can join or leave at any tick; the job never
 splits into one job per body. Another job's cells are waited for, with no timer, and the wait is
-reported. A finished build stays owned, so later jobs do not dig into it, until it is released.
+reported. A finished build stays owned, so later jobs do not dig into it, until it is released. In a build that outlasts the server
+(`survives_restart`), a bot that dies while others build on comes back and helps again.
 
 ## Phases
 
