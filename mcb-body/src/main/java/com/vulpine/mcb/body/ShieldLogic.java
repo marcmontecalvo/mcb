@@ -61,6 +61,17 @@ final class ShieldLogic {
     }
 
     /**
+     * Whether a foe's shield stops a blow from the body: raised, and the body in the half of the world it faces. A mace's
+     * smash is stopped like any other blow; only an axe takes the shield down.
+     *
+     * @param lookX where the foe looks, on the flat, with {@code lookZ}
+     * @param toX from the foe to the body, on the flat, with {@code toZ}
+     */
+    static boolean stops(boolean raised, double lookX, double lookZ, double toX, double toZ) {
+        return raised && lookX * toX + lookZ * toZ > 0;
+    }
+
+    /**
      * This tick's shield move: `shield` (one in the off hand, not disabled), `blocking` (raised now), `strike` (a
      * swing is ready and in reach this tick), `threatened` (some melee mob is, as threatened() judges it).
      */

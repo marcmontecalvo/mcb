@@ -38,6 +38,11 @@ final class SmashLogic {
         return solid;
     }
 
+    /** Whether the fall is over: the body stands, or water or lava has caught it. One lifted out of a puddle is on its way. */
+    static boolean down(boolean onGround, boolean inLiquid, double vy) {
+        return onGround || inLiquid && vy <= 0;
+    }
+
     /** Forward input toward the target, or none. */
     enum Move { DRIFT, BRAKE }
 
@@ -47,7 +52,7 @@ final class SmashLogic {
     /**
      * One look at the fall, along the line from the body to the target.
      *
-     * @param onGround the body stands on something
+     * @param onGround the fall is over ({@link #down})
      * @param feet the body's feet above the target's feet
      * @param clear the body's feet above the ground it comes down on, which may lie higher or lower than the target's
      * @param fall blocks fallen so far

@@ -192,6 +192,54 @@ public final class WindLogicTest {
         check(WindLogic.go(LAUNCH_GAP + .5, reach, vin, false, Ground.ORDINARY) == Go.STEP, "so on ordinary ground it walks on");
         check(WindLogic.go(LAUNCH_GAP + .5, reach, vin, false, ice) == Go.LAUNCH, "and on ice it begins to brake");
 
-                check(WindLogic.LAUNCH_WAIT > 20, "the launch cap leaves room for a cooldown");
+        // The clock of a fight waits for a launch once its charge has gone, and for the fall; not for one still braking.
+        var begun = new Launch(Method.JUMP);
+        check(!WindLogic.lifted(true, false, begun), "nothing thrown yet: the next order begins it again");
+        begun.threw();
+        check(WindLogic.lifted(true, false, begun), "the charge has gone: the blow it paid for is struck first");
+        check(WindLogic.lifted(false, true, begun), "falling on the target");
+        check(!WindLogic.lifted(false, false, begun), "down again: the clock ends the fight");
+        check(!WindLogic.lifted(false, false, null), "no launch");
+        // whatever ends the fall ends the wait: a body afloat stands on nothing and would fall for ever
+        check(SmashLogic.down(true, false, 0), "standing");
+        check(SmashLogic.down(false, true, -.3), "fallen into water");
+        check(!SmashLogic.down(false, true, .9), "lifted off out of a puddle");
+        check(!SmashLogic.down(false, false, -.3), "still falling");
+
+        // A foe that runs (December 29: 0 hits of 46 launches, 4.0 blocks off at the launch, 5.8 at the landing)
+        double run28 = .28, walk = .216, half = .3, full = CritForecast.RUN * CritForecast.GROUND_DRAG;
+        java.util.function.DoublePredicate sky = rise -> true;
+        var stands = WindLogic.Course.STANDS;
+        var runs = new WindLogic.Course(run28, 0, run28, true);
+        check(!stands.runs() && runs.runs(), "who runs");
+        check(WindLogic.landing(Method.JUMP, 4, 0, new WindLogic.Course(walk, 0, walk, true), Ground.ORDINARY) > 4, "a launch from a stand falls further behind a runner");
+        check(WindLogic.landing(Method.JUMP, 4, 0, stands, Ground.ORDINARY) < 1.3, "and reaches one that stands");
+        check(WindLogic.landing(Method.SPRINT_JUMP, 4, full, runs, Ground.ORDINARY) < WindLogic.landing(Method.STAND, 4, full, runs, Ground.ORDINARY) - 2,
+                "at a sprint the body keeps up with it");
+        check(WindLogic.lead(Method.JUMP, 4, half, full, stands, Ground.ORDINARY, sky, true) == Method.JUMP, "one that stands is launched at as ordered");
+        check(WindLogic.lead(Method.JUMP, 4, half, full, new WindLogic.Course(-.2, .15, 0, true), Ground.ORDINARY, sky, true) == Method.JUMP, "one that comes, on a slant or not, too");
+        check(WindLogic.lead(Method.JUMP, 3.5, half, full, runs, Ground.ORDINARY, sky, true) == Method.SPRINT_JUMP, "a runner in the run");
+        check(WindLogic.lead(Method.JUMP, 5, half, full, runs, Ground.ORDINARY, sky, true) == Method.SPRINT_JUMP, "from further off than one that stands: a chase at its own pace gets no nearer");
+        check(WindLogic.lead(Method.JUMP, 3.5, half, full, runs, Ground.ORDINARY, sky, false) == null, "a body too hungry to sprint keeps its charge");
+        check(WindLogic.lead(Method.JUMP, 9, half, full, runs, Ground.ORDINARY, sky, true) == null, "too far off it is run after first");
+        double sprintPeak = WindLift.vanilla().peak(Method.SPRINT_JUMP), standPeak = WindLift.vanilla().peak(Method.STAND);
+        check(sprintPeak > standPeak, "the launch in the run is the higher of the two");
+        check(WindLogic.lead(Method.JUMP, 3.5, half, full, runs, Ground.ORDINARY, rise -> rise < sprintPeak, true) == null, "no room for its rise");
+        double pace = 0;  // it ran for three seconds and stands at a corner for half a second (December 30: launched at there from 4.4, down 5.7 behind)
+        for (int t = 0; t < 60; t++) pace += (run28 - pace) * WindLogic.FLEE_SMOOTHING;
+        for (int t = 0; t < 10; t++) pace += (0 - pace) * WindLogic.FLEE_SMOOTHING;
+        var paused = new WindLogic.Course(.05, 0, pace, false);
+        check(paused.runs(), "a pause at a corner is no end of the flight");
+        check(WindLogic.lead(Method.JUMP, 4, half, full, paused, Ground.ORDINARY, sky, true) == null, "it is followed until it is seen where it goes");
+        for (int t = 0; t < 30; t++) pace += (0 - pace) * WindLogic.FLEE_SMOOTHING;
+        check(!new WindLogic.Course(0, 0, pace, true).runs(), "one that has stood for two seconds stands");
+        check(new WindLogic.Course(0, run28, 0, true).runs(), "one that runs past is gone too");
+        for (double away = WindLogic.RUNS + .01; away < .3; away += .02) for (double across = 0; across < .3; across += .1) for (double gap = 1; gap < 9; gap += .25) {
+            var on = new WindLogic.Course(away, across, away, true);
+            var chosen = WindLogic.lead(Method.JUMP, gap, half, full, on, Ground.ORDINARY, sky, true);
+            check(chosen == null || WindLogic.landing(chosen, gap, full, on, Ground.ORDINARY) - half < 3, "no charge is thrown to fall short: " + gap + " at " + away);
+        }
+
+        check(WindLogic.LAUNCH_WAIT > 20, "the launch cap leaves room for a cooldown");
     }
 }
