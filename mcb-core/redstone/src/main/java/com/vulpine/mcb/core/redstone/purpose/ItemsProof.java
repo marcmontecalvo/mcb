@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -95,6 +96,8 @@ final class ItemsProof extends SwitchProof {
     private final Set<Cell> filled = new LinkedHashSet<>();
     private Scene riders;
     private Supplier<String> lost = () -> "";
+    private Cell box;
+    private String fills = "";
     private List<Cell> track = List.of();
     private String cart = "";
 
@@ -121,6 +124,13 @@ final class ItemsProof extends SwitchProof {
     /** Where a shulker box lies round {@code at} that missed its hopper is told when not everything came. */
     ItemsProof losing(Scene scene, Cell at) {
         lost = () -> scene.drops().near(at, FAR).stream().filter(d -> Boxes.box(d.item())).findFirst().map(d -> "; a shulker box lies at " + d.cell().text()).orElse("");
+        return this;
+    }
+
+    /** It fills the box at {@code at} with that item: with something else in there it is never full, and that is nobody's fault. */
+    ItemsProof filling(Cell at, String item) {
+        box = at;
+        fills = item;
         return this;
     }
 
@@ -276,8 +286,22 @@ final class ItemsProof extends SwitchProof {
             } else {
                 boolean blind = wanted.stream().anyMatch(w -> w.places.stream().anyMatch(hidden::containsKey));
                 String saw = String.join("; ", missing) + lost.get() + (blind ? "; nobody could look into " + String.join(" and ", hidden.keySet().stream().map(Cell::text).toList()) : "");
-                clear(gains(), () -> end(blind ? Verdict.UNSURE : Verdict.FAILS, saw));
+                clear(gains(), () -> besides(besides -> end(blind || !besides.isEmpty() ? Verdict.UNSURE : Verdict.FAILS, saw + besides)));
             }
+        });
+    }
+
+    /** What is in the box that does not belong there, as the end of a sentence. */
+    private void besides(Consumer<String> then) {
+        if (box == null || !Drawing.bare(String.valueOf(world.state(box))).endsWith("shulker_box")) {
+            then.accept("");
+            return;
+        }
+        looking = () -> then.accept("");
+        ask(Act.LOOK, box, Map.of(), inside -> {
+            Map<String, Integer> more = new TreeMap<>(count(inside));
+            more.remove(fills);
+            then.accept(more.isEmpty() ? "" : "; the box in it holds " + String.join(" and ", more.entrySet().stream().map(e -> e.getValue() + " " + said(e.getKey())).toList()) + " besides, and is not full");
         });
     }
 

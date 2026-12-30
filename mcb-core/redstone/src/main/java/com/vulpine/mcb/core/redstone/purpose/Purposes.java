@@ -432,7 +432,7 @@ public final class Purposes {
             }
             int patience = SLACK + HOP * (BoxSlots.SINGLE + flow.before(fills).size() + past);
             add(Purpose.Kind.LOADER, what, because, false, scene -> new ItemsProof(scene.world(), levers(), feeds, List.of(new Wanted("full shulker box", Boxes::full, 1, put, "the chest for them")), List.of(), patience,
-                "it filled all " + BoxSlots.SINGLE + " slots of a box and put it away").losing(scene, at));
+                "it filled all " + BoxSlots.SINGLE + " slots of a box and put it away").losing(scene, at).filling(at, BULKY));
         }
 
         // ---- potions

@@ -379,6 +379,19 @@ class ProofsTest {
         is(Proof.Verdict.FAILS, "the box is still there", run(packs().unless(() -> "the box is still there")));
     }
 
+    /** An ingot of the smelter beside it had come into the box of the base (December 30), and 27 shovels did not fill that any more. */
+    @Test
+    void aBoxWithSomethingElseInItTellsNothing() {
+        each = () -> { };
+        world.set(FILTER, "minecraft:shulker_box[facing=up]");
+        chests.put(FILTER, new HashMap<>(Map.of(IRON, 1, PEBBLE, 26)));
+        is(Proof.Verdict.UNSURE, "the box in it holds 1 iron ingot besides, and is not full", run(packs().filling(FILTER, PEBBLE)));
+        chests.put(FILTER, new HashMap<>(Map.of(PEBBLE, 26)));
+        is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest", run(packs().filling(FILTER, PEBBLE)));
+        world.set(FILTER, AIR);
+        is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest", run(packs().filling(FILTER, PEBBLE)));
+    }
+
     /** Nothing takes away what is put in bit by bit. */
     @Test
     void aHopperThatStaysFullIsBroken() {

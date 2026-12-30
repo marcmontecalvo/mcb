@@ -134,6 +134,23 @@ class PurposeTrialsTest {
         assertEquals(Map.of("minecraft:cobblestone", 9), chests.get(LOW));
     }
 
+    /** What is carried goes on through the pipes for a while: that comes last. */
+    @Test
+    void whatLeavesSomethingBehindComesLast() {
+        plan.clear();
+        drawn(TOP, CHEST);
+        drawn(TOP.offset(0, -1, 0), HOPPER);
+        drawn(LOW, CHEST);
+        drawn(B.offset(80, 0, 0), LEVER.formatted(false));
+        drawn(DARK.offset(80, 0, 0), LAMP.formatted(false));
+        ScriptedBody body = body("b1");
+        CheckCircuitsJob job = job(false);
+        job.join(body);
+        for (int t = 0; t < 6_000 && !job.status().terminal(); t++) job.tick(t);
+        List<String> ops = body.calls().stream().map(c -> c.op()).filter(op -> op.equals("useBlock") || op.equals("container")).toList();
+        assertEquals("useBlock", ops.getFirst(), ops.toString());
+    }
+
     @Test
     void withoutBeingAskedNobodyTouchesAnything() {
         ScriptedBody body = body("b1");

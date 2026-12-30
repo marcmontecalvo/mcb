@@ -25,6 +25,7 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -43,6 +44,9 @@ final class PurposeTrials {
     private static final int HOPPER = 5;
     /** So close to a spawner a body stands: that makes mobs while a player is within 16 blocks, and a body in the air drifts a little. */
     private static final int BESIDE = 12;
+
+    /** These leave something in the pipes when their trial is over. */
+    private static final Set<Purpose.Kind> TRAILS = Set.of(Purpose.Kind.SMELTER, Purpose.Kind.MOVER);
 
     /** One body at one machine. */
     private final class Trial {
@@ -273,6 +277,8 @@ final class PurposeTrials {
         this.blocks = blocks;
         this.airways = airways;
         for (int i = 0; i < purposes.size(); i++) if (purposes.get(i).trial() != null && (slow || !purposes.get(i).slow())) waiting.add(i);
+        // what is smelted or carried goes on through the machines beside it, into the box that another one is to fill
+        waiting.sort(Comparator.comparing(i -> TRAILS.contains(purposes.get(i).kind())));
     }
 
     /** One tick of all of them; false when every machine had its turn. */
