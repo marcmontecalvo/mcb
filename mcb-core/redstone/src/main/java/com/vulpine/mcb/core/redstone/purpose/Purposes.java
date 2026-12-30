@@ -44,8 +44,11 @@ public final class Purposes {
     private static final int GROWS = 72_000, MADE = 1_200;
     /** Ticks in which a sheep eats and is shorn, hens have laid, bees have filled a hive and villagers have had a whole day. */
     private static final int SHORN = 12_000, LAID = 13_200, DAY = 24_000;
-    /** Villagers call golems once they have slept and then met: a night, and the day after it. */
-    private static final int CALLED = 40_000;
+    /**
+     * Villagers call golems once they have slept and then met, and whether they do is up to chance: of 16 farms that work one had
+     * none for all of the first day, the others within 7,000 ticks of the morning. So two nights, and the days after them.
+     */
+    private static final int CALLED = 64_000;
     /** Ticks a bee stays in its hive at most, and how many there are to a farm. */
     private static final int IN_HIVE = 2_700, BEES = 3;
     /** How far bees fly from their hive, villagers live from what kills their golem, and a spawner is from where its mobs die. */
