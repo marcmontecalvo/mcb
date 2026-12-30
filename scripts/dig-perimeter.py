@@ -66,14 +66,15 @@ class Ground(NamedTuple):
     lakes: int  # and from here down the caves are full of lava
     fluid: str  # what falls down the line round the hole
     scrap: str  # what a spring of that is stopped with
+    lowest: int  # no lane flies lower
 
 
 OVERWORLD = Ground(
-    "minecraft:overworld", -64, -59, -55, "minecraft:water", "minecraft:stone"
+    "minecraft:overworld", -64, -59, -55, "minecraft:water", "minecraft:stone", -64
 )
-# no caves of lava at the bottom that would have to stay as they are
+# no caves of lava at the bottom that would have to stay as they are; and most debris lies under y 25
 NETHER = Ground(
-    "minecraft:the_nether", 0, 5, 4, "minecraft:lava", "minecraft:netherrack"
+    "minecraft:the_nether", 0, 5, 4, "minecraft:lava", "minecraft:netherrack", 45
 )
 HIGH = 200  # nothing in the overworld is dug from higher up
 CURTAIN = 8  # the line in the Nether ends so far under the deck, or its lava could set the TNT of a lane on fire
@@ -509,7 +510,7 @@ class Dig:
                 tops[percent] = y
             # some lanes break on small mounds. Higher up they would not, but 1,000 by 1,000 went down slower that way
             hills = min(tops[99] + CLEARANCE, tops[50] + FALL - 8)
-            y = max(tops[95] + CLEARANCE, tops[99] + 10, hills)
+            y = max(tops[95] + CLEARANCE, tops[99] + 10, hills, self.where.lowest)
             out.append(y if self.deck is None else min(y, self.deck))
         return out
 

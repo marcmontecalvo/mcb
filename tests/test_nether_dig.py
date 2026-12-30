@@ -243,3 +243,13 @@ def test_a_site_needs_room_under_the_ceiling(digger, sites):
         at: bytes([1]) * 64 if at[0] >= 40 else row for at, row in low.rows.items()
     }
     assert all(one.by_hand > 0 for one in sites.sites(low, long=24, wide=26))
+
+
+def test_no_lane_flies_where_the_debris_lies(digger):
+    """TNT gets down to the floor from higher up as well, and room for a machine is
+    dug by hand, debris and all."""
+    d = nether(digger, deck=90, ground=12)
+    digger.eater.play = d.real_play
+    assert set(d.levels(0)) == {digger.NETHER.lowest}
+    assert digger.NETHER.lowest - 2 > 24
+    assert digger.NETHER.lowest - digger.NETHER.floor < digger.FALL
