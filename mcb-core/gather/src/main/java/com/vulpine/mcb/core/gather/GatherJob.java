@@ -460,6 +460,13 @@ public final class GatherJob implements Job {
             .findFirst();
     }
 
+    /** A teammate who stands on {@code block} and would fall far without it, at work or not. */
+    Optional<GatherWorker> heldUpBy(String body, Cell block) {
+        return workers.values().stream()
+            .filter(w -> !w.body().id().equals(body) && com.vulpine.mcb.core.reach.Footing.needs(reach(), w.body().pose(), block))
+            .findFirst();
+    }
+
     int bodies() { return workers.size(); }
 
     GatherWorker worker(String body) { return workers.get(body); }
