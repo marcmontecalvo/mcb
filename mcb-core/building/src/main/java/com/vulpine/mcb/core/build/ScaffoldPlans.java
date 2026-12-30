@@ -138,7 +138,7 @@ final class ScaffoldPlans {
     /** By target, the plans nobody got to a cell of, all found on the board of {@link #unstartedOn}. */
     private final Map<Cell, Set<List<Cell>>> unstarted = new HashMap<>();
     private long unstartedOn;
-    /** Most recent completed tower/bridge cells per target, checked for collapse on {@link #retryFallen}. */
+    /** Most recent completed tower/bridge cells per target, checked for collapse on {@link #retry}. */
     private final Map<Cell, List<Cell>> lastTower = new HashMap<>();
     /** Targets and the bodies that could put nothing up for them: not asked again until the world or the stock changes. */
     private final Map<Cell, Set<String>> settled = new HashMap<>();
@@ -337,17 +337,15 @@ final class ScaffoldPlans {
     }
 
     /**
-     * Reopens stanceless targets whose last finished tower fell after being dropped from {@code standing},
-     * up to {@link #MAX_TOWER_RETRIES} distinct tower shapes.
+     * Nobody can do anything and nobody reaches these: another tower may go up for those whose last finished one did not help,
+     * up to {@link #MAX_TOWER_RETRIES} distinct shapes. It fell since, or it stands where no walk leads on to it any more (a
+     * scaffold it was climbed from has been taken back): that one comes down with the rest.
      */
-    boolean retryFallen(Set<Cell> targets, WorldView world) {
+    boolean retry(Set<Cell> targets) {
         boolean any = false;
         for (Cell t : targets) {
-            if (!towered.contains(t) || standing.stream().anyMatch(p -> p.target().equals(t))) continue;
-            List<Cell> prev = lastTower.get(t);
-            if (prev == null || tried.getOrDefault(t, Set.of()).size() >= MAX_TOWER_RETRIES) continue;
-            boolean gone = prev.stream().anyMatch(c -> !States.isScaffolding(world.state(c)));
-            if (!gone) continue;
+            if (!towered.contains(t) || lastTower.get(t) == null || tried.getOrDefault(t, Set.of()).size() >= MAX_TOWER_RETRIES) continue;
+            standing.removeIf(p -> p.target().equals(t));
             towered.remove(t);
             settled.remove(t);
             any = true;

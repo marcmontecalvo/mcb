@@ -51,6 +51,8 @@ public final class Template {
     private final String name;
     private final Map<String, Integer> materials;
     private final Map<Cell, CellData> data;
+    /** Read many times a tick, and never another. */
+    private Set<String> exactItems;
     private final List<Tree> trees;
 
     /** A tree a survival build grows: its lowest log, its wood ("oak") and the cells of its other logs and its leaves. */
@@ -269,6 +271,11 @@ public final class Template {
 
     /** The keys of the items its {@link #data()} asks for exactly: those that carry data of their own. */
     public Set<String> exactItems() {
+        if (exactItems == null) exactItems = java.util.Collections.unmodifiableSet(exact());
+        return exactItems;
+    }
+
+    private Set<String> exact() {
         Set<String> out = new TreeSet<>();
         for (CellData d : data.values()) {
             if (d.item() != null && ItemKey.exact(d.item())) out.add(d.item());

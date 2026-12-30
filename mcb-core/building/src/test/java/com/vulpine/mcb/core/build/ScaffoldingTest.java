@@ -405,8 +405,8 @@ class ScaffoldingTest {
         // Existing Case B invariant must remain intact immediately after break.
         assertTrue(crew.scaffolding.settled(target, "b0"));
 
-        // raiseAgain -> retryFallen un-marks target while keeping c1 in tried so an alternative tower c2 is selected.
-        assertTrue(crew.scaffolding.retryFallen(java.util.Set.of(target), w), "retryFallen should reopen target when c1 fell");
+        // raiseAgain -> retry un-marks target while keeping c1 in tried so an alternative tower c2 is selected.
+        assertTrue(crew.scaffolding.retry(java.util.Set.of(target)), "retry should reopen target when c1 fell");
         assertFalse(crew.scaffolding.settled(target, "b0"));
         assertTrue(crew.scaffolding.tried(target, c1));
 
@@ -424,7 +424,31 @@ class ScaffoldingTest {
             w.set(c, BlockState.AIR);
             crew.scaffolding.changed(c, SCAFFOLDING, BlockState.AIR);
         }
-        assertFalse(crew.scaffolding.retryFallen(java.util.Set.of(target), w), "must stop retrying after MAX_TOWER_RETRIES");
+        assertFalse(crew.scaffolding.retry(java.util.Set.of(target)), "must stop retrying after MAX_TOWER_RETRIES");
         assertTrue(crew.scaffolding.settled(target, "b0"));
+    }
+
+    /** The big door stood for want of one wire: the tower for it was up, and what it had been climbed from was gone. */
+    @Test
+    void aTowerThatStandsAndHelpsNobodyMakesRoomForAnother() {
+        SimWorld w = ground();
+        for (int y = 65; y <= 69; y++) w.set(new Cell(0, y, 0), STONE);
+        Cell target = new Cell(0, 72, 0);
+        w.set(target, SCAFFOLDING);
+        Cell done = new Cell(-6, 65, 0);
+        w.set(done, STONE);
+        BuildJob job = new BuildRig(w, new Simulation(w).hub()).job(BuildRig.template(new LinkedHashMap<>(Map.of(done, STONE))), BuildOptions.defaults());
+        job.adoptScaffolds(List.of(target));
+        Crew crew = job.crew();
+        crew.add(BuildJobTest.body("b0", new Cell(-3, 65, 0), SCAFFOLDING, 32));
+        crew.phase(Phase.CLEANUP);
+        List<Cell> first = List.of(new Cell(1, 65, 0));
+        w.set(first.getFirst(), SCAFFOLDING);
+        crew.scaffolding.add(ScaffoldPlans.Plan.down("b0", target, first));
+        crew.scaffolding.tasks(crew, 1);
+        assertTrue(crew.scaffolding.settled(target, "b0"), "one tower for each target");
+        assertTrue(crew.scaffolding.retry(java.util.Set.of(target)), "it stands, and nobody gets to the target");
+        assertFalse(crew.scaffolding.settled(target, "b0"));
+        assertTrue(crew.scaffolding.tried(target, first), "the next is another one");
     }
 }
