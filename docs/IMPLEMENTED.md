@@ -2383,7 +2383,9 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | its machines, last judging | 86 work, 2 fail, 14 open | `20261230T084917179621Z` |
 
 - **What fails in the base is wrong in its drawing.** A honeycomb block at 159,-46,90 cuts the redstone of the honey sorter, and the fletching tables' lane of one hall
-  has no repeater at 134,-45,69, where all others have one.
+  has no repeater at 134,-45,69, where all others have one. Both are corrected in the build files (December 30,
+  [REDSTONE.md](REDSTONE.md#what-a-machine-is-for)); the two machines, built alone, are judged to work (`20261230T132531718390Z`,
+  `20261230T132040764920Z`). The whole base was not built again.
 - **What stays open there:** eight lamp switches that are closed in on every side; the honey farm, whose hives stand round closed cells and are drawn without bees; a moss
   farm over cobblestone; a sea pickle farm without a pickle; three things that nobody can tell what they are for (one is a pumpkin carver).
 - **Not done.** A chicken cooker of our own was left out. The survival builder still puts a missing block where it is drawn, not onto a moved column.
@@ -2410,6 +2412,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 
 - **Nothing else got worse by the corrected speed.** Mace off a wind charge 20 of 20 (`20261230T124050Z`), sword or axe against four zombies or two
   skeletons 12 of 12 (`20261230T122616Z`).
+
 ## Two vindicators by sword or axe, two skeletons by spear (December 30, #82)
 
 - **`PushPass`**: a sword or axe bot hits the nearest of several fast mobs at a sprint, runs from them all while the weapon charges, and turns
@@ -2428,5 +2431,5 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | sword, axe, sword and shield | three vindicators | not measured | 15 of 15, about 11 s | `20261230T140434Z` |
   | spear | two or three vindicators | 5 of 5 against two | 10 of 10 | `20261230T140434Z` |
   | spear | two skeletons | 21 of 25, 8.7 s, arrow damage 12.7 | 15 of 15, 6.0 s, arrow damage 8.9 | `20261230T132312Z`, `20261230T133105Z`; `20261230T134632Z` |
-  | spear | a skeleton and a zombie | 5 of 5 | 8 of 8 | `20261230T141455Z` |
+  | spear | a skeleton and a zombie | 3 of 4, before the threat range changed | 8 of 8 | `20261230T135000Z`; `20261230T141455Z` |
   | sword | four zombies, two skeletons, one vindicator | | 12 of 12 | `20261230T135233Z` |

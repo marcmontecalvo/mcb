@@ -29,6 +29,17 @@ def test_every_item_is_in_some_box_in_stacks_of_its_own_size():
     assert max(got["minecraft:oak_sign"]) == 16
 
 
+def test_an_item_with_data_lies_in_its_box_with_its_data_beside_its_id():
+    (row,) = boxed.boxes(
+        {'minecraft:potion{"minecraft:custom_name":"UP"}': 1}, KNOWLEDGE
+    )
+    assert contents(row)[0]["item"] == {
+        "components": {"minecraft:custom_name": "UP"},
+        "count": 1,
+        "id": "minecraft:potion",
+    }
+
+
 def test_the_bill_has_the_plan_with_some_over_a_few_buckets_and_the_extras():
     build = {
         "materials": {

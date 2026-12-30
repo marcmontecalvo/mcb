@@ -63,7 +63,7 @@ class PlanTimingTest {
         Plan plan = rules.plan(stock, Set.of(), Set.of());
         long first = System.nanoTime() - t0;
         assertFalse(plan.places().isEmpty());
-        int cells = plan.places().size();
+        int cells = plan.places().size() + plan.placeList().far();
         long[] took = new long[plans];
         int n = 0;
         for (; n < plans && plan.placeList().openCount() > 0; n++) {
@@ -79,7 +79,7 @@ class PlanTimingTest {
         t0 = System.nanoTime();
         Plan anew = new FullReplan(board).plan(stock, Set.of(), Set.of());
         long full = System.nanoTime() - t0;
-        assertEquals(anew.places().size(), plan.places().size());
+        assertEquals(anew.places().size(), plan.places().size() + plan.placeList().far());
         Arrays.sort(took, 0, n);
         System.out.printf("[plan-timing] %s: %d cells to place, setup %.1f ms, first plan %.1f ms; %d updates of %d blocks:"
                 + " median %.3f ms, p95 %.3f ms, max %.3f ms; from nothing %.1f ms%n",

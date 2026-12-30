@@ -983,7 +983,12 @@ final class Crew {
 
     /** Somebody at work can break the block in the cell with what they carry. */
     private boolean harvestable(Cell c) {
-        return members.values().stream().anyMatch(b -> canBreak(b.inventory(), c));
+        return breakers().can(c);
+    }
+
+    /** {@link #harvestable} for a pass over many cells. */
+    private BreakCheck breakers() {
+        return new BreakCheck(reach(), () -> members.values().stream().map(Body::inventory).toList());
     }
 
     /** The body can break the block in the cell with what it carries (the bare hand where that harvests it). */
@@ -1016,8 +1021,9 @@ final class Crew {
         if (members.isEmpty() || board.count(Verdict.BREAK) == 0) return Map.of();
         boolean unopened = unopened();
         Map<Cell, String> out = new LinkedHashMap<>();
+        BreakCheck breakers = breakers();
         for (Cell c : board.cells(Verdict.BREAK)) {
-            if (harvestable(c)) continue;
+            if (breakers.can(c)) continue;
             List<String> tools = Tools.harvesting(reach(), board.world().state(c));
             if (obtainable(tools, unopened, tick) == null) out.put(c, needs(tools));
         }
@@ -1039,8 +1045,9 @@ final class Crew {
         boolean unopened = unopened();
         List<BuildTask> kept = new ArrayList<>();
         Map<Cell, String> none = new LinkedHashMap<>();
+        BreakCheck breakers = breakers();
         for (BuildTask t : pool.tasks()) {
-            if (t.kind() != BuildTask.Kind.BREAK || harvestable(t.cell())) {
+            if (t.kind() != BuildTask.Kind.BREAK || breakers.can(t.cell())) {
                 kept.add(t);
                 continue;
             }
@@ -1200,6 +1207,13 @@ final class Crew {
         List<Cell> structure = plan.places().stream().filter(PlaceCell::structure).map(PlaceCell::cell).toList();
         List<Cell> others = plan.places().stream().filter(p -> !States.isDoor(p.state())).map(PlaceCell::cell).toList();
         return deferrals.stick(structure) || deferrals.stick(others);
+    }
+
+    /** Nobody finds anything to do in the part of a large build the plans look at: they look at more of it. */
+    boolean lookFurther() {
+        boolean more = rules.lookFurther() | wholeRules.lookFurther();
+        if (more) deferrals.look();
+        return more;
     }
 
     private boolean awaited(Cell c) {
