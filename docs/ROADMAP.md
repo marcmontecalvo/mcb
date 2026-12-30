@@ -50,8 +50,12 @@ In order:
    ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); ~~portals, fire and candles
    ([#107](https://github.com/marcmontecalvo/mcb/issues/107)), grown plants and trees
    ([#108](https://github.com/marcmontecalvo/mcb/issues/108))~~, done December 23; ~~frames, stands, paintings and carts~~, done December 23
-   ([#109](https://github.com/marcmontecalvo/mcb/issues/109)); animals and golems
-   [#110](https://github.com/marcmontecalvo/mcb/issues/110).
+   ([#109](https://github.com/marcmontecalvo/mcb/issues/109)); ~~animals and golems~~, done December 29
+   ([#110](https://github.com/marcmontecalvo/mcb/issues/110)).
+
+What the animals left open: a body that has shut itself into a room without a door, all its glass used up, does not get out
+(seen in the simulator, two bodies on a doorless glass house: `shut_in`, and the job waits); bees moved in their hive with silk touch; leading an
+animal into a pen without a gate, by taking a fence out and putting it back. The dome's own animals have not been hatched live yet.
 
 What the live dome left open:
 

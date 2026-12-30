@@ -8,7 +8,9 @@ One entity is a dict with ``type``, ``cell`` (the index of the cell it is in) an
 ``variant``  a painting's picture;
 ``yaw``      which of eight ways an armor stand looks (0 is south, 90 west);
 ``worn``     an armor stand's armor: ``{"head"/"chest"/"legs"/"feet": item key}``;
-``slots``    a minecart's contents, as a container's (mclab.block_data).
+``slots``    a minecart's contents, as a container's (mclab.block_data);
+``alive``    true for an animal or a golem: ``cell`` is where it was, it walks about.
+             Its ``item`` is what is used on it once it is there: a sheep's dye, a bone.
 """
 
 import math
@@ -42,12 +44,39 @@ _LOOSE = {
     "area_effect_cloud",
     "lightning_bolt",
 }
+# What a player keeps on purpose, and brings, breeds, hatches or builds. Monsters and
+# passers-by (bats, a wandering trader) were only near when the schematic was saved.
+_ANIMALS = set(
+    """allay armadillo axolotl bee camel cat chicken cod copper_golem cow dolphin donkey
+    fox frog glow_squid goat happy_ghast horse iron_golem llama mooshroom mule nautilus
+    ocelot panda parrot pig polar_bear pufferfish rabbit salmon sheep skeleton_horse
+    sniffer snow_golem squid strider tadpole tropical_fish turtle villager
+    wolf""".split()
+)
+_TAMED_WITH = {"wolf": "minecraft:bone", "cat": "minecraft:cod"}
+_TO_TAME = 8
+_WHITE = "minecraft:white_dye"
+_DYES = """white orange magenta light_blue yellow lime pink gray light_gray cyan purple
+blue brown green red black""".split()
+_LEAD = "minecraft:lead"
+# Those no lead brings: built on the spot, or left to the owner or to the water.
+_GOLEMS = {
+    "minecraft:snow_golem": {"minecraft:snow_block": 2, "minecraft:carved_pumpkin": 1},
+    "minecraft:iron_golem": {"minecraft:iron_block": 4, "minecraft:carved_pumpkin": 1},
+}
+_LED = {
+    f"minecraft:{kind}"
+    for kind in """bee camel cat chicken cow donkey fox goat horse llama mooshroom mule
+    ocelot pig rabbit sheep wolf""".split()
+}
 _HOW = {
     "invisible": "only a command makes a frame invisible: a plain one is hung",
     "posed": "a stand's pose, size and arms need commands: a plain one is placed",
     "no_arms": "a stand without arms holds nothing",
     "no_rail": "a cart is placed on a rail, and this one is off it",
-    "living": "animals and golems are brought or made, not placed (#110)",
+    "not_kept": "a monster or a passer-by: none is brought",
+    "plain_animal": "its name, saddle, armor or chest is yours to add",
+    "outside": "it stood outside the box of the schematic",
     "not_built": "no builder places this",
     "old_item_data": "saved before 1.20.5: open and save it in a current version",
 }
@@ -96,6 +125,18 @@ def _cart(tile: dict, lose) -> dict:
     return {"slots": sorted(slots)} if slots else {}
 
 
+def _animal(kind: str, tile: dict, lose) -> dict:
+    out = {"alive": True}
+    if kind == "sheep":
+        out["item"] = f"minecraft:{_DYES[tile.get('Color', 0)]}_dye"
+    elif "Owner" in tile and kind in _TAMED_WITH:
+        out["item"] = _TAMED_WITH[kind]
+    gear = tile.get("equipment") or {}
+    if tile.get("CustomName") or tile.get("ChestedHorse") or any(gear.values()):
+        lose("plain_animal")
+    return out
+
+
 def read_entities(
     tiles: Iterable[dict],
     origin: tuple[int, int, int],
@@ -118,8 +159,9 @@ def read_entities(
         if kind in _LOOSE:
             continue
         hanging = kind in _FRAMES or kind == "painting"
-        if not hanging and kind != "armor_stand" and kind not in _CARTS:
-            lose("living" if "Health" in tile else "not_built")
+        alive = kind in _ANIMALS
+        if not hanging and not alive and kind != "armor_stand" and kind not in _CARTS:
+            lose("not_kept" if "Health" in tile else "not_built")
             continue
         where = (
             [tile["TileX"], tile["TileY"], tile["TileZ"]]
@@ -128,6 +170,9 @@ def read_entities(
         )
         x, y, z = (w + o for w, o in zip(where, origin, strict=True))
         if not (0 <= x < sx and 0 <= y < sy and 0 <= z < sz):
+            if alive:
+                lose("outside")
+                continue
             raise ValueError(f"{kind} at {(x, y, z)} is outside the schematic")
         cell = (y * sz + z) * sx + x
         if kind in _FRAMES:
@@ -139,6 +184,8 @@ def read_entities(
             }
         elif kind == "armor_stand":
             own = _stand(tile, lose)
+        elif alive:
+            own = _animal(kind, tile, lose)
         elif "rail" in state_at(cell).partition("[")[0]:
             own = _cart(tile, lose)
         else:
@@ -154,7 +201,16 @@ def read_entities(
 
 
 def entity_materials(entity: dict) -> Counter:
-    """The items one entity takes: itself and what is in, on or inside it."""
+    """The items one entity takes: itself and what is in, on or inside it.
+
+    An animal is no item: it takes what is used on it (most sheep are white anyway),
+    and a golem its blocks. The lead for the others is one for all (``lead_for``)."""
+    if entity.get("alive"):
+        items = Counter(_GOLEMS.get(entity["type"], {}))
+        if entity.get("item", _WHITE) != _WHITE:
+            tames = entity["item"] in _TAMED_WITH.values()  # one time in three
+            items[entity["item"]] += _TO_TAME if tames else 1
+        return items
     items = Counter([entity["type"]])
     if "item" in entity:
         items[entity["item"]] += 1
@@ -162,6 +218,12 @@ def entity_materials(entity: dict) -> Counter:
     for _, key, count in entity.get("slots", ()):
         items[key] += count
     return items
+
+
+def lead_for(entities: Iterable[dict]) -> Counter:
+    """One lead brings all the animals, one after the other."""
+    led = any(e.get("alive") and e["type"] in _LED for e in entities)
+    return Counter({_LEAD: 1} if led else {})
 
 
 def map_items(entity: dict, change: Callable) -> dict:

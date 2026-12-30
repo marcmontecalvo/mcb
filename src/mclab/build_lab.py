@@ -220,6 +220,8 @@ def report(
         "shortfall": state.get("shortfall", {}),
         "special_items": state.get("special_items", {}),
         "special_left": state.get("special_left", []),
+        "animals": state.get("animals", 0),
+        "animals_left": state.get("animals_left", []),
         "site_blocked": state.get("site_blocked", []),
         "stall_reason": state.get("stall_reason"),
         "long_stops": [

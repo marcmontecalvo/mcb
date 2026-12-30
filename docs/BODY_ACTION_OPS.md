@@ -438,6 +438,15 @@ Request: `{"pos":[x,y,z], "fixture":{"type":"minecraft:item_frame", "cell":[x,y,
 without: `no_room` (the game refused it), `no_support_face`, `out_of_reach` (three blocks), `no_line_of_sight`.
 Live check: `scripts/check-furnish.py`.
 
+### `hatch`
+Uses a spawn egg on the floor of a cell, as a creative player does, and then gives the animal its `item`: a sheep's dye, the
+bone a wolf is tamed with (one at a time until it takes). A slab or a carpet in the cell is the floor.
+Request: `{"pos":[x,y,z], "type":"minecraft:sheep", "item":"minecraft:red_dye"}`; `item` may be left out.
+`_done`: `{"pos", "entity", "type", "given"}`; `given` is false when the item did not take or the animal was out of reach.
+`_failed`: `no_egg`, `missing_item` (a survival body has none), `no_support_face`, `out_of_reach`, `no_line_of_sight`,
+`no_effect` (the game let none come).
+Live check: a creative run of `farmyard.build.json` (`scripts/make-farmyard.py`), compared by `scripts/analysis/check_fittings.py`.
+
 ### Places
 The place book (`PlaceBook` in `mcb-core/companion`) is per body and dimension. The body files its own `home` (provenance `spawn` at the
 first spawn) and `death` (provenance `died`); the intents `remember_place` and `list_places` name and list the rest

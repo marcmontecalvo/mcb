@@ -396,6 +396,7 @@ def material_list(schem: Schematic, blocks_json: dict | None = None):
             materials[block_data.item_id(data["item"])] -= 1
     for entity in schem.entities:
         materials.update(entity_data.entity_materials(entity))
+    materials.update(entity_data.lead_for(schem.entities))
     return +materials, flags + list(schem.lost)
 
 
@@ -500,7 +501,19 @@ def leave_ground(schem: Schematic, flags: str) -> Schematic:
     are in the world, but for those that hold or carry something, and the soil a tree is
     to grow on."""
     layer = schem.size[0] * schem.size[2]
-    held = {*schem.data, *(e["cell"] for e in schem.entities)}
+    entities, wild = [], Counter()
+    for entity in schem.entities:
+        # an animal on the hill was there before the build, as the hill's trees were
+        own = below = entity["cell"]
+        while below >= layer and (
+            below == own or schem.palette[schem.cells[below]] == AIR
+        ):
+            below -= layer
+        if entity.get("alive") and "1" in (flags[own], flags[below]):
+            wild[entity["type"]] += 1
+        else:
+            entities.append(entity)
+    held = {*schem.data, *(e["cell"] for e in entities)}
     trees = tuple(t for t in schem.trees if flags[t["cell"]] == "0")
     held |= {t["cell"] - layer for t in trees}
     void = len(schem.palette)
@@ -508,8 +521,18 @@ def leave_ground(schem: Schematic, flags: str) -> Schematic:
         void if f == "1" and i not in held else c
         for i, (c, f) in enumerate(zip(schem.cells, flags, strict=True))
     )
+    how = "it lived on the ground that is left out: --ground keep brings it"
     return replace(
-        schem, palette=(*schem.palette, terrain.VOID), cells=cells, trees=trees
+        schem,
+        palette=(*schem.palette, terrain.VOID),
+        cells=cells,
+        trees=trees,
+        entities=tuple(entities),
+        lost=schem.lost
+        + tuple(
+            {"state": kind, "count": n, "reason": "on_the_ground", "how": how}
+            for kind, n in sorted(wild.items())
+        ),
     )
 
 

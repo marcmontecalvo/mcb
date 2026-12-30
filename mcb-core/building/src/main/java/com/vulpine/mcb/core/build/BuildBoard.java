@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.Contents;
+import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -66,6 +67,7 @@ public final class BuildBoard implements WorldChanges {
     /** By {@link TemplateCells#kind}. */
     private static final Set<String> GROWS_UP = Set.of("minecraft:sugar_cane", "minecraft:cactus", "minecraft:bamboo", "minecraft:kelp",
         "minecraft:kelp_plant");
+    private static final String GRASS = "minecraft:grass_block", DIRT = "minecraft:dirt";
     private static final String KELP = "minecraft:kelp";
     private final boolean[] airKind;
     private final boolean[] fireKind;
@@ -84,6 +86,10 @@ public final class BuildBoard implements WorldChanges {
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
     private final Contents contents;
+    /** Whose snow lies about. Who is there already is the herd's to know. */
+    private final Livestock livestock;
+    /** Grass that was right: a sheep eats it, or it dies under a block, and what is left grows over again or never would. */
+    private final BitSet turf = new BitSet();
     /** The fires that were lit: one that has nothing to keep it burning goes out, and is not lit again. */
     private final BitSet lit = new BitSet();
     /** Right, but to be taken out once ({@link #takeOut}). */
@@ -99,6 +105,7 @@ public final class BuildBoard implements WorldChanges {
         this.facts = facts;
         this.world = world;
         this.strokes = new Strokes(template.cells());
+        this.livestock = new Livestock(template.data());
         this.watch = watch;
         cells = template.cells();
         int n = cells.size(), kinds = cells.kinds().size();
@@ -214,10 +221,25 @@ public final class BuildBoard implements WorldChanges {
             takenOut.clear(i);
         }
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
+        if (v == Verdict.OK && GRASS.equals(States.parse(cells.state(i)).name())) turf.set(i);
+        else if (v == Verdict.BREAK && DIRT.equals(States.parse(state).name()) && GRASS.equals(States.parse(cells.state(i)).name())
+            && (turf.get(i) || grassBeside(cells.cell(i)))) return Verdict.OK;
+        if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(cells.cell(i), state)) return Verdict.OK;
         if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);
         return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;
+    }
+
+    /** Grass spreads from there. */
+    private boolean grassBeside(Cell c) {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                String beside = x == 0 && z == 0 ? null : world.state(c.offset(x, 0, z));
+                if (beside != null && beside.startsWith(GRASS)) return true;
+            }
+        }
+        return false;
     }
 
     private void set(int i, Verdict v) {

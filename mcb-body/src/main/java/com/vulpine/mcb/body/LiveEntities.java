@@ -8,7 +8,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.entity.Shearable;
@@ -94,6 +96,8 @@ final class LiveEntities {
         if (e.isBaby()) traits.add(Entity.BABY);
         if (e instanceof TamableAnimal animal && animal.isTame()) traits.add(Entity.TAMED);
         if (e instanceof Shearable animal && animal.readyForShearing()) traits.add(Entity.SHEARABLE);
+        if (e instanceof Sheep sheep) traits.add(BodyHatch.dye(sheep));
+        if (e instanceof Leashable led && led.isLeashed()) traits.add(Entity.LEASHED);
         if (e instanceof EnderDragon dragon && dragon.getPhaseManager().getCurrentPhase().isSitting()) {
             traits.add(Entity.PERCHED);
         }

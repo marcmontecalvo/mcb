@@ -107,6 +107,7 @@ def test_the_crews_furnaces_go_from_the_stage_to_each_phase_as_its_chests_do(
         bots=2,
         resume=None,
         creative=False,
+        animals=False,
     )
     resumed = {"scaffolds": [], "furnaces": [[-14, 65, 0]]}
 
@@ -165,6 +166,7 @@ def test_a_creative_run_is_one_job_of_the_creative_builder(
         bots=1,
         resume=None,
         creative=True,
+        animals=False,
     )
 
     rows = program["drive"](
@@ -272,6 +274,7 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
         empty=True,
         supply=False,
         creative=False,
+        animals=False,
         coal="item",
         scaffolding=None,
         disturb=None,
@@ -297,7 +300,12 @@ def test_a_run_without_scaffolding_finds_dirt_to_climb_on(program, monkeypatch):
 
     bridge = _kit_program(program, monkeypatch)
     args = argparse.Namespace(
-        empty=False, supply=False, creative=False, scaffolding=0, start=START
+        empty=False,
+        supply=False,
+        creative=False,
+        animals=False,
+        scaffolding=0,
+        start=START,
     )
     pillars = ROOT / "tests/fixtures/schematics/two-pillars.build.json"
     build = json.loads(pillars.read_text(encoding="utf-8"))
@@ -379,6 +387,7 @@ def test_a_flat_world_run_clears_before_it_lays_the_chests(program, monkeypatch,
         empty=mode == "empty",
         supply=mode == "supply",
         creative=False,
+        animals=False,
         coal="item",
         scaffolding=None,
         disturb=None,
@@ -407,6 +416,7 @@ def test_a_natural_world_run_with_the_bill_is_not_flattened(program, monkeypatch
         empty=False,
         supply=False,
         creative=False,
+        animals=False,
         coal="item",
         scaffolding=None,
         disturb=None,
@@ -440,6 +450,7 @@ def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypa
         empty=False,
         supply=True,
         creative=False,
+        animals=False,
         coal="ore",
         scaffolding=None,
         disturb=None,
@@ -618,6 +629,7 @@ def _run_timing_harness(
         inspect=inspect,
         show_markers=show_markers,
         creative=False,
+        animals=False,
         bots=1,
         max_minutes=None,
         supply=False,

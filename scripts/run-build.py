@@ -163,6 +163,10 @@ def kit_stock(
     else:
         stock = materials_of(build, knowledge)
     stock = dict(Counter(stock) + Counter(spare or {}))
+    if args.animals:
+        kinds = {a["entity"].removeprefix("minecraft:") for a in grazing(build)}
+        for food in {FEED[k] for k in kinds if k in FEED}:
+            stock[f"minecraft:{food}"] = stock.get(f"minecraft:{food}", 0) + 8
     tools = tool_stacks()
     if args.scaffolding:
         tools.append({"item": "minecraft:scaffolding", "count": args.scaffolding})
@@ -184,7 +188,33 @@ def kit_stock(
             }
         )
     kit(bridge, inventory=tools, place=place, **fields)
+    if args.animals:
+        # awake: they walk about, and have to be found, led and bred
+        kit(bridge, summon=grazing(build))
     return chests, tools
+
+
+# what the lab puts out for a build with animals, and their food
+FEED = {"cow": "wheat", "sheep": "wheat", "chicken": "wheat_seeds", "pig": "carrot"}
+LED = {*FEED, "horse", "wolf", "bee", "goat", "rabbit"}
+
+
+def grazing(build: dict) -> list[dict]:
+    """Kit summons: up to two of each kind the build has that comes on a lead."""
+    kinds = Counter(
+        e["type"].removeprefix("minecraft:")
+        for e in build.get("entities", [])
+        if e.get("alive")
+    )
+    out = []
+    for kind, count in sorted(kinds.items()):
+        for _ in range(min(count, 2) if kind in LED else 0):
+            n = len(out)
+            offset = [-6 - 3 * (n % 4), 0, 6 + 3 * (n // 4)]
+            if kind == "wolf":  # at the other side of the farm, or it hunts the sheep
+                offset = [17, 0, -12]
+            out.append({"entity": f"minecraft:{kind}", "offset": offset, "awake": True})
+    return out
 
 
 def stage_arg(name: str) -> str:
@@ -632,6 +662,12 @@ def main() -> int:
         "--creative",
         action="store_true",
         help="every body builds in creative mode (flies, free blocks, instant breaks)",
+    )
+    parser.add_argument(
+        "--animals",
+        action="store_true",
+        help="the kinds of animals the build has graze round the start, two of each"
+        " at most, and the chests hold food to breed more from",
     )
     parser.add_argument(
         "--scaffolding",

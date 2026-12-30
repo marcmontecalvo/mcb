@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -81,6 +82,7 @@ final class TracedBody implements Body {
     @Override public Action useBlock(Cell c, String item) { return inner.useBlock(c, item); }
     @Override public Action container(Cell c, ContainerOp op, Map<String, Integer> items) { return inner.container(c, op, items); }
     @Override public Action fill(Cell c, List<SlotItem> slots) { return inner.fill(c, slots); }
+    @Override public Action hatch(Animal want, Cell spot) { return inner.hatch(want, spot); }
     @Override public Action furnish(Fixture want) { return inner.furnish(want); }
     @Override public Action write(Cell c, boolean front, SignText text) { return inner.write(c, front, text); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return inner.furnace(c, order); }

@@ -87,7 +87,7 @@ public final class ReachWorld {
     public boolean isFlying() { return flying; }
 
     /** A known cell with no collision and a known, collision-free cell over it. */
-    private boolean hangs(Cell feet) {
+    boolean hangs(Cell feet) {
         // a flyer's flood asks this of every cell of the air some ten times over
         if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, 1, 0))) return plain.hangs(feet);
         Boolean known = hangs.get(feet);

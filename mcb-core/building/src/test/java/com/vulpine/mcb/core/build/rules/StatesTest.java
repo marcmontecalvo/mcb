@@ -35,6 +35,16 @@ class StatesTest {
     }
 
     @Test
+    void aGateSomebodyOpenedFromBehindIsOnlyShut() {
+        String gate = "minecraft:oak_fence_gate[facing=north,in_wall=false,open=false,powered=false]", turned = gate.replace("north", "south");
+        assertEquals(Verdict.OK, States.classify(gate, turned, false));
+        assertEquals(Verdict.USE, States.classify(gate, turned.replace("open=false", "open=true"), false));
+        assertEquals(Verdict.BREAK, States.classify(gate, gate.replace("north", "east"), false));
+        String open = gate.replace("open=false", "open=true");
+        assertEquals(Verdict.BREAK, States.classify(open, open.replace("north", "south"), false), "an open one swings to one side");
+    }
+
+    @Test
     void whatIsSetByHandIsPlacedAsNewAndThenUsed() {
         String four = "minecraft:repeater[delay=4,facing=north,locked=false,powered=false]", one = four.replace("delay=4", "delay=1");
         assertEquals("minecraft:repeater[delay=1,facing=north,powered=false]", States.placeState(four));

@@ -130,10 +130,11 @@ final class BuildPlans {
         var purposes = Json.objects(state, "purposes");
         if (!purposes.isEmpty()) out.add("machines", Json.tree(machines(purposes)));
         var left = SpecialItems.missing(state);
-        if (!left.isEmpty()) {
-            out.addProperty("left_for_you", SpecialItems.listed(left));
-            out.add("special_left", state.get("special_left"));
-        }
+        if (!left.isEmpty()) out.add("special_left", state.get("special_left"));
+        // the animals nobody could bring are the owner's to bring as well
+        Json.objects(state, "animals_left").forEach(row -> left.merge(Json.text(row, "type"), 1, Integer::sum));
+        if (!Json.objects(state, "animals_left").isEmpty()) out.add("animals_left", state.get("animals_left"));
+        if (!left.isEmpty()) out.addProperty("left_for_you", SpecialItems.listed(left));
         return out;
     }
 

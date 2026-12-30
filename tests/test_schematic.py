@@ -386,6 +386,9 @@ def corrected(build):
     return {**build, "blocks": bytes(cells), "palette": palette}
 
 
+WILD = "on_the_ground"
+
+
 def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
     """The survival base dome stands on a hill saved with it. Left out by itself, only
     the base is built; what touches it or it stands on stays."""
@@ -402,7 +405,20 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
     used = Counter(schem.palette[i] for i in schem.cells)
     # some of them are soil that a tree is to grow on
     assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 206310
-    assert schem.data == whole.data and schem.entities == whole.entities
+    assert schem.data == whole.data
+    # the hill's own animals stay with the hill: the greenhouse's bees and the like come
+    alive = Counter(e["type"] for e in schem.entities if e.get("alive"))
+    assert alive == {
+        "minecraft:bee": 9,
+        "minecraft:sheep": 1,
+        "minecraft:snow_golem": 2,
+    }
+    wild = {f["state"]: f["count"] for f in build["flags"] if f["reason"] == WILD}
+    assert wild["minecraft:chicken"] == 15 and sum(wild.values()) == 31
+    ours, all_of_it = (
+        [e for e in s.entities if not e.get("alive")] for s in (schem, whole)
+    )
+    assert ours == all_of_it
     for left, was in zip(schem.cells, whole.cells, strict=True):
         assert schem.palette[left] in (whole.palette[was], terrain.VOID)
 
