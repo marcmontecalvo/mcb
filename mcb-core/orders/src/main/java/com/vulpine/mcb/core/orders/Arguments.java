@@ -73,6 +73,7 @@ final class Arguments {
             case "build" -> build();
             case "help" -> { put("whose", has("whose") ? player("whose") : null); put("part", part()); }
             case "device" -> device();
+            case "portal" -> { end("at", ""); end("to", "to_"); }
             case "attack" -> attack();
             default -> { } // status, list_places, team_status, stop: nothing to say
         }
@@ -114,6 +115,18 @@ final class Arguments {
 
     private String player(String key) { return text(key, PLAYER, "a player name (letters, digits, _; 1-16)"); }
 
+    /** One end of a portal: a position, whose dimension may be told, or a named place; left out when neither is given. */
+    private void end(String name, String before) {
+        var at = cell(before);
+        String place = before + "place", dimension = before + "dimension";
+        if (at != null && has(place)) throw new Refused("give " + before + "x/y/z or " + place + ", not both");
+        if (at == null && has(dimension)) throw new Refused(dimension + " goes with " + before + "x/y/z");
+        if (at == null && !has(place)) return;
+        var end = at != null ? Json.of("pos", at) : Json.of("place", place(place));
+        if (has(dimension)) end.addProperty("dimension", dimension(dimension));
+        out.add(name, end);
+    }
+
     private String place(String key) {
         return match(said(key), PLACE, key, "a place name (a-z, digits, space, _ -)");
     }
@@ -126,14 +139,18 @@ final class Arguments {
     private static String flat(String text) { return String.join(" ", text.strip().split("\\s+")); }
 
     /** x, y and z as a cell, or null when none is given. */
-    private JsonArray cell() {
-        long given = List.of("x", "y", "z").stream().filter(this::has).count();
+    private JsonArray cell() { return cell(""); }
+
+    /** The same of arguments that begin with {@code before}. */
+    private JsonArray cell(String before) {
+        String x = before + "x", y = before + "y", z = before + "z";
+        long given = List.of(x, y, z).stream().filter(this::has).count();
         if (given == 0) return null;
-        if (given != 3) throw new Refused("give all of x, y and z");
+        if (given != 3) throw new Refused("give all of " + x + ", " + y + " and " + z);
         var at = new JsonArray();
-        at.add(whole("x", -COORD, COORD, null));
-        at.add(whole("y", Y_MIN, Y_MAX, null));
-        at.add(whole("z", -COORD, COORD, null));
+        at.add(whole(x, -COORD, COORD, null));
+        at.add(whole(y, Y_MIN, Y_MAX, null));
+        at.add(whole(z, -COORD, COORD, null));
         return at;
     }
 
@@ -165,10 +182,13 @@ final class Arguments {
 
     /** Which dimension the position is in, or the whole goal. */
     private void dimension() {
-        if (!has("dimension")) return;
-        String id = DIMENSIONS.get(said("dimension").replaceFirst("^minecraft:", "").replaceFirst("^the[ _]", ""));
-        if (id == null) throw new Refused("dimension must be one of overworld, nether");
-        out.getAsJsonObject("target").addProperty("dimension", id);
+        if (has("dimension")) out.getAsJsonObject("target").addProperty("dimension", dimension("dimension"));
+    }
+
+    private String dimension(String key) {
+        String id = DIMENSIONS.get(said(key).replaceFirst("^minecraft:", "").replaceFirst("^the[ _]", ""));
+        if (id == null) throw new Refused(key + " must be one of overworld, nether");
+        return id;
     }
 
     /** Exactly one of a position, a named place and a player; a walk may name only a dimension ({@link #dimension}). */

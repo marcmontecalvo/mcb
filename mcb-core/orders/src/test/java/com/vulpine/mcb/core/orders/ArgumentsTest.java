@@ -176,10 +176,23 @@ class ArgumentsTest {
     }
 
     @Test
+    void aPortalAndWhereItLeads() {
+        gives("portal", "{}", "{'when':'now'}");
+        gives("portal", "{'x':1,'y':64,'z':-3}", "{'at':{'pos':[1,64,-3]},'when':'now'}");
+        gives("portal", "{'place':'Home','to_x':5,'to_y':70,'to_z':6,'to_dimension':'nether'}",
+                "{'at':{'place':'home'},'to':{'pos':[5,70,6],'dimension':'minecraft:the_nether'},'when':'now'}");
+        gives("portal", "{'to_place':'roof'}", "{'to':{'place':'roof'},'when':'now'}");
+        refuses("portal", "{'to_x':1}", "give all of to_x, to_y and to_z");
+        refuses("portal", "{'to_dimension':'nether'}", "to_dimension goes with to_x/y/z");
+        refuses("portal", "{'place':'home','x':1,'y':2,'z':3}", "give x/y/z or place, not both");
+        refuses("portal", "{'x':1,'y':2,'z':3,'dimension':'end'}", "dimension must be one of overworld, nether");
+    }
+
+    @Test
     void aStrangersToolsOnlyLook() {
         var names = Intents.tools(false).asList().stream().map(t -> Json.text(t.getAsJsonObject(), "name")).toList();
         assertEquals(java.util.List.of("status", "list_places"), names);
-        assertEquals(19, Intents.tools(true).size());
+        assertEquals(20, Intents.tools(true).size());
         for (var tool : Intents.tools(true)) assertEquals(java.util.Set.of("name", "description", "input_schema"), tool.getAsJsonObject().keySet());
         assertTrue(Intents.job("goto") && !Intents.job("stop") && !Intents.job("dance"));
     }

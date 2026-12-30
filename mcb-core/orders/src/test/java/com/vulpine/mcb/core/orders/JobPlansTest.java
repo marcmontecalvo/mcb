@@ -86,6 +86,16 @@ class JobPlansTest {
     }
 
     @Test
+    void aPortalTellsWhereItLeads() {
+        var portal = plan("portal", "{'x':1,'y':64,'z':2,'to_place':'roof'}");
+        assertEquals("portal", portal.kind());
+        assertEquals(json("{'at':{'pos':[1,64,2]},'to':{'place':'roof'}}"), portal.payload());
+        assertEquals(json("{'stage':'building','detail':'a portal at 1 64 2'}"), told(portal, "{'stage':'building','detail':'a portal at 1 64 2','portals':[]}"));
+        assertEquals(json("{'detail':'lit at the portal at 1 64 2','portals':[]}"), done(portal, "{'detail':'lit at the portal at 1 64 2','portals':[],'stage':'done'}"));
+        assertEquals("I could not finish the portal: there is no place", fails(portal, "{'reason':'no_spot','detail':'there is no place'}"));
+    }
+
+    @Test
     void whoeverAsksToBeWalkedToIsLookedForWhereTheyAsked() {
         assertEquals(cell(20, 70, 3), plan("goto", "{'player':'STEVE'}", STEVE, FEET).payload().get("hint"));
         assertEquals(cell(20, 70, 3), plan("guard", "{'player':'Steve'}", STEVE, FEET).payload().get("hint"));

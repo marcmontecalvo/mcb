@@ -37,6 +37,7 @@ final class JobPlans {
             case "build" -> BuildPlans.of(args, feet, drawings);
             case "help" -> BuildPlans.helping();
             case "device" -> device(args);
+            case "portal" -> portal(args);
             case "attack" -> attack(args);
             default -> throw new Refused(intent + " is not a job");
         };
@@ -206,6 +207,13 @@ final class JobPlans {
     }
 
     private static int tasks(JsonObject state) { return state.get("plan") instanceof JsonArray plan ? plan.size() : 0; }
+
+    private static JobPlan portal(JsonObject args) {
+        return new JobPlan("portal", Json.pick(args, "at", "to"), state -> Json.pick(state, "stage", "detail"), end -> {
+            if (end.why() != null) throw new Refused("I could not finish the portal: " + inItsWords(end));
+            return Json.pick(end.state(), "detail", "portals");
+        }, null, null);
+    }
 
     private static JobPlan device(JsonObject args) {
         var payload = Json.pick(args, "device", "do");
