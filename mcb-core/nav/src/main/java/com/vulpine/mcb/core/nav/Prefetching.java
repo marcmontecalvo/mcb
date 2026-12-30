@@ -99,7 +99,7 @@ final class Prefetching {
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.destination(), w.rules, f.abilities(),
             f.body, w.edges.excluded(), w.feed.nodes(), f.crowd().stanceCosts(), w.kept(), w.ends.prices(),
             env.history.costs());
-        PlanRequests.Built built = PlanRequests.build(in);
+        PlanRequests.Built built = PlanRequests.search(in, env.ports.budget().sliceDeadlineNanos());
         Walk.Prefetch p = new Walk.Prefetch(built, in, env.id("plan"));
         w.prefetch = p;
         w.plans++;

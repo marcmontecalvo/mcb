@@ -89,7 +89,7 @@ public final class ReachWork implements WorkReach {
     }
 
     @Override
-    public Map<Cell, Integer> inside(Cell from, Box within, int limit) {
+    public WalkFlood inside(Cell from, Box within, int limit) {
         return WalkFlood.inside(reachWorld(), from, within, MAX_DROP, limit);
     }
 

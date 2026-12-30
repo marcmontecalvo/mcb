@@ -136,7 +136,7 @@ public interface WorkReach {
     default <T> T inOneWorld(ToIntBiFunction<Cell, Cell> shared, Supplier<T> decision) { return decision.get(); }
 
     /** {@link com.vulpine.mcb.core.reach.WalkFlood#inside}: the steps to each cell a walk inside {@code within} comes to; null when they are more than {@code limit}. */
-    default Map<Cell, Integer> inside(Cell from, Box within, int limit) { return null; }
+    default com.vulpine.mcb.core.reach.WalkFlood inside(Cell from, Box within, int limit) { return null; }
 
     /** How much every question asked of this port so far took. A port that searches nothing answers none. */
     default Effort effort() {

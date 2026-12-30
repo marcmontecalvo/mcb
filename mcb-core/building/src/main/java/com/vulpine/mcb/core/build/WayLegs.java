@@ -1,0 +1,62 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The way of a walk in legs, for a body whose own search gave up. That search runs for the goal as the crow flies: with the
+ * goal a floor up and the only way there at the other end of the floor it looks at all that lies under the goal and is out of
+ * nodes, four times over, and the bot was sent home as trapped (live run 20261230T144216356966Z). The crew's map chose the
+ * stand because a walk leads there, so the body is led along that walk a stretch at a time.
+ */
+final class WayLegs {
+    /** Cells of the way in one leg: few enough that the search for each is a short one. */
+    static final int LEG = 12;
+    /** Cells the search for the way takes in where the crew has no map: a large floor. */
+    private static final int LIMIT = 20_000;
+
+    private Deque<Cell> left = new ArrayDeque<>();
+    private boolean led;
+
+    /** A walk is begun that the body finds by itself. */
+    void none() {
+        left = new ArrayDeque<>();
+        led = false;
+    }
+
+    /**
+     * The search from {@code feet} to {@code stand} gave up: whether there are legs to walk instead. {@code known} is the way
+     * the crew's map has, or null: then it is looked for here. Once for each walk.
+     */
+    boolean lead(WorkReach reach, Cell feet, Cell stand, List<Cell> known) {
+        if (led) return false;
+        led = true;
+        List<Cell> way = known != null ? known : reach.wayOut(feet, Map.of(), stand::equals, LIMIT, c -> steps(c, stand), Set.of());
+        if (way == null) return false;
+        Deque<Cell> legs = new ArrayDeque<>();
+        int since = 0;
+        for (Cell c : way) {
+            if (++since > LEG && !c.equals(stand) && reach.world().standable(c)) {
+                legs.add(c);
+                since = 0;
+            }
+        }
+        if (legs.isEmpty()) return false; // nothing on the way to go by: the same search again
+        legs.add(stand);
+        left = legs;
+        return true;
+    }
+
+    /** Where the next leg ends; null when the last one was walked. */
+    Cell next() {
+        return left.poll();
+    }
+
+    private static int steps(Cell from, Cell to) {
+        return Math.abs(from.x() - to.x()) + Math.abs(from.y() - to.y()) + Math.abs(from.z() - to.z());
+    }
+}
