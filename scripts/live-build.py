@@ -215,9 +215,24 @@ def share(snap: dict) -> float:
     return (state.get("done") or 0) / max(1, state.get("total") or 1)
 
 
+def mended(cells: dict) -> dict:
+    """The cells as the crew builds them: the upper half of a door goes by its lower half (old files name it wrongly)."""
+    out = dict(cells)
+    for (x, y, z), state in sorted(cells.items(), key=lambda cell: cell[0][1]):
+        name = state.split("[")[0]
+        below = out.get((x, y - 1, z), "")
+        if (
+            name.endswith("_door")
+            and below.startswith(name + "[")
+            and "half=lower" in below
+        ):
+            out[(x, y, z)] = below.replace("half=lower", "half=upper")
+    return out
+
+
 def compare(bridge: Bridge, plan: dict, origin) -> dict:
     """What does not stand as drawn, by cell."""
-    cells = build_plan.Template.from_build(plan, tuple(origin), 0).cells
+    cells = mended(build_plan.Template.from_build(plan, tuple(origin), 0).cells)
     low = [min(c[i] for c in cells) for i in range(3)]
     high = [max(c[i] for c in cells) for i in range(3)]
     stands: dict = {}

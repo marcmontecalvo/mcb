@@ -57,9 +57,9 @@ final class CarriedInBench {
         if (from == null) for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(low.x() - 8, FLOOR, low.z() + 2 * i), KIT);
         else {
             from.bodies.forEach((id, at) -> {
-                boolean stands = b.sim.rules().standable(world, cell(at));
+                boolean stands = b.sim.rules().standable(world, cell(at)) && b.sim.bodies().stream().noneMatch(x -> x.feet().distanceSquared(cell(at)) <= 2);
                 if (!stands) System.out.println("MOVED " + id + " from " + cell(at) + " on " + world.state(cell(at).offset(0, -1, 0)) + " in " + world.state(cell(at)));
-                b.add(id, stands ? cell(at) : new Cell(low.x() - 8, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
+                b.add(id, stands ? cell(at) : new Cell(low.x() - 20, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
             });
             b.job.goOn(from.progress);
         }
@@ -85,6 +85,9 @@ final class CarriedInBench {
             }
             String[] ask = System.getProperty("bench.ask", "").split(",");
             if (ask.length == 2 && Long.parseLong(ask[0]) == t) asked(b, b.sim.body(ask[1]));
+            if (t == 1 && System.getProperty("bench.look") != null) {
+                for (String at : System.getProperty("bench.look").split(";")) looked(b, at);
+            }
             if (System.getProperty("bench.save") != null && t > 0 && t % 5000 == 0) Saved.of(b, template, boxes).write(Path.of(System.getProperty("bench.save") + "-" + t));
             if (t % 1000 != 0) continue;
             Map<String, Object> now = b.job.snapshot();
@@ -113,6 +116,39 @@ final class CarriedInBench {
         return body == null ? null : body.feet();
     }
 
+    /** From where round a cell it can be done, whether or not a body can stand there: {@code -Dbench.look=x,y,z;x,y,z}. */
+    private static void looked(SimBuild b, String at) {
+        int[] c = Arrays.stream(at.split(",")).mapToInt(Integer::parseInt).toArray();
+        Cell target = new Cell(c[0], c[1], c[2]);
+        Crew crew = b.job.crew();
+        var place = crew.whole().place(target);
+        System.out.println("LOOK " + at + " " + (place == null ? "no place" : place.status() + "/" + place.gate() + " " + place.state()) + " now " + crew.board.world().state(target));
+        if (place == null) return;
+        BuildTask t = new BuildTask(BuildTask.Kind.PLACE, target, place.state(), null, Map.of(), null, false, 0, false, true, false, false);
+        Map<String, Integer> why = new TreeMap<>();
+        for (Cell feet : new Box(target.offset(-5, -7, -5), target.offset(5, 5, 5))) {
+            String no = crew.reach().check(feet, t);
+            why.merge(String.valueOf(no), 1, Integer::sum);
+            if (no != null) continue;
+            System.out.println("LOOK    from " + feet.text() + " in " + crew.board.world().state(feet) + " over " + crew.board.world().state(feet.offset(0, -1, 0))
+                + " stands " + crew.reach().world().standable(feet) + " walk " + crew.siteWalks.walk(new Cell(40, FLOOR, -14), feet));
+        }
+        System.out.println("LOOK    " + why);
+        List<Cell> up = Scaffolder.cells(crew, t, crew.reach(), crew.board.world(), new Cell(40, FLOOR, -14), any -> true, b.job.now());
+        System.out.println("LOOK    tower " + up.stream().map(Cell::text).toList());
+        for (int y = target.y() + 2; y >= FLOOR - 1; y--) {
+            StringBuilder row = new StringBuilder("LOOK    y" + y + " ");
+            for (int z = target.z() - 2; z <= target.z() + 2; z++) {
+                for (int x = target.x() - 4; x <= target.x() + 4; x++) {
+                    String now = crew.board.world().state(new Cell(x, y, z));
+                    row.append(now == null || now.contains("air") ? "." : now.contains("leaves") ? "l" : now.contains("log") ? "L" : now.contains("scaff") ? "s" : "#");
+                }
+                row.append("  ");
+            }
+            System.out.println(row);
+        }
+    }
+
     /** What a body has to do at this tick: {@code -Dbench.ask=<tick>,<body>}. */
     private static void asked(SimBuild b, SimBody body) {
         Crew crew = b.job.crew();
@@ -134,6 +170,16 @@ final class CarriedInBench {
         Map<String, Integer> why = new TreeMap<>();
         work.plan().places().forEach(c -> why.merge(c.status() + "/" + c.gate(), 1, Integer::sum));
         System.out.println("ASK plan " + why);
+        Map<String, Integer> pours = new TreeMap<>();
+        work.plan().pours().forEach(c -> pours.merge(c.status().toString(), 1, Integer::sum));
+        crew.members().values().forEach(m -> m.inventory().counts().forEach((item, n) -> { if (item.contains("bucket")) System.out.println("ASK bag " + m.id() + " at " + m.pose().cell() + " " + item + " " + n + " shut " + new Egress(crew).shut(m.pose().cell())); }));
+        open.stream().filter(t -> t.kind() == BuildTask.Kind.USE || t.item() != null && t.item().contains("bucket")).limit(6).forEach(t -> System.out.println("ASK use " + t + " due " + a.due(t.cell())
+            + " spots from " + body.feet() + " " + crew.reach().spots(body.feet(), List.of(t), Set.of()).spots().size()));
+        System.out.println("ASK pours " + pours + " scoops " + work.plan().scoops() + " buckets " + crew.stock().entrySet().stream().filter(e -> e.getKey().contains("bucket")).toList()
+            + " short " + work.plan().shortfall());
+        work.plan().pours().stream().filter(c -> !c.status().toString().startsWith("WAIT")).limit(12).forEach(c -> System.out.println("ASK pour " + c));
+        work.pool().tasks().stream().collect(java.util.stream.Collectors.groupingBy(t -> t.kind() + (crew.deferrals.deferred(t.cell(), now) ? " deferred" : ""), java.util.stream.Collectors.counting()))
+            .forEach((k, n) -> System.out.println("ASK pool " + k + " " + n));
     }
 
     private static Cell cell(int[] at) {
@@ -175,7 +221,15 @@ final class CarriedInBench {
             }
         }
 
+        /** From JSON: a site copied from a running game, moved to where the bench has it. */
         static Saved read(Path file) {
+            if (file.toString().endsWith(".json")) {
+                try (var in = Files.newBufferedReader(file)) {
+                    return new com.google.gson.Gson().fromJson(in, Saved.class);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
             try (var in = new ObjectInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
                 return (Saved) in.readObject();
             } catch (IOException | ClassNotFoundException e) {

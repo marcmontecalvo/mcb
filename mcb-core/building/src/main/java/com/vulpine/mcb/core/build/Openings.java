@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,7 +27,7 @@ import java.util.function.Predicate;
 /**
  * The block taken out for a cell that what is already built shuts in on every side: no stand and no scaffolding
  * reaches it, whatever else is built. One of its six neighbours comes out, the cell goes in through the gap (after the wrong
- * block that somebody put there has come out of it), and the neighbour goes back in by the ordinary rules. One at a time, and only when there is nothing else to do: until then
+ * block that somebody put there has come out of it), and the neighbour goes back in by the ordinary rules. One at a time, and only when there is nothing else to do (on a wide site: in that part of it): until then
  * a cell may still come within reach by itself. The block comes out only if its item is there to put it back with, if
  * nothing hangs on it, and if the cell can be placed (and both cells reached) once it is out.
  */
@@ -41,10 +42,13 @@ final class Openings {
     private static final double SCAFFOLDING = 1000;
     /** A block this close to a target decides what reaches it. */
     private static final int NEAR = 4;
-    private static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    /** On a wide site what goes on further than this many blocks off is another part's. */
+    private static final int PART = 12;
+    static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
     private final Crew crew;
-    private Opening now;
+    /** One at a time, but on a wide site one in each part of it. */
+    private final List<Opening> all = new ArrayList<>();
     /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
     private final Map<Cell, Set<Cell>> tried = new HashMap<>();
     /** Who found no block to take out for a target, as things are. */
@@ -65,7 +69,9 @@ final class Openings {
 
     /** The block that is out (or coming out): nobody places it, and it holds up no layer. */
     Set<Cell> held() {
-        return now == null ? Set.of() : Set.of(now.block());
+        Set<Cell> out = new HashSet<>();
+        for (Opening o : all) out.add(o.block());
+        return out;
     }
 
     /** A block is out, or coming out. */
@@ -75,18 +81,22 @@ final class Openings {
 
     /** As {@link #live()}, for one of these targets. */
     boolean live(Predicate<Cell> targets) {
-        return now != null && targets.test(now.target());
+        return all.stream().anyMatch(o -> targets.test(o.target()));
     }
 
     /** This block comes out although it is what the template wants. */
     boolean opens(Cell c) {
-        return now != null && now.block().equals(c);
+        return all.stream().anyMatch(o -> o.block().equals(c));
+    }
+
+    /** Nothing goes on near the cell that this would disturb, and nothing else is left to do there. */
+    boolean quiet(BuildTask t, long tick) {
+        return room(t.cell()) && quiet(crew.work(tick).pool(), crew.board, t.structure(), c -> !crew.wide() || near(c, t.cell()));
     }
 
     /** The task to take it out; none once it is out. */
     List<BuildTask> tasks(long tick) {
-        return now != null && standing(now.block()) && !crew.deferrals.deferred(now.block(), tick)
-            ? List.of(breaking(now.block())) : List.of();
+        return all.stream().filter(o -> standing(o.block()) && !crew.deferrals.deferred(o.block(), tick)).map(o -> breaking(o.block())).toList();
     }
 
     static BuildTask breaking(Cell c) {
@@ -99,18 +109,19 @@ final class Openings {
 
     /** Ends the opening when its cell is in, or when it turned out to be no way to it: the block then goes back. */
     void review(long tick) {
-        if (now == null) return;
-        if (now.filling() ? crew.board.done(now.target()) : standing(now.target())) {
-            tried.remove(now.target());
-            close();
-        } else if (standing(now.block()) ? crew.deferrals.stanceless(now.block(), tick) : lost(tick)) {
-            abandon();
+        for (Opening o : List.copyOf(all)) {
+            if (o.filling() ? crew.board.done(o.target()) : standing(o.target())) {
+                tried.remove(o.target());
+                close(o);
+            } else if (standing(o.block()) ? crew.deferrals.stanceless(o.block(), tick) : lost(o, tick)) {
+                abandon(o);
+            }
         }
     }
 
     /** The block is out and the cell is no nearer: nothing reaches it, or its item is gone. */
-    private boolean lost(long tick) {
-        Cell t = now.target();
+    private boolean lost(Opening o, long tick) {
+        Cell t = o.target();
         if (crew.deferrals.stanceless(t, tick) && !crew.scaffolding.pending(t, crew.members().keySet())) return true;
         PlaceCell p = crew.whole().place(t);
         if (p != null) return p.shortOfStock();
@@ -118,16 +129,20 @@ final class Openings {
         return f != null && f.status() == FillCell.Status.SHORT;
     }
 
-    /** Lets the block go back (or stay) without its cell; false when none is out. */
+    /** Lets the blocks go back (or stay) without their cells; false when none is out. */
     boolean abandon() {
-        if (now == null) return false;
-        tried.computeIfAbsent(now.target(), k -> new HashSet<>()).add(now.block());
-        close();
+        if (all.isEmpty()) return false;
+        List.copyOf(all).forEach(this::abandon);
         return true;
     }
 
-    private void close() {
-        now = null;
+    private void abandon(Opening o) {
+        tried.computeIfAbsent(o.target(), k -> new HashSet<>()).add(o.block());
+        close(o);
+    }
+
+    private void close(Opening o) {
+        all.remove(o);
         version++;
     }
 
@@ -152,9 +167,26 @@ final class Openings {
         inReach.add(target);
     }
 
+    /** No block is out, and no scaffolding goes up, where this would be in the way. */
+    private boolean room(Cell target) {
+        if (!crew.wide()) return all.isEmpty() && !crew.scaffolding.any();
+        return all.size() < crew.members().size() && all.stream().noneMatch(o -> near(o.target(), target))
+            && !crew.scaffolding.any(c -> near(c, target));
+    }
+
+    private static boolean near(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) <= PART && Math.abs(a.y() - b.y()) <= PART && Math.abs(a.z() - b.z()) <= PART;
+    }
+
     /** No work is left in the pool (no structure work, for a cell of the structure) but taking scaffolding down. */
     static boolean quiet(Pool pool, BuildBoard board, boolean structure) {
+        return quiet(pool, board, structure, c -> true);
+    }
+
+    /** As the other, for the work in these cells. */
+    private static boolean quiet(Pool pool, BuildBoard board, boolean structure, Predicate<Cell> of) {
         for (BuildTask t : pool.tasks()) {
+            if (!of.test(t.cell())) continue;
             boolean down = t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell());
             boolean later = structure && t.kind() == BuildTask.Kind.PLACE && !t.structure();
             if (!down && !later && !t.reachOnly()) return false;
@@ -165,16 +197,16 @@ final class Openings {
     /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
-        if (now != null || !opens || inReach.contains(t.cell()) || crew.scaffolding.any()) return false;
+        if (!opens || inReach.contains(t.cell()) || !room(t.cell())) return false;
         if (crew.scaffolding.pending(t.cell(), crew.members().keySet())) return false;
-        if (!quiet(crew.work(tick).pool(), crew.board, t.structure())) return false;
+        if (!quiet(crew.work(tick).pool(), crew.board, t.structure(), c -> !crew.wide() || near(c, t.cell()))) return false;
         if (!asked.computeIfAbsent(t.cell(), k -> new HashSet<>()).add(self)) return false;
         Way way = way(self, feet, t, inv, tick);
         if (way == null) return false;
         if (!way.scaffolding().isEmpty()
             && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t, way.scaffolding()), tick)) return false;
         crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
-        now = new Opening(t.cell(), way.block(), t.kind() == BuildTask.Kind.FILL);
+        all.add(new Opening(t.cell(), way.block(), t.kind() == BuildTask.Kind.FILL));
         version++;
         return true;
     }
@@ -196,7 +228,7 @@ final class Openings {
     }
 
     /** A plain block of the template, as it should be, that comes out whole and can be put back. */
-    private boolean removable(Cell n) {
+    boolean removable(Cell n) {
         String state = crew.board.template().cells().get(n);
         if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
@@ -211,7 +243,8 @@ final class Openings {
 
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
-        return dropsItself(block, item) || crew.spare(item) > 0;
+        return dropsItself(block, item) || crew.spare(item) > 0
+            || block.endsWith("_leaves") && crew.stock().getOrDefault(Tools.SHEARS, 0) > 0; // sheared, they come off whole
     }
 
     /** Broken by hand, the block drops the one item that puts it back. */

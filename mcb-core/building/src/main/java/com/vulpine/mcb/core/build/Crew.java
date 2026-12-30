@@ -46,6 +46,7 @@ import com.vulpine.mcb.core.tend.Power;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
 import java.util.AbstractSet;
@@ -113,6 +114,7 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
     final SiteWalks siteWalks;
+    final DigIns digIns;
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -257,6 +259,7 @@ final class Crew {
     private long wholeVersion;
     private long wholeOpenings;
     private long wholeBreakOuts;
+    private long wholeStuck;
     private Map<String, Integer> wholeStock = Map.of();
 
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
@@ -264,12 +267,15 @@ final class Crew {
         this.board = board;
         this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
+        this.digIns = new DigIns(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
+        rules.unwaited(this::stuck);
+        wholeRules.unwaited(this::stuck); // or no tower would go up for the details, which are held back in there
         this.pulses = new PulseWork(this);
         this.rails = new RailWork(this);
         this.latches = new Latches(board.template().cells(), board.world());
@@ -790,6 +796,7 @@ final class Crew {
         Set<Cell> held = new HashSet<>(heldScaffolds(tick));
         if (pulse != null) held.add(pulse);
         held.addAll(rails.holds());
+        if (scaffoldsWait()) for (Cell c : board.scaffolds().keySet()) if (deferrals.stuck(c)) held.add(c);
         workPulse = pulse;
         if (!held.isEmpty()) {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
@@ -881,6 +888,15 @@ final class Crew {
     /** Site temporary blocks still stand, or fallen drops from site scaffolding still wait to be picked up. */
     boolean siteCleanupLeft(long tick) {
         return !siteScaffolds().isEmpty() || siteScaffolded && fallen.open(tick);
+    }
+
+    /**
+     * Until the clean-up of a wide site a scaffold that nobody gets to stays where it is: nothing is put up to take it
+     * down. Two hundred of them under the floors of the mansion kept ten bodies looking for a way there, and the
+     * job from coming to rest and shutting its doors.
+     */
+    private boolean scaffoldsWait() {
+        return wide() && (phase == Phase.STRUCTURE || phase == Phase.DETAILS);
     }
 
     /** Held build scaffolds plus any temporary scaffold structures placed by currently walking workers. */
@@ -1120,8 +1136,60 @@ final class Crew {
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
-        return scaffolding.building(this::structure) || openings.live(this::structure) || breakOuts.live(this::structure)
-            || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.building(this::awaited) || openings.live(this::awaited) || breakOuts.live(this::awaited)
+            || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && scaffolding.pending(t.cell(), members.keySet()));
+    }
+
+    /** From this width on a site has parts: what goes on at one end of it is nothing to the other. */
+    private static final int WIDE = 64;
+
+    boolean wide() {
+        Box site = board.template().bounds();
+        return Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) >= WIDE;
+    }
+
+    /**
+     * Nobody finds a way to the cell ({@link Deferrals#stuck}), and the rest of a wide site does not wait for it. On a
+     * small one it does: half a machine that already runs takes itself apart.
+     */
+    boolean stuck(Cell c) {
+        return wide() && deferrals.stuck(c);
+    }
+
+    /** Since when each body that cannot walk out of where it stands has been there. */
+    private final Map<String, Long> maroonedSince = new HashMap<>();
+    /** Ticks a body may take to find its way out of a pocket before its share of the work goes to the others. */
+    private static final long OUT_SOON = 200;
+    private long maroonedAt;
+
+    void marooned(String id, boolean is, long tick) {
+        maroonedAt = tick;
+        if (is) maroonedSince.putIfAbsent(id, tick);
+        else maroonedSince.remove(id);
+    }
+
+    /**
+     * The body has been shut in for a while: on a wide site nothing is kept for it. It held the logs that two cells at
+     * the other end of the mansion were short of, and nobody else ever looked at them.
+     */
+    boolean keptIn(String id) {
+        Long since = maroonedSince.get(id);
+        return since != null && maroonedAt - since > OUT_SOON && wide() && maroonedSince.size() < members.size();
+    }
+
+    /**
+     * Everybody stands idle, and what is left of the structure of a wide site holds up its details: they go in without
+     * it, and once they are in as far as they go the doors do without the rest. False when nothing is held up any more.
+     */
+    boolean goOnWithoutStuck(Plan plan) {
+        if (!wide()) return false;
+        List<Cell> structure = plan.places().stream().filter(PlaceCell::structure).map(PlaceCell::cell).toList();
+        List<Cell> others = plan.places().stream().filter(p -> !States.isDoor(p.state())).map(PlaceCell::cell).toList();
+        return deferrals.stick(structure) || deferrals.stick(others);
+    }
+
+    private boolean awaited(Cell c) {
+        return structure(c) && !stuck(c);
     }
 
     /** An active tower of the crew holds the cell: its scaffold is the tower's, not one to take down. */
@@ -1145,8 +1213,10 @@ final class Crew {
         TaskSource source = sources.get(phase);
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
+        boolean wait = scaffoldsWait();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
+            if (wait && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || harvestable(t.cell()))) out.add(t);
         }
@@ -1185,13 +1255,14 @@ final class Crew {
     Plan whole() {
         Map<String, Integer> stock = stock();
         if (whole == null || wholeVersion != board.version() || wholeOpenings != openings.version()
-            || wholeBreakOuts != breakOuts.version() || !wholeStock.equals(stock)) {
+            || wholeBreakOuts != breakOuts.version() || wholeStuck != deferrals.stuckVersion() || !wholeStock.equals(stock)) {
             Set<Cell> out = new HashSet<>(openings.held());
             out.addAll(breakOuts.held());
             whole = wholeRules.plan(obtainable(stock), out, board.scaffolds().keySet());
             wholeVersion = board.version();
             wholeOpenings = openings.version();
             wholeBreakOuts = breakOuts.version();
+            wholeStuck = deferrals.stuckVersion();
             wholeStock = stock;
         }
         return whole;

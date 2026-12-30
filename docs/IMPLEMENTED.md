@@ -2339,6 +2339,10 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   task `carriedIn`) runs a whole plan in the simulator, saves it on the way and goes on from there.
 - **Live**, 26.4.1, peaceful, a world of its own: `house-large`, three bots, five boxes, 7.5 minutes, 1,227 of 1,227, every block right
   (`20261230T025909667953Z`).
+- **The last blocks of a wide site** (December 30): several openings at once and dig-ins, stuck cells that hold up nothing, towers for details, wells
+  taken from the top of the water, a column under a log that stands over nothing, columns through running water, sheared leaves. A door's
+  upper half is mended by its lower half in every template again: the search for halves had left doors out, and the crew broke each door of the
+  mansion it had put in (`TemplateTest.theUpperHalfOfADoorIsMendedForTheCrew`).
 
 ## What farms with animals, spawners and a whole base are for (December 30, #111)
 
@@ -2360,7 +2364,8 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   - water that 26.4 freezes beside blue ice was dug out again and again (`Frost`, in the survival builder, too);
   - a carpet that had not gone along with its pistons was put where it is drawn, not onto the column that was down, and the carpet maker jammed (`Strokes.belongs`).
 - **Faults of the judges**, each with a test: a double chest behind a pillar is opened by its other half; a filter that only collected what it got was called
-  working, and is filled up now; the bees of the hives next door were counted, and those asleep at night were not; a honey farm was called broken before a hive was full; an ingot from the smelter got into the box that a loader was to fill.
+  working, and is filled up now; the bees of the hives next door were counted, and those asleep at night were not;
+  a honey farm was called broken before a hive was full; an ingot from the smelter got into the box that a loader was to fill.
 - **Tests.** `HerdProofTest` (spawners, too), `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `StrokesTest`, `FrostTest`, `CreativeBuildJobTest`; the GameTests
   `PurposeTests`.
 - **Live**, 26.4.1, bots that build and then judge what they built:

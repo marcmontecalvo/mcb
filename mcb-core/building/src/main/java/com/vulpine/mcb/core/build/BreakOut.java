@@ -44,12 +44,16 @@ final class BreakOut {
     /** A set of blocks that opens a way: how many of them take a spare to put back, and the way. */
     private record Way(List<Cell> blocks, int spares, List<Cell> route) {}
 
+    /** Blocks looked at, the nearest to the body: a pocket can be all the space under a mansion. */
+    private static final int LOOKED_AT = 400;
+
     private final Crew crew;
     private final Body body;
     private final Cell feet;
     private final Set<Cell> pocket;
     private final Predicate<Cell> past;
     private final boolean fellShort;
+    private final boolean knownWays;
     private final long tick;
 
     private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
@@ -59,6 +63,7 @@ final class BreakOut {
         this.pocket = pocket;
         this.past = egress.past(feet);
         this.fellShort = fellShort;
+        this.knownWays = crew.wide() && Egress.room(crew).contains(feet);
         this.tick = tick;
     }
 
@@ -73,7 +78,8 @@ final class BreakOut {
 
     private Found search() {
         if (way(Map.of(), feet) != null) return null;
-        List<Cell> near = beside().stream().filter(c -> breakable(crew, body, c, tick)).toList();
+        List<Cell> near = beside().stream().sorted(Comparator.comparingLong(feet::distanceSquared).thenComparing(Comparator.naturalOrder()))
+            .filter(c -> breakable(crew, body, c, tick)).limit(LOOKED_AT).sorted().toList();
         Found one = best(near.stream().map(List::of).toList());
         if (one != null) return one;
         Set<List<Cell>> pairs = new LinkedHashSet<>();
@@ -153,6 +159,8 @@ final class BreakOut {
 
     /** A way out from {@code from} with {@code placed} in the world: a walk, or a fall the body survives. */
     private List<Cell> way(Map<Cell, String> placed, Cell from) {
+        // no search from the middle of a wide site gets to its edge: what the crew knows of the ways out does
+        if (knownWays) return crew.waysOut.from(from, placed);
         List<Cell> down = crew.reach().dropOut(from, placed, past, body.vitals().health());
         if (!fellShort || down == null) return down;
         List<Cell> walk = crew.reach().wayOut(from, placed, past);

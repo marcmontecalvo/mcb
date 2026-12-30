@@ -25,6 +25,9 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in, and once with another order of the zones; a meal or a fight could do the same | |
 | The last of the walls of a wide site goes slowly: thousands of roof blocks wait for a few dozen cells far apart, and bots cross the site for single ones, now and then two for the same. A body should leave a far cell to a teammate that is nearer to it | |
 | A house on ground that ends within the site's room round it (an island) stops with `blocked`: no walk leads out of the room, so each body counts as shut in | |
+| The last 17 of the mansion's 81,785 blocks are out of the crew's reach in the simulator: three logs and four leaves inside tree crowns that closed round them, and a few cells between walls. They should go in before what closes them in | [#105](https://github.com/marcmontecalvo/mcb/issues/105) |
+| About 200 scaffolds stay in the crawl space under the mansion's floors, which closed over them. They should come down before the floor above goes in | [#105](https://github.com/marcmontecalvo/mcb/issues/105) |
+| Two walks fail live on the mansion: a body pressed against a block on a slab ledge (`route_swept_geometry_unknown_or_unsafe`, `164 -47 141`), and one that bobs with `boxed_in` at `185 -38 137` | |
 | Details wait until the whole structure stands. On a wide site a wing that is finished could have its details while the roof of the next goes up | |
 | Several bots and a person on one build: Marc builds the large house with four bots in the game. The orders, the chat lines and the runs with a scripted meddler are done ([IMPLEMENTED.md](IMPLEMENTED.md), December 29) | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 

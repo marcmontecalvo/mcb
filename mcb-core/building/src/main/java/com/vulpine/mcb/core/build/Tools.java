@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.build.rules.States;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -14,7 +15,7 @@ import java.util.Set;
 final class Tools {
     private static final List<String> TIERS = List.of("wooden", "stone", "golden", "iron", "diamond", "netherite");
     private static final List<String> KINDS = List.of("pickaxe", "axe", "shovel", "hoe");
-    private static final String SHEARS = "minecraft:shears";
+    static final String SHEARS = "minecraft:shears";
 
     private Tools() {}
 
@@ -24,6 +25,7 @@ final class Tools {
      */
     static String breakTool(WorkReach reach, String state, Inventory inventory) {
         if (state == null) return null;
+        if (States.parse(state).name().endsWith("_leaves") && inventory.has(SHEARS, 1)) return SHEARS; // they come off whole
         String tool = reach.lowestTool(state, inventory);
         if (tool != null) return tool;
         return reach.harvests(state, Set.of()) ? Body.BARE_HAND : null;

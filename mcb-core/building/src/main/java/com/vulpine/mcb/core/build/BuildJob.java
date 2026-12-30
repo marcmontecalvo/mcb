@@ -290,6 +290,7 @@ public final class BuildJob implements Job {
         board.onChange(c, oldState, newState);
         crew.waysOut.changed(c);
         crew.siteWalks.changed();
+        if (!States.isScaffolding(oldState) && !States.isScaffolding(newState)) crew.digIns.changed(c);
         if (!board.watch().contains(c)) return;
         boolean isScaffold = board.scaffolds().containsKey(c);
         if (!isScaffold) crew.siteScaffoldGone(c);
@@ -671,7 +672,7 @@ public final class BuildJob implements Job {
         // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
         // go up for one does. A job that ends with the structure has no details to go on with.
         boolean structureLeft = open && (untilStructure
-            || StructureLeft.any(plan, crew.deferrals, tick, crew.held()) || crew.structureTowerToCome(tick));
+            || StructureLeft.any(plan, crew.deferrals, tick, crew.held(), crew::stuck) || crew.structureTowerToCome(tick));
         // such a job stays in its structure while a body is still on its way out of it, or a batch it cooked is ready
         // to collect (what still cooks is the next phase's to collect: handOver)
         boolean held = untilStructure && !open && (holdsTheEnd() || crew.smelting.ready(tick));
@@ -729,6 +730,10 @@ public final class BuildJob implements Job {
                 if (!crew.board.scaffolds().isEmpty()) leaveLeftovers(tick);
                 if (crew.restores.open()) leaveUnrestored(tick);
                 end(JobStatus.DONE, "done");
+                return;
+            }
+            if (!abandoned && crew.goOnWithoutStuck(plan)) {
+                idleTicks = 0;
                 return;
             }
             // short of a material: it is gone for before the job is called blocked

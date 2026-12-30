@@ -34,9 +34,13 @@ class BuildOrderTest {
     }
 
     Pool pool() {
+        return pool(Set.of());
+    }
+
+    Pool pool(Set<Cell> scaffolds) {
         Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
         board = new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1));
-        return BuildOrder.pool(new PlaceRules(board).plan(Stock.of(stock), Set.of(), Set.of()));
+        return BuildOrder.pool(new PlaceRules(board).plan(Stock.of(stock), Set.of(), scaffolds));
     }
 
     static List<Kind> kinds(Pool p) {
@@ -117,6 +121,20 @@ class BuildOrderTest {
         cells.put(new Cell(5, 1, 0), "minecraft:air");
         world.set(new Cell(5, 1, 0), STONE);
         assertEquals(List.of(Kind.BREAK), kinds(pool()));
+    }
+
+    /** Nobody got to a foothold between the walls of the mansion, and eight of its doors were never left open. */
+    @Test
+    void aFootholdThatIsClosedInKeepsNoDoorWaiting() {
+        Cell door = new Cell(5, 1, 0), foothold = new Cell(0, 1, 0);
+        cells.put(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=false,powered=false]");
+        world.set(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=true,powered=false]");
+        cells.put(foothold, "minecraft:air");
+        world.set(foothold, "minecraft:dirt");
+        cells.put(new Cell(0, 0, 0), PLANKS);
+        world.set(new Cell(0, 0, 0), "minecraft:air");
+        world.set(new Cell(0, 2, 0), STONE);
+        assertTrue(kinds(pool(Set.of(foothold))).containsAll(List.of(Kind.BREAK, Kind.USE)));
     }
 
     @Test

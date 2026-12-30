@@ -821,6 +821,9 @@ final class Worker implements Route {
 
     /** {@code again}: a scaffold plan made during this decision gets one more look at the pool that now holds it. */
     private WorkerStats.Use decide(long tick, boolean again) {
+        Cell dugFor = crew.digIns.arrived(id, body.pose().cell());
+        if (dugFor != null) crew.deferrals.release(dugFor); // it is where the cell can be done from
+        crew.digIns.over(id);
         Crew.Work work = crew.work(tick);
         Assignment assignment = crew.supplies.assignment(work, tick);
         Cell feet = body.pose().cell();
@@ -835,6 +838,7 @@ final class Worker implements Route {
         if (next.isPresent()) return fell(next.get(), tick);
         boolean marooned = wayOut.marooned(feet);
         shutInNow = marooned;
+        crew.marooned(id, marooned, tick);
         if (!marooned) shutIn.free();
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
@@ -909,6 +913,9 @@ final class Worker implements Route {
             }
             case Scout.Survey s -> {
                 return survey(s.chest(), tick);
+            }
+            case Scout.Dig d -> {
+                return escape(new ShutIn.Move(d.goal(), d.rules(), ShutIn.Leg.LOOK, "dig in for " + d.target().text()), tick);
             }
             case Scout.Planned p -> {
                 if (again) return decide(tick, false);

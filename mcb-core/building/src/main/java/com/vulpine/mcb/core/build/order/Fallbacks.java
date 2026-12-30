@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.build.rules.GateReason;
 import com.vulpine.mcb.core.build.scaffold.Columns;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
@@ -57,7 +58,8 @@ final class Fallbacks {
                 }
             }
             // the job takes standing scaffolds back first; only then is dirt (gatherable) asked for
-            boolean floating = reason == GateReason.FLOATING;
+            // a log that stands up is clicked on the block under it: a column beside it gives it nothing
+            boolean floating = reason == GateReason.FLOATING && !"y".equals(BlockState.property(t.state(), "axis"));
             if (item == null) {
                 return new Fallback(Fallback.Kind.NEED_SCAFFOLD_ITEM, columns.scaffoldPos(pos, floating, floating, true), FILL_ITEM, pos);
             }

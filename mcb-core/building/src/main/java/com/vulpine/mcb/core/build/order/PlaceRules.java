@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.TreeSet;
 
 /**
@@ -110,6 +111,11 @@ public final class PlaceRules {
         heldBack = Set.copyOf(cells);
     }
 
+    /** Cells of the structure that the details do not wait for, since nobody finds a way to them. */
+    public void unwaited(Predicate<Cell> cells) {
+        unwaited = cells;
+    }
+
     /** Plants that bone meal does nothing for: none is spent on them any more. */
     public void barren(Set<Cell> cells) {
         barren = Set.copyOf(cells);
@@ -128,6 +134,7 @@ public final class PlaceRules {
         return leftOut;
     }
 
+    private Predicate<Cell> unwaited = c -> false;
     private ColumnMemo columns;
     /** The board's version {@link #columns} was last told of. */
     private long columnsAt;
@@ -158,7 +165,7 @@ public final class PlaceRules {
         boolean othersLeft = false;
         for (int k = 0; k < rows.count && !othersLeft; k++) {
             int r = rows.order[k];
-            othersLeft = !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r];
+            othersLeft = !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r] && !unwaited.test(table.cell[r]);
         }
         Map<Zone, Integer> zoneLowest = zoneLowest(structureLeft);
         columnLows(structureLeft);
@@ -337,7 +344,7 @@ public final class PlaceRules {
         Arrays.fill(zoneStructure, false);
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
-            if (ready[r] && !glazingHeld[r] && !table.is(r, PlaceTable.DETAIL | PlaceTable.DOOR)) {
+            if (ready[r] && !glazingHeld[r] && !table.is(r, PlaceTable.DETAIL | PlaceTable.DOOR) && !unwaited.test(table.cell[r])) {
                 zoneStructure[table.zone[r]] = true;
             }
         }

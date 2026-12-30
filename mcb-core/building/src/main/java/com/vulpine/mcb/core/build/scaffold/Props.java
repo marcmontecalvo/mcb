@@ -73,12 +73,14 @@ public final class Props {
         return needed;
     }
 
-    /** The block there has the part of its face that takes the click: the side of a slab is only half a side. */
+    /** The block there has the part of its face that takes the click: the side of a slab, or the front of a stair, is only half a side. */
     private static boolean offers(String neighbour, String state, String direction) {
         BlockState n = States.parse(neighbour);
-        if (!n.name().endsWith("_slab") || direction.equals("up") || direction.equals("down")) return true;
-        String type = n.property("type");
+        if (direction.equals("up") || direction.equals("down")) return true;
         String face = OPPOSITE.get(direction);
+        boolean step = n.name().endsWith("_stairs") && face.equals(OPPOSITE.get(n.property("facing"))) && "straight".equals(n.property("shape"));
+        if (!step && !n.name().endsWith("_slab")) return true;
+        String type = n.property(step ? "half" : "type");
         return "double".equals(type) || ClickFace.gives(state, face, "top".equals(type) ? FRACS[1] : FRACS[0]);
     }
 

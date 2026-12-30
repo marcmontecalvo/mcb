@@ -75,6 +75,18 @@ class TemplateTest {
             + trees.replace("[1]", "[2]")).getBytes(java.nio.charset.StandardCharsets.UTF_8), o));
     }
 
+    /** Old files name the upper half of a door wrongly; a door that stands was broken for it, again and again. */
+    @Test
+    void theUpperHalfOfADoorIsMendedForTheCrew() {
+        Cell low = new Cell(0, 0, 0), high = new Cell(0, 1, 0);
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(low, "minecraft:oak_door[facing=north,half=lower,hinge=right,open=true,powered=false]");
+        cells.put(high, "minecraft:oak_door[facing=east,half=lower,hinge=right,open=false,powered=false]");
+        Template t = Template.of("door", low, new Cell(1, 2, 1), cells).buildable();
+        assertEquals("minecraft:oak_door[facing=north,half=upper,hinge=right,open=true,powered=false]", t.cells().get(high));
+        assertEquals(cells.get(low), t.cells().get(low));
+    }
+
     @Test
     void aTreeTurnsTheGrassUnderItToDirt() {
         Cell ground = new Cell(0, 0, 0), trunk = new Cell(0, 1, 0);
