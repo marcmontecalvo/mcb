@@ -18,7 +18,8 @@ y 99, z 1000 and up, so never run it on a world anyone keeps.
 
 --weapon says what the attacker is ordered to use: mace (the default), iron_sword (the
 same kit without the launch, to compare against), or free (the bot picks). Several take
-turns, on the same floors.
+turns, on the same floors. --axe gives the attacker an iron axe too, which takes a
+shield down (for ``guard``).
 Writes results/companion/wind-mace/<UTC stamp>.json and prints a row per case.
 """
 
@@ -102,6 +103,7 @@ class Duel:
         self.a, self.b = bot_of(2 * index), bot_of(2 * index + 1)
         self.x, self.z, self.seconds = 1000 + index * APART, 1000, seconds
         self.health = health
+        self.axe = False
 
     def floor(self) -> None:
         x, z = self.x, self.z
@@ -159,7 +161,8 @@ class Duel:
             self.rcon(f"attribute {name} max_health base set {most}")
             self.rcon(f"effect give {name} instant_health 1 9 true")
             self.rcon(f"effect give {name} saturation 1 10 true")
-        self.dress(self.a[1], [MACES[mace], "iron_sword", "wind_charge 16"], True)
+        kit = [MACES[mace], "iron_sword", "wind_charge 16"]
+        self.dress(self.a[1], kit + ["iron_axe"] * self.axe, True)
         fighter = target == "shield"
         shield = target in ("shield", "guard")
         self.dress(self.b[1], ["iron_sword"] if fighter else [], shield)
@@ -361,6 +364,7 @@ def main() -> int:
         "--health", type=int, default=20, help="the target's (more: several blows)"
     )
     parser.add_argument("--weapon", default="mace", help="mace, iron_sword, free")
+    parser.add_argument("--axe", action="store_true", help="an axe for the attacker")
     args = parser.parse_args()
     cases = list(
         itertools.product(
@@ -384,6 +388,7 @@ def main() -> int:
     def work(index: int) -> None:
         try:
             duel = Duel(index, console, args.seconds, args.health)
+            duel.axe = args.axe
             duel.floor()
             while True:
                 with lock:

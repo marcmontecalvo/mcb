@@ -13,6 +13,12 @@ public final class ShieldLogicTest {
         check(!ShieldLogic.threatened(3.0, -0.3), "backing away");
         check(!ShieldLogic.threatened(6.0, 0.3), "far, even closing");
 
+        // a raised shield stops every blow from the half of the world it faces, and none from behind it
+        check(ShieldLogic.stops(true, 0, 1, 0, 5), "held up at the body");
+        check(ShieldLogic.stops(true, 0, 1, 3, 3), "and off to the side");
+        check(!ShieldLogic.stops(true, 0, 1, 0, -5), "turned away from it");
+        check(!ShieldLogic.stops(false, 0, 1, 0, 5), "down");
+
         // no shield (or one an axe disabled): a raised one comes down, nothing else
         check(ShieldLogic.act(false, true, false, true) == Act.LOWER, "no shield, blocking: lower");
         check(ShieldLogic.act(false, false, false, true) == Act.NONE, "no shield: nothing");

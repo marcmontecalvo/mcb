@@ -3,7 +3,7 @@
   "measured": true,
   "cooldown_ticks": 10,
   "cooldown_spread": {
-    "median": 10.0,
+    "median": 10,
     "mean": 10.0,
     "min": 10,
     "max": 10,
@@ -11,33 +11,33 @@
   },
   "peaks": {
     "stand": 6.07,
-    "jump": 12.09,
-    "sprint_jump": 10.87
+    "jump": 12.08,
+    "sprint_jump": 8.55
   },
   "samples": {
     "stand": {
-      "n": 20,
+      "n": 17,
       "median": 6.074,
-      "mean": 6.0732,
-      "min": 6.064,
+      "mean": 6.072058823529411,
+      "min": 6.067,
       "max": 6.076,
       "p90": 6.076
     },
     "jump": {
       "n": 20,
-      "median": 12.086500000000001,
-      "mean": 12.08695,
-      "min": 12.076,
+      "median": 12.082,
+      "mean": 12.08325,
+      "min": 12.072,
       "max": 12.092,
-      "p90": 12.092
+      "p90": 12.091
     },
     "sprint_jump": {
-      "n": 20,
-      "median": 10.866,
-      "mean": 10.87765,
-      "min": 10.773,
-      "max": 11.075,
-      "p90": 10.967
+      "n": 16,
+      "median": 8.5515,
+      "mean": 8.5283125,
+      "min": 8.351,
+      "max": 8.648,
+      "p90": 8.619
     }
   }
 }
