@@ -612,7 +612,8 @@ final class Worker implements Route {
             case FREE -> { }
         }
         // what it was handed in boxes is set down first: until then nobody has any of it
-        if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick)) {
+        // up in the building not by one that is shut in: on a ledge outside the wall it looked for a way to a spot inside and nothing else
+        if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick) && !(crew.haul.up() && wayOut.marooned(body.pose().cell()))) {
             releaseSpot(tick);
             reached = null;
             idleWork = null;

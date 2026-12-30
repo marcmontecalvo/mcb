@@ -115,6 +115,25 @@ class HaulSimTest {
         assertTrue(heights().contains(FLOOR + 1), String.valueOf(b.job.snapshot()));
     }
 
+    /** On a ledge outside the wall a body tried for the spots inside, again and again, and never saw to it that it got in (live tower, December 30). */
+    @Test
+    void whoIsShutInGetsOutBeforeItSetsItsBoxDown() {
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, s) -> {
+            if (!s.equals(BRICKS)) all.put(c, s);
+        });
+        for (int y = 1; y <= 4; y++) for (int x = 0; x < LONG; x++) for (int z : new int[] {1, 7}) all.put(new Cell(x, FLOOR + y, z), STONE);
+        all.forEach(w::set);
+        for (int x = 0; x < LONG; x++) all.put(new Cell(x, FLOOR + 5, 4), BRICKS);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(20, FLOOR + 1, 0), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(BRICKS, 128), facts), 1, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 64));
+        b.start().run(j -> b.sim.body("a").feet().z() > 1 && b.sim.body("a").feet().z() < 7, 3_000);
+        int z = b.sim.body("a").feet().z();
+        assertTrue(z > 1 && z < 7, "still outside at " + b.sim.body("a").feet() + b.job.snapshot());
+    }
+
     private TreeSet<Integer> heights() {
         TreeSet<Integer> out = new TreeSet<>();
         for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {
