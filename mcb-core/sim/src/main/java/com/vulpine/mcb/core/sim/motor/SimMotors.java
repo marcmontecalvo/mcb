@@ -201,6 +201,7 @@ public final class SimMotors implements MotorPort {
         if (leap != null && leap.driving()) return leap(facts);
         if (riding()) return ride(facts);
         if (step != null) return step.tick(facts);
+        route.others(body.others());
         RouteMotor.Input in = route.tick(pose(), new RouteGeometry(facts), body.condition().fall());
         return route.active() ? new Controls(in.forward(), in.yaw(), in.jump(), in.sprint(), in.sneak()) : Controls.STOP;
     }

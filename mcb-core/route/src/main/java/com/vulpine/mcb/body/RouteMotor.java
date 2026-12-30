@@ -128,6 +128,13 @@ public final class RouteMotor {
     private String detail = "";
     private final boolean centerOnly;
     private final double arrivalRadius;
+    /** Where the other players near the body stand (x, y, z), as of this tick. */
+    private List<double[]> others = List.of();
+    private int waited, waitedAt = -1;
+    /** Ticks it waits for somebody on a narrow spot ahead before it looks for another way. */
+    private static final int WAIT = 60;
+    /** How near on the level, and over or under it, somebody is close enough to be shoved by the next steps. */
+    private static final double SHOVE = 2.5, SHOVE_HEIGHT = 3;
 
     RouteMotor(String id, List<Point> route, Policy policy) {
         this(id, route, policy, false, .2);
@@ -385,6 +392,7 @@ public final class RouteMotor {
                 && !FallDamage.leaves(body, geometry.fallDamage(source, target, body))) {
             stop("route_drop_hurts"); return Input.STOP;
         }
+        if (shovesSomebody(pose, geometry)) return Input.STOP;
         if (recentring) return recentre(pose, geometry, source);
         if (climbEdge) return climb(pose, geometry, source, target);
         if (diveEdge) return dive(pose, geometry, source, target, moved);
@@ -778,6 +786,48 @@ public final class RouteMotor {
         // than the body, and at full speed it went to and fro over it for 66 ticks (run 20261225T162601313240Z).
         double push = target.y < source.y && geometry.climbable(target) && pose.y > target.y + .5 ? Math.min(1, Math.max(.2, target.distance(pose))) : 1;
         return new Input(Math.abs(turn) > 45 ? 0 : push, yaw, up, false, sneak);
+    }
+
+    /** The players near the body, for the next {@link #tick}: two bodies that touch shove each other. */
+    public void others(List<double[]> near) {
+        others = near;
+    }
+
+    /**
+     * Somebody is on the next steps, on a spot he falls from when he is shoved: the body stands and waits until he has gone on,
+     * as a player does under a ladder. A bot that climbed up behind another one pushed it off a scaffold 22 blocks up (live
+     * tower, December 30). When he stays there the route ends, and the walk looks for another way.
+     */
+    private boolean shovesSomebody(Pose pose, Geometry geometry) {
+        if (others.isEmpty() || !pose.grounded || pose.inWater || centerOnly) return false;
+        boolean wait = false;
+        for (double[] o : others) {
+            double apart = Math.hypot(o[0] - pose.x, o[2] - pose.z);
+            if (apart > SHOVE || apart < .5 && Math.abs(o[1] - pose.y) < 1.8 || Math.abs(o[1] - pose.y) > SHOVE_HEIGHT) continue;
+            boolean ahead = false;
+            for (int n = index; n < Math.min(index + 3, route.size()); n++) {
+                Point p = route.get(n);
+                ahead |= Math.hypot(o[0] - p.x - .5, o[2] - p.z - .5) < 1 && Math.abs(o[1] - p.y) < 2;
+            }
+            wait |= ahead && fallsWhenShoved(geometry, o);
+        }
+        if (!wait) return false;
+        if (waitedAt != index) { waitedAt = index; waited = 0; }
+        if (++waited > WAIT) stop("route_no_progress");
+        stepTicks--;
+        return true;
+    }
+
+    /** On one side of him there is nothing to stand on, a step up to three down. */
+    private static boolean fallsWhenShoved(Geometry geometry, double[] who) {
+        int x = (int) Math.floor(who[0]), z = (int) Math.floor(who[2]);
+        double y = Math.rint(who[1]);
+        for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            boolean floor = false;
+            for (int dy = 1; dy >= -3 && !floor; dy--) floor = geometry.standable(new Point(x + d[0], y + dy, z + d[1]));
+            if (!floor) return true;
+        }
+        return false;
     }
 
     private Input recentre(Pose pose, Geometry geometry, Point source) {
