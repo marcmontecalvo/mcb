@@ -1,0 +1,233 @@
+package com.vulpine.mcb.core.companion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.tend.PortalFrame;
+import com.vulpine.mcb.core.tend.PortalLinks;
+import com.vulpine.mcb.core.tend.PortalSpot;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** A portal built, lit and placed so that it leads where it was asked to. The bodies are scripted, and the game's own part is played here. */
+class PortalJobTest {
+    private final Rig rig = new Rig();
+    private ScriptedBody bot;
+
+    @BeforeEach
+    void someoneWithTheStuff() {
+        rig.job = "p";
+        bot = rig.body("bot", 0.5);
+        carry(40);
+        for (int x = -40; x <= 40; x++) for (int z = -40; z <= 40; z++) {
+            rig.nether.set(new Cell(x, 63, z), "minecraft:netherrack");
+            rig.world.set(new Cell(x, 63, z), "minecraft:stone");
+        }
+    }
+
+    private void carry(int obsidian) {
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", obsidian, "minecraft:flint_and_steel", 1, "minecraft:diamond_pickaxe", 1), 30));
+    }
+
+    private MemoryWorld in() {
+        return rig.dimensions.get("bot").equals(Rig.NETHER) ? rig.nether : rig.world;
+    }
+
+    private static Set<Set<Cell>> portals(MemoryWorld world) {
+        var out = new HashSet<Set<Cell>>();
+        for (Cell c : world.cells()) {
+            var cells = PortalFrame.joined(c, world::state);
+            if (!cells.isEmpty()) out.add(Set.copyOf(cells));
+        }
+        return out;
+    }
+
+    /** Plays the game until the job ends: every walk gets there, and who stands in a portal is taken where the game takes them. */
+    private void play() {
+        for (int t = 0; t < 4000 && rig.status().equals("RUNNING"); t++) {
+            rig.tick();
+            if (bot.calls().isEmpty() || bot.last().status() != Action.Status.RUNNING) continue;
+            var goal = (Goal) bot.calls().getLast().args().getFirst();
+            Cell to = goal instanceof Goal.StandOn on ? on.cells().iterator().next() : ((Goal.Near) goal).centre();
+            bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
+            bot.last().done("");
+            if (PortalFrame.joined(to, in()::state).isEmpty()) continue;
+            rig.ticks(5);
+            cross();
+        }
+    }
+
+    private void cross() {
+        boolean down = in() == rig.world;
+        MemoryWorld there = down ? rig.nether : rig.world;
+        Pose p = bot.pose();
+        var out = PortalLinks.exit(down, p.x(), p.y(), p.z(), portals(there));
+        if (out == null) {
+            Cell c = PortalLinks.target(down, p.x(), p.y(), p.z());
+            var made = new PortalSpot(new Cell(c.x() + 2, 64, c.z() + 1), "x");
+            made.inside().forEach(x -> there.set(x, "minecraft:nether_portal[axis=x]"));
+            made.border().forEach(x -> there.set(x, "minecraft:obsidian"));
+            out = made.inside();
+        }
+        Cell at = new java.util.TreeSet<>(out).first();
+        rig.dimensions.put("bot", down ? Rig.NETHER : Rig.OVERWORLD);
+        bot.pose(new Pose(at.x() + 0.5, at.y(), at.z() + 0.5, 0, 0, true));
+    }
+
+    private static Map<String, Object> pos(int x, int y, int z) {
+        return Map.of("pos", List.of(x, y, z));
+    }
+
+    private Set<Cell> leadsTo(MemoryWorld from, Set<Cell> portal) {
+        MemoryWorld there = from == rig.world ? rig.nether : rig.world;
+        Cell c = new java.util.TreeSet<>(portal).first();
+        return PortalLinks.exit(from == rig.world, c.x() + .5, c.y(), c.z() + .5, portals(there));
+    }
+
+    private static double level(Set<Cell> portal, int x, int z) {
+        return portal.stream().mapToDouble(c -> Math.hypot(c.x() - x, c.z() - z)).min().orElseThrow();
+    }
+
+    @Test
+    void oneBesideTheBody() {
+        rig.start("portal", Map.of());
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        var built = portals(rig.world);
+        assertEquals(1, built.size());
+        assertTrue(level(built.iterator().next(), 0, 0) < 8);
+        assertEquals(Rig.OVERWORLD, rig.dimensions.get("bot"), "it was not asked to go through");
+        assertEquals(1, ((List<?>) rig.state().get("portals")).size());
+    }
+
+    @Test
+    void whereItWasAsked() {
+        rig.start("portal", Map.of("at", pos(30, 64, 3)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertTrue(level(portals(rig.world).iterator().next(), 30, 3) < 6);
+    }
+
+    @Test
+    void oneThatStandsThereIsUsed() {
+        Rig.portal(rig.world, 20);
+        rig.start("portal", Map.of("at", pos(22, 64, 0)));
+        play();
+        assertEquals("DONE", rig.status());
+        assertEquals(1, portals(rig.world).size(), "no second one");
+    }
+
+    /** The game puts the other end beside the wish; its own is built, and the game's, which is nearer, taken away. */
+    @Test
+    void theOtherEndIsWhereItWasAsked() {
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", Map.of("pos", List.of(12, 64, 0), "dimension", Rig.NETHER)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        var here = portals(rig.world).iterator().next();
+        var there = leadsTo(rig.world, here);
+        assertNotNull(there);
+        assertTrue(level(there, 12, 0) < 6, () -> there.toString());
+        assertEquals(here, leadsTo(rig.nether, there), "and back");
+    }
+
+    /** One that stood there before is somebody's: it stays, and the job says what is in the way. */
+    @Test
+    void anotherOnesPortalIsLeftStanding() {
+        var old = new PortalSpot(new Cell(0, 64, 0), "x");
+        old.inside().forEach(c -> rig.nether.set(c, "minecraft:nether_portal[axis=x]"));
+        old.border().forEach(c -> rig.nether.set(c, "minecraft:obsidian"));
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", Map.of("pos", List.of(14, 64, 0), "dimension", Rig.NETHER)));
+        play();
+        assertEquals("FAILED", rig.status());
+        assertEquals("portal_in_the_way", rig.state().get("reason"));
+        assertTrue(portals(rig.nether).contains(Set.copyOf(old.inside())));
+    }
+
+    @Test
+    void tooFarForALink() {
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", Map.of("pos", List.of(100, 64, 0), "dimension", Rig.NETHER)));
+        play();
+        assertEquals("FAILED", rig.status());
+        assertEquals("too_far_to_link", rig.state().get("reason"));
+        assertTrue(((String) rig.state().get("detail")).contains("800"), () -> "where it would have to be: " + rig.state().get("detail"));
+        assertTrue(portals(rig.world).isEmpty(), "said before anything is built");
+    }
+
+    /** Two places of one world: up and down through two portals in the nether. */
+    @Test
+    void fromTheBottomToTheTop() {
+        for (int x = 20; x <= 40; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", pos(30, 251, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        var up = new ArrayList<Set<Cell>>();
+        for (var portal : portals(rig.nether)) up.add(leadsTo(rig.nether, portal));
+        assertEquals(2, portals(rig.world).size());
+        assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() > 200), () -> "one leads to the top: " + up);
+        assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() < 100), () -> "one leads to the bottom: " + up);
+        for (var portal : portals(rig.world)) assertNotNull(leadsTo(rig.world, portal), "the game makes no more");
+    }
+
+    @Test
+    void withoutEnoughForAllOfThemItSaysSoFirst() {
+        carry(10);
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", Map.of("pos", List.of(3, 64, 0), "dimension", Rig.NETHER)));
+        play();
+        assertEquals("FAILED", rig.status());
+        assertEquals("short_of_materials", rig.state().get("reason"));
+        assertEquals("a portal at both ends takes 20 obsidian and a flint and steel; I carry 10 obsidian and a flint and steel", rig.state().get("detail"));
+        assertTrue(portals(rig.world).isEmpty());
+    }
+
+    @Test
+    void aBuildThatFailsSaysWhy() {
+        rig.buildFails = "gather_failed: no_source";
+        rig.start("portal", Map.of());
+        play();
+        assertEquals("FAILED", rig.status());
+        assertEquals("build_failed", rig.state().get("reason"));
+        assertTrue(((String) rig.state().get("detail")).contains("gather_failed: no_source"));
+    }
+
+    @Test
+    void noPlaceForOne() {
+        for (Cell c : List.copyOf(rig.world.cells())) rig.world.set(c, "minecraft:oak_planks");
+        for (int x = -20; x <= 20; x++) for (int z = -20; z <= 20; z++) rig.world.set(new Cell(x, 63, z), "minecraft:oak_planks");
+        rig.start("portal", Map.of());
+        play();
+        assertEquals("no_spot", rig.state().get("reason"), "a floor of planks is somebody's");
+    }
+
+    /** Whoever carries what a portal takes, and knows none, builds one on the way. */
+    @Test
+    void aWalkToTheNetherBuildsItsOwn() {
+        rig.start("goto", Map.of("target", Map.of("dimension", Rig.NETHER)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertEquals(Rig.NETHER, rig.dimensions.get("bot"));
+        assertEquals(1, portals(rig.world).size());
+    }
+
+    @Test
+    void theGuardTakesTheBodyFromTheWalkAndGivesItBack() {
+        rig.start("portal", Map.of("at", pos(30, 64, 0))).ticks(2);
+        assertEquals(Action.Status.RUNNING, bot.last().status());
+        assertFalse(rig.hub.agendas().of("bot").isEmpty());
+        play();
+        assertEquals("DONE", rig.status());
+    }
+}

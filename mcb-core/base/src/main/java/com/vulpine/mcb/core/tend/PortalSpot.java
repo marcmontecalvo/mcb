@@ -96,6 +96,11 @@ public record PortalSpot(Cell sill, String axis) {
             "blocks", Base64.getEncoder().encodeToString(raw));
     }
 
+    /** The build file of one cell with nothing in it: what breaks a block. */
+    public static Map<String, Object> nothing() {
+        return Map.of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", Base64.getEncoder().encodeToString(new byte[2]));
+    }
+
     /** How many blocks have to be dug away for it; -1 when it cannot stand here: no ground, something of somebody's, lava or water. */
     public int digs(Function<Cell, String> world) {
         for (int along = 0; along < WIDTH; along++) {

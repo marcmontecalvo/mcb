@@ -5,18 +5,21 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Kind {@code goto}: {@code {target: {pos: [x, y, z], dimension?} | {player: name} | {place: name} | {dimension: id}, radius?: 0..32 (2), hint?: [x, y, z]}}. Every
@@ -44,6 +47,9 @@ public final class GotoJob implements Job {
         long reachedAt = -1;
         /** The goal as of the last tick, to see a player move a step while the body waits. */
         Cell lastGoal;
+        /** It builds a portal of its own, as it knows none; null when it does not. */
+        PortalJob portal;
+        boolean raised;
         /** The guard has the body: no walk is driven for it. */
         boolean suspended;
 
@@ -112,7 +118,10 @@ public final class GotoJob implements Job {
     public void leave(String bodyId) {
         travellers.removeIf(t -> {
             boolean it = t.walker.body().id().equals(bodyId);
-            if (it) t.walker.stop();
+            if (it) {
+                t.walker.stop();
+                if (t.portal != null) t.portal.leave(bodyId);
+            }
             return it;
         });
     }
@@ -129,7 +138,20 @@ public final class GotoJob implements Job {
             if (!t.walker.body().id().equals(bodyId)) continue;
             t.suspended = true;
             t.walker.forget();
+            if (t.portal != null) t.portal.suspend(bodyId, reason);
         }
+    }
+
+    @Override
+    public Optional<Route> route(String bodyId) {
+        var own = new OwnRoute(this, bodyId);
+        return Optional.of(new DelegatingRoute(() -> travellers.stream().filter(t -> t.portal != null && t.walker.body().id().equals(bodyId))
+            .findFirst().<Route>flatMap(t -> t.portal.route(bodyId)).orElse(own)));
+    }
+
+    @Override
+    public boolean feeds(String bodyId) {
+        return travellers.stream().anyMatch(t -> t.portal != null && t.walker.body().id().equals(bodyId) && t.portal.feeds(bodyId));
     }
 
     /** The next tick walks it to the goal afresh, wherever the guard left it. */
@@ -167,7 +189,8 @@ public final class GotoJob implements Job {
             }
         }
         for (Traveller t : travellers) if (!t.suspended && !abroad(t, tick)) step(t, tick);
-        detail = "to " + label() + travellers.getFirst().journey.leg();
+        PortalJob raising = travellers.getFirst().portal;
+        detail = "to " + label() + (raising != null ? ", " + raising.snapshot().get("detail") : travellers.getFirst().journey.leg());
         if (travellers.stream().anyMatch(t -> t.status.equals("walking"))) return;
         Traveller failed = travellers.stream().filter(t -> t.status.equals("failed")).findFirst().orElse(null);
         if (failed != null) {
@@ -186,11 +209,18 @@ public final class GotoJob implements Job {
     private boolean abroad(Traveller t, long tick) {
         if (t.status.equals("failed")) return false;
         String there = target != null ? target.whereabouts() : dimension;
+        if (t.portal != null && raising(t, tick)) return true;
         boolean abroad = t.journey.tick(tick, there, target == null ? place : target.in(there), target == null ? null : target.in(t.journey.here(context.dimension())));
         if (abroad) {
             t.status = "walking";
             t.reachedAt = -1;
             t.gap = null;
+        }
+        if (t.journey.reason().equals("no_portal") && target == null && !t.raised && gates.yard() != null && PortalJob.able(t.walker.body())) {
+            t.raised = true;
+            t.portal = new PortalJob(new JobRequest(id, PortalJob.KIND, Map.of()), context, players, places, gates);
+            t.portal.join(t.walker.body());
+            return true;
         }
         if (!t.journey.reason().isEmpty()) {
             t.status = "failed";
@@ -201,6 +231,20 @@ public final class GotoJob implements Job {
         }
         t.walker.clock(tick);
         return abroad;
+    }
+
+    /** Still at its own portal; once that is lit the way goes through it. */
+    private boolean raising(Traveller t, long tick) {
+        PortalJob portal = t.portal;
+        portal.tick(tick);
+        if (!portal.status().terminal()) return true;
+        t.portal = null;
+        t.journey.reset();
+        if (portal.status() == JobStatus.DONE) return false;
+        t.status = "failed";
+        t.reason = String.valueOf(portal.snapshot().get("reason"));
+        t.detail = String.valueOf(portal.snapshot().get("detail"));
+        return true;
     }
 
     private void step(Traveller t, long tick) {
@@ -265,7 +309,10 @@ public final class GotoJob implements Job {
         status = to;
         reason = why;
         detail = text;
-        travellers.forEach(t -> t.walker.stop());
+        travellers.forEach(t -> {
+            t.walker.stop();
+            if (t.portal != null) t.portal.cancel(why);
+        });
     }
 
     @Override
