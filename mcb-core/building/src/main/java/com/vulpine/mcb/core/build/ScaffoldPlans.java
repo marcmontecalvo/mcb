@@ -255,6 +255,17 @@ final class ScaffoldPlans {
         return new TreeMap<>(lacking);
     }
 
+    private long columnsTried;
+
+    /** A way on to a floor by one more column is searched for: that is what a look for a tower costs. */
+    void columnTried() {
+        columnsTried++;
+    }
+
+    long columnsTried() {
+        return columnsTried;
+    }
+
     /** The looks for a tower so far, and at which of them each target had its last. */
     private long looks;
     private final Map<Cell, Long> lookedAt = new HashMap<>();

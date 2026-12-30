@@ -51,4 +51,32 @@ class TowerLooksTest {
     private static int looked(Crew crew, List<Cell> cells) {
         return (int) cells.stream().filter(c -> crew.scaffolding.lookedAt(c) > 0).count();
     }
+
+    /**
+     * A floor has an edge of hundreds of cells and a column could go up at each: where none is any use, a search for each of
+     * them held the server for 89 seconds, for one block.
+     */
+    @Test
+    void ofTheColumnsRoundALargeFloorAFewAreTried() {
+        SimWorld w = new SimWorld();
+        for (int x = -12; x <= 90; x++) for (int z = -40; z <= -1; z++) w.set(new Cell(x, 63, z), STONE);
+        for (int x = 0; x < 48; x++) for (int z = 6; z < 50; z++) {
+            w.set(new Cell(x, 63, z), STONE); // nobody gets over here
+            if (x > 0 && x < 47 && z > 6 && z < 49) w.set(new Cell(x, 71, z), STONE);
+        }
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(new Cell(0, 64, -5), BRICKS);
+        cells.put(new Cell(75, 64, -5), BRICKS);
+        Cell target = new Cell(24, 72, 28);
+        cells.put(target, BRICKS);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("a", new Cell(20, 64, -3), Map.of(BRICKS, 64, ScaffoldPlans.ITEM, 64));
+        b.start().run(j -> false, 2);
+        Crew crew = b.job.crew();
+        BuildTask task = new BuildTask(BuildTask.Kind.PLACE, target, BRICKS, BRICKS, Map.of(BRICKS, 1), null, false, 0, false, false, false, false);
+        long before = crew.scaffolding.columnsTried();
+        Scaffolder.cells(crew, task, crew.reach(), w, new Cell(20, 64, -3), c -> true, b.sim.tick());
+        long tried = crew.scaffolding.columnsTried() - before;
+        assertTrue(tried > 0 && tried <= 4 * Scaffolder.COLUMNS, "columns tried: " + tried);
+    }
 }
