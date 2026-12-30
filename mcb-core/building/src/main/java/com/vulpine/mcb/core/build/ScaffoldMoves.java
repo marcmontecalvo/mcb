@@ -20,6 +20,13 @@ final class ScaffoldMoves {
     /** Steps to the next work from which on a tower close by comes first: about what one of six blocks takes to put up and climb. */
     static final int LONG_WALK = 48;
 
+    /**
+     * Cells one decision on a wide site looks for a tower for. Each takes searches of the ways on to it, and with the 390 cells a
+     * floor of the live tower had set aside one decision held the server for 44 seconds (December 30). The next
+     * decision goes on with those whose last look is longest ago: what is settled is forgotten with every block that changes.
+     */
+    static final int LOOKS = 4;
+
     private ScaffoldMoves() {}
 
     /**
@@ -90,9 +97,11 @@ final class ScaffoldMoves {
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         // a job that gave the house up raises only what takes its own temporary blocks down
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
-        lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        lost.sort(Comparator.comparingLong((BuildTask t) -> crew.wide() ? crew.scaffolding.lookedAt(t.cell()) : 0)
+            .thenComparingDouble(t -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
         PropWork prop = new PropWork(crew);
         List<BuildTask> waiting = new ArrayList<>();
+        int looks = 0;
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
             // a body shut in puts up only what it can begin from in there
@@ -103,6 +112,8 @@ final class ScaffoldMoves {
                 waiting.add(t);
                 continue;
             }
+            if (crew.wide() && looks++ >= LOOKS) return early ? null : new Scout.Planned();
+            crew.scaffolding.look(t.cell());
             boolean made = lacksFace ? prop.plan(self, t, inv, mine, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
             if (made) return new Scout.Planned();
         }

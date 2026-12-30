@@ -255,6 +255,20 @@ final class ScaffoldPlans {
         return new TreeMap<>(lacking);
     }
 
+    /** The looks for a tower so far, and at which of them each target had its last. */
+    private long looks;
+    private final Map<Cell, Long> lookedAt = new HashMap<>();
+
+    /** Somebody looks for a tower for the target now. */
+    void look(Cell target) {
+        lookedAt.put(target, ++looks);
+    }
+
+    /** Smaller for the one whose last look is longer ago; 0 for one that had none. */
+    long lookedAt(Cell target) {
+        return lookedAt.getOrDefault(target, 0L);
+    }
+
     /** {@code now}: what the answers rest on; when it is not what they rested on, they are forgotten. */
     void settledAt(List<Object> now) {
         if (now.equals(settledAt)) return;
