@@ -61,6 +61,11 @@ final class Scout {
     /** How much closer each survey walk brings a body (a walk flood reaches about this far and more on open ground). */
     static final int SURVEY_STEP = 16;
 
+    /** Blocks across the ground from which a body walks toward its next cells before it looks for a stand there. */
+    static final int FAR = 32;
+    /** How much closer one such walk brings it: a walk search has that much open ground in it. */
+    static final int STRETCH = 20;
+
     /** What to do next. */
     sealed interface Move permits Walk, Edit, Load, Store, Share, Survey, Idle, Planned {}
 
@@ -141,6 +146,10 @@ final class Scout {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
             if (searches < (across ? SEARCHES_ACROSS : SEARCHES) && mine.stream().anyMatch(t -> !t.reachOnly())) {
+                if (best == null) {
+                    Walk nearer = approach(crew, z, mine, look);
+                    if (nearer != null) return nearer;
+                }
                 searches++;
                 Ranked w = spotRanked(work, mine, z, look);
                 if (w == null) continue;
@@ -170,6 +179,8 @@ final class Scout {
             List<BuildTask> spare = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canHelp(assignment, t, self)).toList();
             if (spare.stream().noneMatch(t -> !t.reachOnly())) continue;
+            Walk nearer = approach(crew, z, spare, look);
+            if (nearer != null) return nearer;
             Walk w = spot(work, spare, z, look);
             if (w != null) return w;
         }
@@ -179,6 +190,8 @@ final class Scout {
             BuildTask here = local.apply(trade);
             if (here != null) return new Edit(here);
             if (trade.stream().noneMatch(t -> !t.reachOnly())) continue;
+            Walk nearer = approach(crew, z, trade, look);
+            if (nearer != null) return nearer;
             Walk w = spot(work, trade, z, look);
             if (w != null) return w;
         }
@@ -293,6 +306,30 @@ final class Scout {
         if (route == null || route.size() < 2) return null;
         Cell stand = route.getLast();
         return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
+    }
+
+    /**
+     * On a large site the next cells can be a hundred blocks off, further than a stand search knows a walk to (it found
+     * none, and the body stood there for good): it walks toward them a stretch at a time and looks for its stand once
+     * it is near, as anybody would. Null when they are near, or no walk of a stretch leads straight toward them.
+     */
+    private static Walk approach(Crew crew, Zone z, List<BuildTask> tasks, Search look) {
+        Cell feet = look.feet, near = null;
+        double best = Double.MAX_VALUE;
+        for (BuildTask t : tasks) {
+            double d = t.reachOnly() ? Double.MAX_VALUE : flat(feet, t.cell());
+            if (d < best) {
+                best = d;
+                near = t.cell();
+            }
+        }
+        if (near == null || best <= FAR) return null;
+        Cell goal = near;
+        double within = best - STRETCH;
+        List<Cell> route = wayOut(crew, look.egress, feet, crew.taken(look.self, look.tick),
+            c -> flat(c, goal) <= within && !crew.atDeadEnd(look.self, c));
+        if (route == null || route.size() < 2) return null;
+        return new Walk(z, new WorkReach.Spot(route.getLast(), route.size() - 1, List.of()), List.of());
     }
 
     private static boolean placementAt(Crew crew, Crew.Work work, Cell c) {

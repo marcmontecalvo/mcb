@@ -5,7 +5,9 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -122,20 +124,34 @@ public final class Batch {
             && (w.cell().equals(stand) || w.cell().equals(stand.offset(0, 1, 0))));
         var taken = new ArrayList<Work>();
         ReachWorld now = base;
+        // Refused on the world as it was at last asking. A block put in opens nothing but the faces it has itself, so
+        // only what is beside it is asked again; asking all again took a floor of 60 cells a million reads a search.
+        var refused = Collections.newSetFromMap(new IdentityHashMap<Work, Boolean>());
         boolean progress = true;
         while (progress) {
             progress = false;
             var check = new ReachCheck(now, reach);
             for (Work w : left) {
-                if (!check.check(eye, w.goal(), Set.of()).ok()) continue;
+                if (refused.contains(w)) continue;
+                if (!check.check(eye, w.goal(), Set.of()).ok()) {
+                    refused.add(w);
+                    continue;
+                }
                 taken.add(w);
                 left.remove(w);
                 now = apply(now, w);
+                if (w.purpose() == Goal.Purpose.PLACE) refused.removeIf(r -> beside(r.cell(), w.cell()));
+                else if (w.purpose() == Goal.Purpose.BREAK) refused.clear();
                 progress = true;
                 break; // the world changed: the first pending item is asked again
             }
         }
         return taken;
+    }
+
+    /** Near enough that a block in one may be what the other is placed against (a door or a bed takes two cells). */
+    private static boolean beside(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) <= 2 && Math.abs(a.y() - b.y()) <= 2 && Math.abs(a.z() - b.z()) <= 2;
     }
 
     /** The world after a work: a place is there, a break is air; a use changes nothing. */
