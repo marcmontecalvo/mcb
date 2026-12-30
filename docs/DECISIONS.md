@@ -2127,7 +2127,10 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **No sidestep before an arrow.** Tried as a skeleton's bow came to full draw: 23 of 25 won with it and 21 of 25 without, arrow damage 11.7 and
   12.7 with a spread of 3.9. That is no clear gain, so it was taken out.
 - **Several fast mobs are hit at a sprint and run from** (`PushPass`), with a sword or axe. A plain hit holds one off for less time than a sword takes to charge.
-- **A mob just fought is a threat to 16 blocks, not 12.** Otherwise the bot's own run ended the fight with a vindicator 14 blocks off.
+- **A mob just fought is a threat to 22 blocks, not 12.** Otherwise the bot's own run ended the fight with a vindicator 14 blocks off, and at a limit
+  of 16 with one 18 off. Past that it is let go, as a zombie lost at 24 blocks is.
+- **A run off begins on the ground.** A jump from a standstill keeps that slow pace for its whole length. Three or four steps first take the bot about
+  a third of a block farther by the time a sword is charged, and that is the room a second vindicator had closed.
 - **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.
 
 ## The Nether (December 30)

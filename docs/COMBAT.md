@@ -143,9 +143,16 @@ the other walks up and hits. Against two or more of them (`PushPass`) a bot with
 sprint, which throws it about three blocks back, runs from them all while the weapon charges, turns, and hits whoever is
 nearest then. Not against players, with a creeper close by, in water, or too hungry to sprint.
 
+Mobs that come side by side are the hard case: the one that was not hit is right behind as the run begins. So the bot runs
+its first few steps on the ground and jumps once it is up to speed (`PushPass.hops`), since a hop keeps the pace it begins
+with. After a blow struck in the air it turns its look back along the way it runs, or the rest of the hop would push it
+toward the mobs.
+
 These runs can take the bot more than the usual 12 blocks (the threat radius) from a mob it is fighting. A mob that fights
-hand to hand and was fought in the last 30 seconds therefore counts as a threat out to 16 blocks (`Guard.FOUGHT_RANGE`),
-so the fight is not called over with one still coming.
+hand to hand and was near in a fight in the last 30 seconds therefore counts as a threat out to 22 blocks
+(`Guard.FOUGHT_RANGE`), so the fight is not called over with one still coming. One that came up while the fight went on
+counts too (`Defender.joined`). The `defense_end` event names up to three hostile mobs still around (`left`: type, distance,
+in sight or not, fought or not), and so does the record of a combat trial.
 
 ## Food and potions
 
