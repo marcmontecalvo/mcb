@@ -185,6 +185,27 @@ class FittedBuildTest {
         assertEquals("true", com.vulpine.mcb.core.world.BlockState.property(world.state(lever), "powered"));
     }
 
+    /**
+     * Seen live, on the base: one look over all of it took longer than the crew may think in a tick, so every body began the same
+     * look again in the next, and none ever came to the work.
+     */
+    @Test
+    void aCrewComesToTheWorkHoweverLittleTimeATickLeavesIt() {
+        world.fill(Box.of(new Cell(25, 0, -16), new Cell(90, 0, 24)), "minecraft:dirt");
+        for (int x = 0; x < 88; x += 4) {
+            for (int z = 0; z < 16; z += 8) holds(new Cell(x, 1, z), "minecraft:hopper[enabled=true,facing=down]", coal(0));
+        }
+        for (Cell cell : Box.of(new Cell(40, 1, 4), new Cell(42, 3, 6))) targets.put(cell, STONE);
+        for (int i = 0; i < 3; i++) sim.addBody("b" + i, new Cell(-4, 1, 2 * i), Map.of()).creative(true);
+        long[] time = {0};
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities())
+                .within(1, () -> time[0]++); // whoever looks at the clock a second time in a tick is late
+        world.listen(job.changes());
+        sim.start(job);
+        sim.runUntil(s -> job.status().terminal(), 6000);
+        built();
+    }
+
     @Test
     void whatStandsAlreadyIsKept() {
         room();

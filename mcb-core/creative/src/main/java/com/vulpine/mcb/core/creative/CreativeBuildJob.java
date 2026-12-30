@@ -49,6 +49,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.LongSupplier;
 
 /**
  * Builds a set of blocks with a creative body: what is in the way goes first, from the top down, then the blocks go in
@@ -260,6 +261,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Part, Split> splits = new HashMap<>();
     private int budget;
     private long slice = Long.MAX_VALUE;
+    private LongSupplier clock = System::nanoTime;
     private long began;
     /** Not every cell has been compared with the plan yet. */
     private boolean reading;
@@ -475,7 +477,12 @@ public final class CreativeBuildJob implements Job {
 
     /** No body starts to plan once the bodies before it have taken this long in one tick: a server has to keep its pace. */
     public CreativeBuildJob within(long nanos) {
+        return within(nanos, System::nanoTime);
+    }
+
+    CreativeBuildJob within(long nanos, LongSupplier clock) {
         slice = nanos;
+        this.clock = clock;
         return this;
     }
 
@@ -760,7 +767,7 @@ public final class CreativeBuildJob implements Job {
         budget = PLAN_CELLS;
         int start = Math.max(0, crew.indexOf(first));
         first = null;
-        began = System.nanoTime();
+        began = clock.getAsLong();
         for (int i = 0; i < crew.size() && !status.terminal(); i++) {
             worker = crew.get((start + i) % crew.size());
             turn();
@@ -789,7 +796,7 @@ public final class CreativeBuildJob implements Job {
 
     /** Nothing more is planned in this tick: who flies or works goes on, the others plan in the next. */
     private boolean spent() {
-        if (budget > 0 && System.nanoTime() - began > slice) {
+        if (budget > 0 && clock.getAsLong() - began > slice) {
             budget = 0;
         }
         return budget <= 0;
@@ -1183,10 +1190,12 @@ public final class CreativeBuildJob implements Job {
         Map<Layers.Plot, Integer> far = free.isEmpty() ? Map.of() : flights(here, free);
         free.sort(Comparator.<Layers.Plot>comparingInt(plot -> far.getOrDefault(plot, Integer.MAX_VALUE))
                 .thenComparingDouble(plot -> plot.from(here)).thenComparingInt(Layers.Plot::x).thenComparingInt(Layers.Plot::z));
+        boolean tried = false; // to sort them may take all the time there is: without one of them done the next tick would do the same
         for (Layers.Plot plot : free) {
-            if (spent()) {
+            if (tried && spent()) {
                 return true; // the rest of them next tick
             }
+            tried = true;
             if (workPlot(plot)) {
                 w.plot = plot;
                 return true;
@@ -1499,7 +1508,7 @@ public final class CreativeBuildJob implements Job {
             return false;
         }
         for (int next = 0; next < ready.size() || at < open.size(); next++) {
-            if (spent()) {
+            if (next > 0 && spent()) {
                 return true; // the rest of them next tick
             }
             for (; next == ready.size() && at < open.size(); at++) {
@@ -2132,12 +2141,18 @@ public final class CreativeBuildJob implements Job {
         if (version == fruitless && ticks < lookAgain) {
             return false;
         }
-        if (digAhead() || chainAhead(pending.cells()) || spent()) {
+        if (digAhead() || chainAhead(pending.cells()) || spent() && unseen()) {
             return true; // when there was no time to look at all of them, the rest comes next tick
         }
         fruitless = version;
         lookAgain = ticks + ASIDE;
         return false;
+    }
+
+    /** Whether there is a cell that may be dug or built up to and was not looked at. */
+    private boolean unseen() {
+        return hopeless.all().stream().anyMatch(this::mayDig)
+                || pending.cells().stream().anyMatch(cell -> ticks >= chainAgain.getOrDefault(cell, 0L));
     }
 
     /** A cell to dig to, and where from. */
@@ -2149,7 +2164,7 @@ public final class CreativeBuildJob implements Job {
      * when there is none, or when the cell is only left because somebody is in the way or a room would be closed.
      */
     private boolean digAhead() {
-        while (!spent()) {
+        do { // at least one, however long the look at the plots took: the next tick would come no further
             Optional<Buried> nearest = buried();
             if (nearest.isEmpty()) {
                 return false;
@@ -2167,19 +2182,23 @@ public final class CreativeBuildJob implements Job {
                 return true;
             }
             digAgain.put(cell, ticks + DIG_AGAIN);
-        }
+        } while (!spent());
         return false;
     }
 
     /** The buried cell that is the shortest flight away. */
     private Optional<Buried> buried() {
+        List<Cell> cells = hopeless.all().stream().filter(this::mayDig).toList();
+        if (cells.isEmpty()) {
+            return Optional.empty(); // rather than look for one through all of a big site, tick after tick
+        }
         Optional<Buried> near = nearAir();
         if (near.isPresent()) {
             return near;
         }
         // Deep in the ground: no air is beside it anywhere.
         Cell here = worker.body.pose().cell();
-        return hopeless.all().stream().filter(this::mayDig)
+        return cells.stream()
                 .min(Comparator.<Cell>comparingInt(cell -> Spaces.steps(cell, here)).thenComparing(Comparator.naturalOrder()))
                 .map(cell -> new Buried(cell, Optional.ofNullable(spaces.nearestOpen(cell, DEEP)).orElse(here)));
     }
@@ -2238,10 +2257,12 @@ public final class CreativeBuildJob implements Job {
         }
         cells.sort(Comparator.<Cell>comparingInt(c -> Spaces.steps(c, here)).thenComparingInt(Cell::y).thenComparingInt(Cell::x)
                 .thenComparingInt(Cell::z));
+        boolean tried = false;
         for (Cell cell : cells) {
-            if (spent()) {
+            if (tried && spent()) {
                 return false;
             }
+            tried = true;
             if (ticks < chainAgain.getOrDefault(cell, 0L)) {
                 continue; // of a group looked at just now
             }
