@@ -35,6 +35,29 @@ class JobNewsTest {
     }
 
     @Test
+    void whatWasHandedOverAndPutAway() {
+        assertEquals("Here you go: 10 oak planks.", news.line("job_finished", json("{'id':'j1','actor':{'source':'command'},'intent':'give','state':'succeeded',"
+                + "'result':{'given':{'minecraft:oak_planks':10}}}")));
+        assertNull(ended("gather", "{'item':'dirt','count':4,'bring':true}", "succeeded", null), "handing it over says it");
+        assertEquals("I put my things in the chests at the base.", ended("store", "{}", "succeeded", null));
+    }
+
+    private String follows(String stage, String detail) {
+        return news.line("job_progress", json("{'id':'f1','intent':'follow','args':{'player':'Marc'},'actor':{'source':'chat'},'progress':{'stage':'" + stage + "','detail':'" + detail + "'}}"));
+    }
+
+    @Test
+    void whomItLostIsSaidOnceEachTime() {
+        assertNull(follows("following", "5 blocks from Marc"));
+        assertEquals("I lost sight of Marc. I'll wait here; say \"follow me\" and I'll find you.", follows("lost sight", "where Marc was"));
+        assertNull(follows("lost sight", "where Marc was"));
+        assertNull(follows("following", "5 blocks from Marc"));
+        assertNotNull(follows("lost sight", "where Marc was"));
+        assertNull(follows("following", "5 blocks from Marc"));
+        assertNull(follows("lost sight", "where Marc was (offline)"));
+    }
+
+    @Test
     void quietAboutCancelledJobsAndOthersOrders() {
         assertNull(ended("goto", "{}", "cancelled", "stopped"));
         assertNull(news.line("job_finished", json("{'id':'j','intent':'goto','state':'succeeded','actor':{'source':'mcp'}}")));

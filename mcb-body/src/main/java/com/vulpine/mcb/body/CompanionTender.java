@@ -73,6 +73,9 @@ final class CompanionTender {
         if (!numbers.isEmpty()) keeper.changed(name, numbers);
     }
 
+    /** What the companions are remembered by. */
+    CompanionBook book() { return keeper.book(); }
+
     void died(BodyRuntime engine, Cell where) {
         var name = engine.name();
         if (name != null) keeper.died(name, where);

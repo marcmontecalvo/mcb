@@ -6,10 +6,13 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * The named places of a world. {@code home} and {@code death} belong to one body; every other name is shared by all
- * bodies. A place is keyed by (owner or shared, dimension, name). Thread-safe; the listener runs outside the lock.
+ * bodies. A place is keyed by (owner or shared, dimension, name). A body is given by its id everywhere; whose places they are is
+ * {@link #owners}' to say, as an id may last no longer than a session. Thread-safe; the listener runs outside the lock.
  */
 public final class PlaceBook {
     public static final String HOME = "home";
@@ -23,6 +26,17 @@ public final class PlaceBook {
 
     private final Map<String, Place> places = new LinkedHashMap<>();
     private volatile Runnable onChange = () -> {};
+    private volatile UnaryOperator<String> owners = body -> body;
+
+    /** What a body's own places are filed under: something that outlives its id, so that its home is still its home after a restart. */
+    public void owners(UnaryOperator<String> owners) {
+        this.owners = owners;
+    }
+
+    /** Drops the places of these owners, who are nobody any more. Tells no listener: this is startup. */
+    public synchronized void forgetOwners(Predicate<String> gone) {
+        places.values().removeIf(place -> place.owner() != null && gone.test(place.owner()));
+    }
 
     /** Called after every set or remove that changed something (not after {@link #load}). */
     public void onChange(Runnable listener) {
@@ -48,7 +62,7 @@ public final class PlaceBook {
      * @throws IllegalArgumentException a blank or over-long name, or a coordinate beyond 30,000,000
      */
     public Place set(String body, String dimension, String name, Cell cell, String provenance) {
-        Place p = make(body, dimension, name, cell, provenance);
+        Place p = make(owners.apply(body), dimension, name, cell, provenance);
         synchronized (this) {
             places.put(key(p.owner(), dimension, p.name()), p);
         }
@@ -72,7 +86,7 @@ public final class PlaceBook {
     public boolean remove(String body, String dimension, String name) {
         boolean removed;
         synchronized (this) {
-            removed = places.remove(key(ownerOf(kindOf(name), body), dimension, name)) != null;
+            removed = places.remove(key(ownerOf(kindOf(name), owners.apply(body)), dimension, name)) != null;
         }
         if (removed) onChange.run();
         return removed;
@@ -80,7 +94,7 @@ public final class PlaceBook {
 
     /** The body's own place of that name first, then the shared one; null when neither exists. */
     public synchronized Place find(String body, String dimension, String name) {
-        Place own = places.get(key(body, dimension, name));
+        Place own = places.get(key(owners.apply(body), dimension, name));
         return own != null ? own : places.get(key(null, dimension, name));
     }
 
@@ -108,8 +122,9 @@ public final class PlaceBook {
     /** The body's own and the shared places of that dimension, by name. */
     public synchronized List<Place> list(String body, String dimension) {
         List<Place> out = new ArrayList<>();
+        String owner = owners.apply(body);
         for (Place p : places.values()) {
-            if (p.dimension().equals(dimension) && (p.owner() == null || p.owner().equals(body))) out.add(p);
+            if (p.dimension().equals(dimension) && (p.owner() == null || p.owner().equals(owner))) out.add(p);
         }
         out.sort(Comparator.comparing(Place::name));
         return out;
