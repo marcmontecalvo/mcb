@@ -29,6 +29,9 @@ final class Planning {
     /** How many routes to the goal in a row are thrown away because blocks changed beside them while they were searched. */
     private static final int STALE_SEARCHES = 2;
 
+    /** Nodes up to which a route to the goal is sooner searched again than asked what a change beside it did. */
+    private static final int CHEAP = 1_000;
+
     private final Env env;
     private final Healing healing;
     private final Breathing breathing;
@@ -262,7 +265,8 @@ final class Planning {
             // planned again from there. (Python kept a partial plan's tail the same way: `_committed`.)
             // So is a route to the goal after it was searched again for nothing: beside a teammate digging along the way
             // the next search would be as stale as the last, and the body would stand there until its walk is given up.
-            RouteFeed.Break broken = !feed.partial() && w.stale < STALE_SEARCHES ? new RouteFeed.Break(-1, "near")
+            // And one that took as long to find as a partial one is no cheaper than that.
+            RouteFeed.Break broken = !feed.partial() && r.expanded() < CHEAP && w.stale < STALE_SEARCHES ? new RouteFeed.Break(-1, "near")
                 : w.input == null ? new RouteFeed.Break(-1, "unplanned")
                 : feed.firstBreak(near, at, Following.holds(w.input));
             if (broken != null) {

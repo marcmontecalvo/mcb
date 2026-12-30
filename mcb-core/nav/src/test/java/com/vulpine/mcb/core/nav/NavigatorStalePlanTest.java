@@ -130,6 +130,28 @@ class NavigatorStalePlanTest {
         assertFalse(rig.motor.routes.isEmpty());
     }
 
+    /**
+     * A route to the goal that took thousands of steps to find is asked what the change did, too. Two bots on a beam: the one
+     * built its way over the other, whose long search was thrown away each time, until its walk was given up (December 30).
+     */
+    @Test
+    void aBlockBesideARouteThatWasLongInTheFindingKeepsIt() {
+        NavRig rig = NavRig.walking().floor(0, 80, -30, 30, 64);
+        rig.world.fill(new Box(new Cell(50, 64, -30), new Cell(50, 66, 28)), "minecraft:bedrock");
+        rig.deadline = 0;
+        GoToAction walk = rig.goTo(NavRig.standOn(75, 64, 0));
+        searchBegun(rig);
+        rig.block(51, 64, 27, "minecraft:stone"); // beside the way back from the gap at z 29
+        while (rig.count("plan_finished") == 0 && rig.now < 600) rig.tick();
+        var found = rig.named("plan_finished").get(0).fields();
+        assertEquals("reached", found.get("status"));
+        assertTrue((int) found.get("expanded") > 2_000, "long: " + found);
+        assertEquals(1, rig.count("plan_accepted"), () -> rig.named("plan_stale").toString());
+        assertFalse(rig.motor.routes.isEmpty());
+        rig.run(walk, 3000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+    }
+
     /** A teammate digs its way beside the route: blocks change there in every search, and the body would stand for good. */
     @Test
     void aRouteBesideATeammateThatKeepsDiggingIsWalkedAllTheSame() {
