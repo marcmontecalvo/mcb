@@ -175,7 +175,8 @@ final class Unpack implements Task {
     private boolean openRound(ReachWorld world, Cell c) {
         for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             Cell side = c.offset(d[0], 0, d[1]);
-            if (!stays(side) || !stays(side.offset(0, 1, 0)) || !world.standable(side)) return false;
+            // on a floor half laid the box stands on a finished block, and whoever comes to it a step lower
+            if (!stays(side) || !stays(side.offset(0, 1, 0)) || !world.standable(side) && !world.standable(side.offset(0, -1, 0))) return false;
         }
         return true;
     }

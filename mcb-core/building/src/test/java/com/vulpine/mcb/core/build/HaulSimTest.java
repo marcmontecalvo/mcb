@@ -115,6 +115,26 @@ class HaulSimTest {
         assertTrue(heights().contains(FLOOR + 1), String.valueOf(b.job.snapshot()));
     }
 
+    /** The whole floor was to be laid with slabs and lay half done, a finished block here and there (live tower, December 30). */
+    @Test
+    void onAFloorHalfLaidABoxStandsOnAFinishedBlock() {
+        String slab = "minecraft:birch_slab[type=bottom,waterlogged=false]", tile = "minecraft:cyan_terracotta";
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, s) -> {
+            if (!s.equals(BRICKS)) all.put(c, s);
+        });
+        for (int x = 0; x < LONG; x++) for (int z = 0; z < DEEP; z++) all.put(new Cell(x, FLOOR + 1, z), x % 6 == 0 && z == 4 ? tile : slab);
+        all.forEach((c, s) -> {
+            if (s.equals(tile)) w.set(c, s);
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(20, FLOOR + 1, 4), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of("minecraft:birch_slab", 640), facts), 1));
+        b.start().run(j -> heights().contains(FLOOR + 2), 1_500);
+        assertTrue(heights().contains(FLOOR + 2), String.valueOf(b.job.snapshot()));
+    }
+
     /** On a ledge outside the wall a body tried for the spots inside, again and again, and never saw to it that it got in (live tower, December 30). */
     @Test
     void whoIsShutInGetsOutBeforeItSetsItsBoxDown() {
