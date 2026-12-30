@@ -682,6 +682,21 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return in;
     }
 
+    /** A place to stand that is thinner than the body: in the middle of it no corner of the body is over the top (a pane, a rod). */
+    private boolean thin(RouteMotor.Point p) {
+        if (!standable(p)) return false;
+        for (double ox : new double[]{-.299999, .299999}) for (double oz : new double[]{-.299999, .299999}) {
+            if (Double.isFinite(support(p.x() + .5 + ox, p.z() + .5 + oz, p.y() - .6, p.y()))) return false;
+        }
+        return true;
+    }
+
+    /** Some part of the body here stands on a top at the height of its feet or of where it goes: it does not fall. */
+    private boolean rests(double x, double z, double feet, double to) {
+        double low = Math.min(feet, to) - .1;
+        return highest(x, z, low, Math.max(feet, to)) > low;
+    }
+
     private boolean sweep(RouteMotor.Pose pose, RouteMotor.Point target, double originY,
                           double distance, boolean jumping, int maxDrop, boolean cut) {
         double yaw = Math.toRadians(pose.yaw());
@@ -691,6 +706,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         // cliff edge: no move, not even away from the void, could pass.
         // Diagonal cuts (cut) ask for two supported corners instead of four.
         int required = 4;
+        boolean onto = thin(target);
         Set<Key> leaving = touched(pose.x(), pose.z(), pose.y(), pose.y() + 1.8);
         for (int sample = 0; sample <= 4; sample++) {
             double x = pose.x() - Math.sin(yaw) * distance * sample / 4;
@@ -719,7 +735,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                 }
             }
             if (sample == 0) required = cut ? Math.min(2, Math.max(1, supported)) : Math.max(1, supported);
-            if (supported == 0 || supported < required) return false;
+            if (supported == 0 || supported < required && !(onto && rests(x, z, pose.y(), target.y()))) return false;
             // a jump lifts the feet over what stands between the corners too: a railing of bars is thinner than the body
             if (jumping) topSupport = Math.max(topSupport, highest(x, z, topSupport, target.y()));
             double bottom = Math.max(pose.y(), topSupport);
