@@ -618,6 +618,7 @@ final class BodyEntity {
                 if ("closing".equals(call)) { noPathSince = ticks; noPathAt = distance; }
                 else if ("unreachable".equals(call)) { stopDraw(player); return "unreachable"; }
             }
+            if (surge(player, target)) return null;
             if (dodgeFangs(player)) return null;
             if (sweepCrowd(player, target)) return null;
             switch (tactic.style()) {
@@ -636,6 +637,31 @@ final class BodyEntity {
             }
             return null;
         }
+
+        /** A Riptide trident in water or rain closes in on a foe that is far to walk to ({@link Surger}); true while it has the body. */
+        private boolean surge(ServerPlayer player, LivingEntity target) {
+            boolean closes = switch (tactic.style()) {
+                case "melee", "lance" -> true;
+                case "smash" -> smashing == Smash.CLOSE_IN || smashing == Smash.OVER;
+                default -> false;
+            };
+            var hands = new LiveTide.Hands(player, target);
+            boolean may = closes && flying == null && player.isInWaterOrRain() && !player.isPassenger()
+                    && !(target instanceof net.minecraft.world.entity.monster.Creeper)
+                    && FightLogic.withinLeash(params.anchor(), params.leash(), (int) Math.floor(target.getX()), target.getY(), (int) Math.floor(target.getZ()));
+            double dx = target.getX() - player.getX(), dz = target.getZ() - player.getZ(), flat = Math.max(1e-6, Math.hypot(dx, dz));
+            double ux = dx / flat, uz = dz / flat;
+            var v = player.getDeltaMovement();
+            var from = new Surge.From(player.getX(), player.getY(), player.getZ(), v.x * ux + v.z * uz, v.y, player.onGround());
+            var foe = new Surge.Foe(ux, uz, flat, target.getY() - player.getY(), target.getBbWidth() / 2, target.getBbHeight(),
+                    targetStep == null ? 0 : targetStep[0] * ux + targetStep[1] * uz);
+            if (!surger.tick(geometry(player), from, foe, may ? hands.level() : 0, may, player.isAutoSpinAttack(), hands)) return false;
+            air = null;
+            chase = null;
+            leaping = false;
+            return true;
+        }
+        private final Surger surger = new Surger();
 
         /** Whether a melee foe has closed in since this ranged fight began (FightLogic.pressing); never in a hunt or a flight. */
         private boolean pressed(java.util.List<FightLogic.Mob> candidates, Map<String, LivingEntity> entities) {
@@ -2060,6 +2086,7 @@ final class BodyEntity {
             if (packTicks > 0) out.put("pack_ticks", packTicks);
             if (leaps > 0) out.put("leaps", leaps);
             if (kiteTurns > 0) out.put("kite_turns", kiteTurns);
+            if (surger.surges() > 0) out.put("surges", surger.surges());
             if (crowdTicks > 0) { out.put("crowd_ticks", crowdTicks); out.put("crowd_swings", crowdSwings); }
             pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
@@ -2067,8 +2094,10 @@ final class BodyEntity {
             if (lunges > 0 || lungesHeld > 0) { out.put("lunges", lunges); out.put("lunges_held", lungesHeld); }
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);
             if ("smash".equals(tactic.style())) {
-                out.put("smashes", smashes);
-                out.put("smash_damage", Math.round(smashDamage * 10) / 10.0);
+                // a blow that ended the fight ended the flight with it, before that could count it
+                boolean last = flying != null && flyStrike != null && flyStrike.struck();
+                out.put("smashes", smashes + (last ? 1 : 0));
+                out.put("smash_damage", Math.round((smashDamage + (last ? flyStrike.dealt() : 0)) * 10) / 10.0);
                 out.put("fall_taken", hurt.taken().getOrDefault("fall", 0.0));
                 out.put("launches", launches);
                 if (dives > 0) out.put("dives", dives);

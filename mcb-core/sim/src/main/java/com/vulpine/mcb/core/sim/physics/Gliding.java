@@ -92,8 +92,11 @@ public final class Gliding {
      * Releases a Riptide trident of this enchantment level: needs water and a level. The body is thrown along its look by
      * {@code 3 * (1 + level) / 4}, spins for {@value #SPIN_TICKS} ticks, and is lifted off the floor first.
      */
-    public boolean riptide(int level) {
-        if (level <= 0 || !body.inWater()) return false;
+    public boolean riptide(int level) { return riptide(level, false); }
+
+    /** As above, and in the rain a body need not be in water. */
+    public boolean riptide(int level, boolean rain) {
+        if (level <= 0 || !rain && !body.inWater()) return false;
         float strength = 3.0f * (1 + level) / 4.0f;
         double[] look = look(body.yaw(), body.pitch());
         float x = (float) look[0], y = (float) look[1], z = (float) look[2];

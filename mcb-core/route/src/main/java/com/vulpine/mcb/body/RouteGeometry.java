@@ -432,6 +432,11 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         var cell = cell(x, y, z);
         return cell != null && waterFluid(cell.get("fluid"));
     }
+    /** Whether the cell at that point holds water. */
+    boolean wetAt(double x, double y, double z) {
+        return wet((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
     @Override public double waterTop(RouteMotor.Pose p) {
         int x = (int) Math.floor(p.x()), y = (int) Math.floor(p.y()), z = (int) Math.floor(p.z());
         if (!wet(x, y, z)) return Double.NaN;

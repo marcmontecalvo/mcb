@@ -54,6 +54,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Guarding a player or place, sleeping at night, fighting through a night | Live, single runs ([IMPLEMENTED](IMPLEMENTED.md)) |
 | Attack, guard and squad jobs in the mod | Live. `scripts/combat-trial.py` 12 of 12 |
 | Riding a Riptide trident along open water: 165 blocks at 3.2 to 3.8 times the swim, unhurt | Live, `scripts/check-ride.py` |
+| Dive smash against a vindicator 10 of 10, and a Riptide throw across a pond at an archer in the rain 10 of 10 | Live, `COMBAT_LIFT=dive-series` and `surge` in `scripts/check-combat-lifts.py` |
 | Mace opener on a wind charge, Wind Burst, elytra dive, Riptide strike, spear Lunge, glide escape, pearl close | Live, `scripts/check-combat-lifts.py` |
 | Enchantments counted in gear and attack choice: Sharpness, Smite, Bane of Arthropods, Breach, Density, Wind Burst, Fire Aspect, Power, Flame, Impaling, the protections, Feather Falling | Tests, and used in live fights |
 | Not counted yet: crossbow enchantments, Punch, Knockback, Infinity, Channeling | Not built |

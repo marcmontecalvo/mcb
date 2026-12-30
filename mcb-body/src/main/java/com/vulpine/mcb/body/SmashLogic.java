@@ -97,6 +97,16 @@ final class SmashLogic {
         return new Act(drift ? Move.DRIFT : Move.BRAKE, strike, Wield.MACE);
     }
 
+    /** Whether the blow can still be struck on the next tick: the body is in the air then, and the target in its reach. */
+    static boolean coming(View v) {
+        if (v.onGround()) return false;
+        State now = State.of(v), next = now.copy();
+        next.air(true);
+        if (v.clear() + (next.feet - now.feet) <= 0) return false;
+        double away = CritForecast.target(v.targetV(), v.intent(), v.targetGround() ? 0 : 1, 1)[0];
+        return v.fall() - v.vy() > MIN_FALL && reaches(v, next.feet, v.gap() + away - (next.at - now.at), v.lateral() + v.lateralV());
+    }
+
     /** Whether the eye is within reach of the target's box (the margin keeps the forecast's error inside the real reach). */
     private static boolean reaches(View v, double feet, double gap, double lateral) {
         double h = Math.hypot(Math.max(0, Math.abs(gap) - v.half()), Math.max(0, Math.abs(lateral) - v.half()));

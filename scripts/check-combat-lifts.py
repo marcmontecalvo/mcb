@@ -20,7 +20,6 @@ from live_common import (
     open_bridge,
     record_crash,
     results_folder,
-    spawn_ready,
 )
 
 from mclab import jobs_client
@@ -42,6 +41,25 @@ SETTLE_TICKS = 10
 STONE = "minecraft:stone"
 WATER = "minecraft:water"
 TRIDENT, MACE = "minecraft:trident", "minecraft:mace"
+
+
+def stands(bridge):
+    """Wait out a kit's home move: the state turns a tick later, and a pool laid before that keeps the body from settling."""
+    bridge.ticks(2)
+    bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+
+
+def sweep(bridge, **fields):
+    """Clear the scene, counted from HOME: from a body afloat the bottom of its pool would be left."""
+    kit(bridge, at=list(HOME), clear=[24, 16, 24], **fields)
+
+
+def enter(bridge):
+    """A new body on a swept floor: a pool left there would drown it before it is ready."""
+    bridge.send("spawn")
+    bridge.wait(lambda s: s["state"] in ("settling", "ready"), timeout=40)
+    sweep(bridge)
+    stands(bridge)
 
 
 def lay(bridge, cells, state):
@@ -129,7 +147,7 @@ def dive_rows(bridge):
         try:
             # A dive that kills the body leaves none for the next row.
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(
                 bridge,
                 at=list(HOME),
@@ -141,7 +159,7 @@ def dive_rows(bridge):
                 ],
             )
             # The kit leaves the body settling; a give before it is ready is refused.
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             give(
                 bridge,
                 [
@@ -190,7 +208,7 @@ def strike_rows(bridge, lift):
         name = f"{lift} strike {case}"
         try:
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(
                 bridge,
                 at=list(HOME),
@@ -198,7 +216,7 @@ def strike_rows(bridge, lift):
                 clear=[24, 16, 24],
                 summon=[{"entity": COW, "offset": [cow_x, 0, 0]}],
             )
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             if lift == "riptide":
                 pool(bridge)  # after the kit's clear, which would wipe it
                 items = [
@@ -231,9 +249,7 @@ def strike_rows(bridge, lift):
             continue
         finally:
             try:
-                kit(
-                    bridge, clear=[24, 16, 24]
-                )  # a cow left behind fails the next reset
+                sweep(bridge)  # a cow left behind fails the next reset
             except Exception:  # noqa: BLE001
                 pass
         done = got["type"] == f"{lift}_done"
@@ -262,20 +278,20 @@ def fight_rows(bridge, lift):
     lift launched and the body lived whether or not the blow landed (the water bucket covers a miss).
     """
     rows = []
-    # a Riptide rises straight up: its near husk stands under the climb, its far one is out of reach and left to melee
+    # a Riptide rises straight up: its near husk stands under the climb, its far one is thrown at (Surge)
     near_x = 3 if lift == "riptide" else 14
     for case, mob_x in (("near", near_x), ("far", 22)):
         name = f"{lift} fight {case}"
         try:
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(
                 bridge,
                 at=list(HOME),
                 home=True,
                 clear=[24, 16, 24],
             )
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             if lift == "riptide":
                 pool(
                     bridge, wall=1, depth=1
@@ -301,9 +317,7 @@ def fight_rows(bridge, lift):
                     {"item": WATER_BUCKET, "count": 1},
                 ],
             )
-            bridge.wait(
-                lambda s: s["state"] == "ready", timeout=40
-            )  # the pool's water unsettles the body
+            stands(bridge)  # the pool's water unsettles the body
             # the husk comes last: the body's own defense takes a hostile inside 12 blocks before the trial can give
             kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0]}])
             got = call(
@@ -325,7 +339,7 @@ def fight_rows(bridge, lift):
             continue
         finally:
             try:
-                kit(bridge, clear=[24, 16, 24])
+                sweep(bridge)
             except Exception:  # noqa: BLE001
                 pass
         # the Riptide spin itself strikes whatever it flies through, so a kill by it is a landed blow too
@@ -336,11 +350,12 @@ def fight_rows(bridge, lift):
         )
         out_of_reach = lift == "riptide" and case == "far"
         if out_of_reach:
-            # the walled pool keeps the body from walking out to the far husk: the refusal is the result
+            # too far for the rise: the body is thrown at the husk instead, and fights on by hand
             ok = (
-                got.get("smash_given_up") == "too_far"
-                and got.get("launches", 0) == 0
-                and got.get("health", 20) > 0
+                got["type"] == "fight_done"
+                and got.get("surges", 0) >= 1
+                and got.get("kills", 0) >= 1
+                and got.get("health", 0) > 0
             )
         else:
             ok = (
@@ -371,9 +386,9 @@ def lunge_rows(bridge):
         name = f"lunge {case}"
         try:
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             give(
                 bridge,
                 [
@@ -384,7 +399,7 @@ def lunge_rows(bridge):
                     }
                 ],
             )
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0]}])
             got = call(
                 bridge,
@@ -401,7 +416,7 @@ def lunge_rows(bridge):
             continue
         finally:
             try:
-                kit(bridge, clear=[24, 16, 24])
+                sweep(bridge)
             except Exception:  # noqa: BLE001
                 pass
         landed = (got.get("hits", 0) or 0) >= 1 or (got.get("damage", 0) or 0) > 0
@@ -445,9 +460,9 @@ def glide_rows(bridge):
     ):
         try:
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             items = [
                 {"item": "minecraft:elytra", "count": 1},
                 {"item": "minecraft:firework_rocket", "count": 8},
@@ -500,9 +515,9 @@ def pearl_close_rows(bridge):
         awake = name.endswith("moving")
         try:
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             jobs_client.defense_stop(
                 bridge
             )  # a retreat begun from the last row's husk, gone with the clear
@@ -513,13 +528,13 @@ def pearl_close_rows(bridge):
             )  # a stopped body rests from defending; nothing of the last row still runs
             if pearls:
                 give(bridge, [{"item": "minecraft:ender_pearl", "count": pearls}])
-                bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+                stands(bridge)
             kit(
                 bridge,
                 summon=[{"entity": HUSK, "offset": [mob_x, 0, 0], "awake": awake}],
             )
             bridge.ticks(10)
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             got = call(
                 bridge,
                 "pearl_close",
@@ -532,8 +547,8 @@ def pearl_close_rows(bridge):
             continue
         finally:
             try:
-                kit(
-                    bridge, clear=[24, 16, 24]
+                sweep(
+                    bridge
                 )  # the husk goes first: defense must not meet it with pearls held
                 jobs_client.defense_set(bridge, floor_health=6, enabled=True)
             except Exception:  # noqa: BLE001
@@ -576,9 +591,9 @@ def _scene(bridge, pearls, mob_x, awake, *, walled=False):
     walled: the body sits in a stone box (a 3x3 room, four high, roofed), so no throw can land farther along.
     """
     if not bridge.http("/state").get("body"):
-        spawn_ready(bridge)
+        enter(bridge)
     kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
-    bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+    stands(bridge)
     jobs_client.defense_stop(bridge)
     jobs_client.defense_set(bridge, enabled=False)
     bridge.ticks(
@@ -595,15 +610,15 @@ def _scene(bridge, pearls, mob_x, awake, *, walled=False):
         lay(bridge, box, STONE)
     if pearls:
         give(bridge, [{"item": "minecraft:ender_pearl", "count": pearls}])
-        bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+        stands(bridge)
     kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0], "awake": awake}])
     bridge.ticks(10)
-    bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+    stands(bridge)
 
 
 def _rest(bridge):
     try:
-        kit(bridge, clear=[24, 16, 24])
+        sweep(bridge)
         jobs_client.defense_set(bridge, floor_health=6, enabled=True)
     except Exception:  # noqa: BLE001
         pass
@@ -677,9 +692,9 @@ def glide_escape_rows(bridge):
     ):
         try:
             if not bridge.http("/state").get("body"):
-                spawn_ready(bridge)
+                enter(bridge)
             kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             jobs_client.defense_stop(
                 bridge
             )  # a retreat begun from the last row's husk, gone with the clear
@@ -694,7 +709,7 @@ def glide_escape_rows(bridge):
             if pearls:
                 items.append({"item": "minecraft:ender_pearl", "count": pearls})
             give(bridge, items)
-            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            stands(bridge)
             # the defense layer decides on its own (an explicit escape op would run beside it and be replaced by its
             # walk-away). The guard is off while the scene is set: a husk beside the body, the body hurt by an instant
             # damage potion (20 -> 14) and the floor put above that (15); then the guard goes on and chooses.
@@ -733,7 +748,7 @@ def glide_escape_rows(bridge):
         finally:
             try:
                 jobs_client.defense_set(bridge, floor_health=6, enabled=True)
-                kit(bridge, clear=[24, 16, 24])
+                sweep(bridge)
             except Exception:  # noqa: BLE001
                 pass
         ok = (
@@ -751,6 +766,201 @@ def glide_escape_rows(bridge):
     return rows
 
 
+DIVE_TRIALS = 10
+IRON = [
+    {"slot": slot, "item": f"minecraft:iron_{piece}"}
+    for slot, piece in (
+        ("head", "helmet"),
+        ("chest", "chestplate"),
+        ("legs", "leggings"),
+        ("feet", "boots"),
+    )
+]
+
+
+def dive_series_rows(bridge):
+    """A vindicator with its axe, awake, 18 blocks off, met by a body with an elytra, rockets, a mace and a water bucket.
+
+    A trial passes when the mace blow of the dive killed it and the body lives. The design asks for 8 of 10, and no deaths.
+    """
+    rows = []
+    for n in range(DIVE_TRIALS):
+        name = f"dive vindicator {n + 1}"
+        try:
+            if not bridge.http("/state").get("body"):
+                enter(bridge)
+            kit(
+                bridge,
+                at=list(HOME),
+                home=True,
+                clear=[24, 16, 24],
+                bare=True,
+            )
+            stands(bridge)
+            give(
+                bridge,
+                [
+                    {"item": "minecraft:elytra", "count": 1},
+                    {"item": "minecraft:firework_rocket", "count": 8},
+                    {"item": MACE, "count": 1},
+                    {"item": "minecraft:iron_sword", "count": 1},
+                    {"item": WATER_BUCKET, "count": 1},
+                ],
+            )
+            stands(bridge)
+            kit(
+                bridge,
+                equip=IRON,  # after the give, which clears what is worn
+                summon=[
+                    {
+                        "entity": "minecraft:vindicator",
+                        "offset": [18, 0, 0],
+                        "awake": True,
+                        "held": "minecraft:iron_axe",
+                    }
+                ],
+            )
+            got = call(
+                bridge,
+                "fight",
+                timeout=60,
+                radius=24,
+                max_ticks=900,
+                never_engage=[],
+                weapon=MACE,
+                tactic={
+                    "style": "smash",
+                    "lift": "dive",
+                    "melee": "minecraft:iron_sword",
+                    "crit": True,
+                    "sweep": True,
+                },
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            print(f"RESULT {name} FAIL bot lost: {error}", flush=True)
+            continue
+        ok = (
+            got["type"] == "fight_done"
+            and got.get("kills", 0) >= 1
+            and got.get("health", 0) > 0
+            and any(f["struck"] and not f["mob_alive"] for f in got.get("fly_log", []))
+        )
+        keys = (
+            "kills",
+            "dives",
+            "smashes",
+            "smash_damage",
+            "smash_given_up",
+            "hits",
+            "ticks",
+            "health",
+            "reason",
+            "hurt_by",
+            "fly_log",
+        )
+        detail = {k: got[k] for k in keys if k in got}
+        for flown in detail.get("fly_log", []):
+            flown["strike_trace"] = flown.get("strike_trace", "")[-160:]
+        print(
+            f"RESULT {name} {'PASS' if ok else 'FAIL'} {got['type']} {detail}",
+            flush=True,
+        )
+        rows.append({"case": name, "pass": ok, "detail": f"{got['type']}: {detail}"})
+    sweep(bridge)
+    return rows
+
+
+SURGE_TRIALS = 10
+SURGE_MOB_X = 14
+
+
+def surge_scene(bridge, rain):
+    """A pond ten blocks across between the body and its foe; the body starts on the near shore, or afloat in the dry."""
+    kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24], bare=True, rain=rain)
+    stands(bridge)
+    west, east = (2, 11) if rain else (-1, 11)
+    cells = [(x, z) for x in range(west - 1, east + 2) for z in range(-5, 6)]
+    wet = {(x, z) for x, z in cells if west <= x <= east and abs(z) <= 4}
+    lay(bridge, [(x, 0, z) for x, z in cells if (x, z) not in wet], STONE)
+    lay(bridge, [(x, 0, z) for x, z in sorted(wet)], WATER)
+
+
+def surge_rows(bridge):
+    """A foe across a pond, met with a sword and a Riptide trident: a skeleton in the rain ten times, a husk in the dry three.
+
+    The foes are awake and the skeleton has its bow (the kit otherwise summons statues with empty hands). A trial passes when the foe is dead, the body lives and it closed in on the trident at least once.
+    """
+    rows = []
+    trials = [("skeleton", True)] * SURGE_TRIALS + [("husk", False)] * 3
+    for n, (mob, rain) in enumerate(trials):
+        name = f"surge {'rain' if rain else 'dry'} {mob} {n + 1}"
+        try:
+            if not bridge.http("/state").get("body"):
+                enter(bridge)
+            surge_scene(bridge, rain)
+            give(
+                bridge,
+                [
+                    {
+                        "item": TRIDENT,
+                        "count": 1,
+                        "enchantments": {"minecraft:riptide": 2},
+                    },
+                    {"item": "minecraft:iron_sword", "count": 1},
+                ],
+            )
+            stands(bridge)
+            kit(
+                bridge,
+                summon=[
+                    {
+                        "entity": f"minecraft:{mob}",
+                        "offset": [SURGE_MOB_X, 0, 0],
+                        "awake": True,
+                        **({"held": "minecraft:bow"} if mob == "skeleton" else {}),
+                    }
+                ],
+            )
+            got = call(
+                bridge,
+                "fight",
+                timeout=60,
+                radius=24,
+                max_ticks=800,
+                never_engage=[],
+                weapon="minecraft:iron_sword",
+                tactic={"style": "melee", "crit": True, "sweep": True},
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        ok = (
+            got["type"] == "fight_done"
+            and got.get("kills", 0) >= 1
+            and got.get("health", 0) > 0
+            and got.get("surges", 0) >= 1
+        )
+        keys = (
+            "kills",
+            "surges",
+            "hits",
+            "damage",
+            "ticks",
+            "health",
+            "reason",
+            "hurt_by",
+        )
+        detail = {k: got[k] for k in keys if k in got}
+        print(
+            f"RESULT {name} {'PASS' if ok else 'FAIL'} {got['type']} {detail}",
+            flush=True,
+        )
+        rows.append({"case": name, "pass": ok, "detail": f"{got['type']}: {detail}"})
+    sweep(bridge, rain=False)
+    return rows
+
+
 @script_run("check-combat-lifts")
 def main():
     only = (
@@ -762,13 +972,17 @@ def main():
     with digest_on_exit(), exclusive_arena():
         try:
             bridge = open_bridge(folder)
-            spawn_ready(bridge)
+            enter(bridge)
             if only in (None, "riptide"):
                 rows += riptide_rows(bridge)
             if only in (None, "dive"):
                 rows += dive_rows(bridge)
             if only in ("riptide-strike", "dive-strike"):
                 rows += strike_rows(bridge, only.split("-")[0])
+            if only == "dive-series":
+                rows += dive_series_rows(bridge)
+            if only == "surge":
+                rows += surge_rows(bridge)
             if only == "lunge":
                 rows += lunge_rows(bridge)
             if only == "glide":
