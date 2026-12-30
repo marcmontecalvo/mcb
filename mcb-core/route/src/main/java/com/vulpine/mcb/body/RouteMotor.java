@@ -784,6 +784,11 @@ public final class RouteMotor {
         boolean inside = !vertical && index == route.size() - 1 && geometry.climbable(target)
                 && Math.floor(pose.x) == target.x && Math.floor(pose.z) == target.z;
         if (inside && target.y > source.y) up = pose.y < target.y; // it ends here: no higher than asked
+        // On the ground beside the column, or by a hair on its rim: a jump before the body has turned and steps in comes down
+        // past the rim (two bots of the live tower, 30 blocks up, December 30).
+        boolean stepsIn = up && pose.grounded && !pose.inWater && Math.abs(turn) > 45
+                && target.distance(pose) > .5 && geometry.climbable(target);
+        if (stepsIn) up = false;
         double gap = target.distance(pose) + Math.abs(pose.y - target.y);
         if (gap < best - .05) { best = gap; stalled = 0; } else stalled++;
         if (stalled > 30) { stop("route_no_progress"); return Input.STOP; }

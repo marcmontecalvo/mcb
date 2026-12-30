@@ -36,4 +36,51 @@ class ClimbEndTest {
         assertTrue(rig.player.y() >= 64 + height - .1,
             "fell to %.2f %.2f %.2f".formatted(rig.player.x(), rig.player.y(), rig.player.z()));
     }
+
+    /** Up the column and off it to one side, with nothing behind it: the speed of the way in is not to carry the body out there. */
+    @ParameterizedTest
+    @CsvSource({"1,1,1", "1,2,1", "1,3,1", "1,6,1", "3,1,1", "3,2,1", "3,3,1", "3,6,1", "6,1,1", "6,2,1", "6,3,1", "6,6,1",
+        "1,1,0", "1,2,0", "3,1,0", "3,2,0", "3,3,0", "6,1,0", "6,2,0", "6,3,0", "6,6,0"})
+    void theBodyLeavesTheColumnOnTheSideItsWayLeadsTo(int runUp, int height, int stepUp) {
+        for (int x = -runUp - 2; x <= 0; x++) for (int z = -1; z <= 1; z++) rig.block(x, 63, z, "minecraft:stone");
+        for (int y = 64; y < 64 + height; y++) rig.block(0, y, 0, SCAFFOLD);
+        int out = 64 + height - 1 + stepUp;
+        for (int z = 1; z <= 4; z++) rig.block(0, out - 1, z, "minecraft:stone");
+        rig.player.place(-runUp + .5, 64, .5);
+        rig.settle();
+        List<Spot> way = new ArrayList<>();
+        for (int x = -runUp; x < 0; x++) way.add(new Spot(x, 64, 0));
+        for (int y = 1; y < height; y++) way.add(new Spot(0, 64 + y, 0));
+        if (height == 1) way.add(new Spot(0, 64, 0));
+        if (stepUp == 1) way.add(new Spot(0, 64 + height, 0));
+        for (int z = 1; z <= 3; z++) way.add(new Spot(0, out, z));
+        String said = rig.motors.startRoute(MotorRig.route(way.toArray(Spot[]::new)));
+        assertEquals("", said, way.toString());
+        MotorStatus end = rig.run(300);
+        for (int i = 0; i < 40; i++) rig.tick();
+        String at = "%.2f %.2f %.2f %s".formatted(rig.player.x(), rig.player.y(), rig.player.z(), end);
+        assertTrue(rig.player.y() >= 63.9, "fell to " + at);
+        assertEquals(MotorStatus.State.DONE, end.state(), at);
+        assertEquals(out, rig.player.y(), .1, at);
+    }
+
+    /**
+     * By a hair on the rim of a column's step, facing away, with the last of its speed outward, and the way leads up: it turns
+     * and steps in before it jumps. Two bots jumped at once, came down past the rim and died (live tower, December 30).
+     */
+    @ParameterizedTest
+    @CsvSource({"0,180", "0,90", "0,0", ".02,180", ".03,180", ".02,-90"})
+    void onTheRimTheBodyTurnsBeforeItJumps(double outward, double yaw) {
+        for (int y = 30; y <= 66; y++) rig.block(0, y, 0, SCAFFOLD);
+        rig.player.place(.5, 64, -.29 + outward);
+        rig.player.yaw(yaw);
+        rig.settle();
+        rig.player.velocity(0, -.08, -outward);
+        assertEquals("", rig.motors.startRoute(MotorRig.route(new Spot(0, 64, 0), new Spot(0, 65, 0), new Spot(0, 66, 0))));
+        MotorStatus end = rig.run(200);
+        for (int i = 0; i < 40; i++) rig.tick();
+        String at = "%.2f %.2f %.2f %s".formatted(rig.player.x(), rig.player.y(), rig.player.z(), end);
+        assertTrue(rig.player.y() >= 65.9, "fell to " + at);
+        assertEquals(MotorStatus.State.DONE, end.state(), at);
+    }
 }
