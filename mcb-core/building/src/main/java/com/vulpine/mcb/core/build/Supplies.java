@@ -133,7 +133,7 @@ final class Supplies {
         Map<String, Cell> at = new LinkedHashMap<>();
         Map<String, Map<String, Integer>> purses = new LinkedHashMap<>();
         crew.members().forEach((id, b) -> {
-            if (!onSite(id)) return;
+            if (!onSite(id) || crew.keptIn(id)) return;
             at.put(id, b.pose().cell());
             purses.put(id, b.inventory().counts());
         });

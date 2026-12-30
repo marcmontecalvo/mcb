@@ -46,6 +46,7 @@ import com.vulpine.mcb.core.tend.Power;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
 import java.util.AbstractSet;
@@ -113,6 +114,7 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
     final SiteWalks siteWalks;
+    final DigIns digIns;
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -262,12 +264,14 @@ final class Crew {
         this.board = board;
         this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
+        this.digIns = new DigIns(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
+        rules.unwaited(this::stuck);
         this.pulses = new PulseWork(this);
         this.rails = new RailWork(this);
         this.latches = new Latches(board.template().cells(), board.world());
@@ -1118,8 +1122,49 @@ final class Crew {
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
-        return scaffolding.building(this::structure) || openings.live(this::structure) || breakOuts.live(this::structure)
-            || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.building(this::awaited) || openings.live(this::awaited) || breakOuts.live(this::awaited)
+            || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && scaffolding.pending(t.cell(), members.keySet()));
+    }
+
+    /** From this width on a site has parts: what goes on at one end of it is nothing to the other. */
+    private static final int WIDE = 64;
+
+    boolean wide() {
+        Box site = board.template().bounds();
+        return Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) >= WIDE;
+    }
+
+    /**
+     * Nobody finds a way to the cell ({@link Deferrals#stuck}), and the rest of a wide site does not wait for it. On a
+     * small one it does: half a machine that already runs takes itself apart.
+     */
+    boolean stuck(Cell c) {
+        return wide() && deferrals.stuck(c);
+    }
+
+    /** Since when each body that cannot walk out of where it stands has been there. */
+    private final Map<String, Long> maroonedSince = new HashMap<>();
+    /** Ticks a body may take to find its way out of a pocket before its share of the work goes to the others. */
+    private static final long OUT_SOON = 200;
+    private long maroonedAt;
+
+    void marooned(String id, boolean is, long tick) {
+        maroonedAt = tick;
+        if (is) maroonedSince.putIfAbsent(id, tick);
+        else maroonedSince.remove(id);
+    }
+
+    /**
+     * The body has been shut in for a while: on a wide site nothing is kept for it. It held the logs that two cells at
+     * the other end of the mansion were short of, and nobody else ever looked at them.
+     */
+    boolean keptIn(String id) {
+        Long since = maroonedSince.get(id);
+        return since != null && maroonedAt - since > OUT_SOON && wide() && maroonedSince.size() < members.size();
+    }
+
+    private boolean awaited(Cell c) {
+        return structure(c) && !stuck(c);
     }
 
     /** An active tower of the crew holds the cell: its scaffold is the tower's, not one to take down. */

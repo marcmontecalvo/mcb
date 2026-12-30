@@ -33,6 +33,9 @@ final class Reclaim {
 
     private record Structure(Set<Cell> cells, double cost) {}
 
+    /** Idle blocks from which on {@link #AT_ONCE} of them come down together. */
+    private static final int MANY = 512, AT_ONCE = 192;
+
     /** Nothing came down for so long: nobody gets to it. */
     private static final int GIVE_UP = 600;
 
@@ -44,9 +47,13 @@ final class Reclaim {
         return !coming.isEmpty();
     }
 
-    /** Takes down what makes up {@code n} blocks for a tower that starts at {@code base} for {@code target}; false when what is idle does not. */
+    /**
+     * Takes down what makes up {@code n} blocks for a tower that starts at {@code base} for {@code target}; false when
+     * what is idle does not, or when none are lacking: a teammate holds enough and puts the tower up.
+     */
     boolean begin(Crew crew, Cell base, Cell target, int n, long tick) {
         if (live()) return true;
+        if (n <= 0) return false;
         List<Structure> idle = new ArrayList<>();
         Set<Zone> open = openZones(crew);
         Set<Cell> held = new HashSet<>(crew.heldScaffolds(tick));
@@ -61,9 +68,13 @@ final class Reclaim {
             idle.add(new Structure(part, cost(crew, base, roots, part.size(), open)));
         }
         idle.sort(CHEAPEST);
+        // On a wide site hundreds of towers stand idle by the time there is none left to build with, and each tower that
+        // goes up lacks a few again: a good part of a bag comes down at once.
+        int standing = idle.stream().mapToInt(s -> s.cells().size()).sum();
+        int enough = standing >= MANY ? Math.max(n, AT_ONCE) : n;
         Set<Cell> picked = new HashSet<>();
         for (Structure s : idle) {
-            if (picked.size() >= n) break;
+            if (picked.size() >= enough) break;
             picked.addAll(s.cells());
         }
         if (picked.size() < n) return false;

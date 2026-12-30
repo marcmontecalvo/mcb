@@ -83,7 +83,7 @@ final class Scaffolder {
                 return register(crew, new ScaffoldPlans.Plan(self, target.cell(), cells, ScaffoldPlans.Kind.standFor(crew, target),
                     ScaffoldPlans.ITEM, target.kind() == BuildTask.Kind.FILL), tick);
             }
-            if (crew.fallen.open(tick)) return false; // some of it lies about: picked up first
+            if (crew.fallen.open(tick) || crew.scaffolding.reclaiming()) return false; // some of it lies about or is on its way down: that first
             if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
             if (Pillars.plan(crew, self, feet, target, inv, tick)) return true;
             lacks(crew, cells.size());

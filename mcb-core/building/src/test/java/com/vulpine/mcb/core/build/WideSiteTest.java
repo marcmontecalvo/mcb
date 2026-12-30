@@ -154,4 +154,95 @@ class WideSiteTest {
             assertTrue(!ReachWork.SCAFFOLD.equals(w.state(new Cell(x, y, z))), "the tower comes down again");
         }
     }
+
+    private static final String LOG = "minecraft:oak_log[axis=y]", OBSIDIAN = "minecraft:obsidian";
+
+    /** A block at each end, so that the site is wide, and nothing but it between them. */
+    private static Map<Cell, String> ends() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(new Cell(-45, 65, 0), STONE);
+        cells.put(new Cell(45, 65, 0), STONE);
+        return cells;
+    }
+
+    /** The walls, floor and ceiling of a room 5 by 5 by 5 from {@code low} up. */
+    private static void shell(Map<Cell, String> into, Cell low, String state) {
+        for (int x = 0; x < 5; x++) for (int y = 0; y < 5; y++) for (int z = 0; z < 5; z++) {
+            if (x == 0 || x == 4 || y == 0 || y == 4 || z == 0 || z == 4) into.put(low.offset(x, y, z), state);
+        }
+    }
+
+    @Test
+    void aBodyDigsInToAPostThatHangsInAClosedRoomAndLeavesTheRoomClosed() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        shell(cells, new Cell(0, 65, 0), STONE);
+        cells.forEach(w::set);
+        Cell post = new Cell(2, 68, 2); // under the ceiling: it is clicked on from below
+        cells.put(post, LOG);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-6, 65, i), Map.of("minecraft:oak_log", 1, STONE, 8, "minecraft:dirt", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertTrue(b.sim.bodies().stream().allMatch(x -> new Egress(b.job.crew()).out(x.feet())), "and nobody is left inside");
+    }
+
+    @Test
+    void theOtherEndOfTheSiteDoesNotWaitForACellNobodyGetsTo() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        shell(cells, new Cell(-40, 65, 0), OBSIDIAN); // nobody has a pickaxe for it
+        cells.forEach(w::set);
+        cells.put(new Cell(-38, 66, 2), STONE);
+        Cell shelf = new Cell(40, 65, 5);
+        cells.put(shelf, "minecraft:bookshelf");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-30, 65, i), Map.of("minecraft:bookshelf", 1, STONE, 8));
+        b.start();
+        b.run(j -> "minecraft:bookshelf".equals(w.state(shelf)), 6000);
+        assertEquals("minecraft:bookshelf", w.state(shelf), String.valueOf(b.job.snapshot()));
+    }
+
+    /** A cube at each end with its middle missing: a block comes out of both at the same time. */
+    @Test
+    void closedInCellsAtBothEndsAreOpenedTogether() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        List<Cell> middles = List.of(new Cell(-40, 66, 0), new Cell(40, 66, 0));
+        for (Cell m : middles) for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) cells.put(m.offset(x, y, z), STONE);
+        cells.forEach((c, state) -> { if (!middles.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("west", new Cell(-36, 65, 0), Map.of(STONE, 4, "minecraft:iron_pickaxe", 1));
+        b.add("east", new Cell(36, 65, 0), Map.of(STONE, 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        int[] most = {0};
+        b.run(j -> {
+            most[0] = Math.max(most[0], j.crew().openings.held().size());
+            return false;
+        }, 4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(2, most[0]);
+    }
+
+    /** Grass turns to dirt under a block: after a restart nobody remembers that it was right once. */
+    @Test
+    void dirtUnderABlockIsRightWhereGrassIsDrawn() {
+        SimWorld w = field(20);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        Cell ground = new Cell(0, 65, 0), open = new Cell(3, 65, 0);
+        cells.put(ground, "minecraft:grass_block[snowy=false]");
+        cells.put(ground.offset(0, 1, 0), STONE);
+        cells.put(open, "minecraft:grass_block[snowy=false]");
+        w.set(ground, "minecraft:dirt");
+        w.set(ground.offset(0, 1, 0), STONE);
+        w.set(open, "minecraft:dirt");
+        BuildBoard board = job(w, cells).crew().board;
+        assertEquals(com.vulpine.mcb.core.build.rules.Verdict.OK, board.verdict(ground));
+        assertEquals(com.vulpine.mcb.core.build.rules.Verdict.BREAK, board.verdict(open));
+        w.set(open.offset(0, 1, 0), STONE);
+        board.onChange(open.offset(0, 1, 0), "minecraft:air", STONE);
+        assertEquals(com.vulpine.mcb.core.build.rules.Verdict.OK, board.verdict(open), "as soon as it is covered");
+    }
 }

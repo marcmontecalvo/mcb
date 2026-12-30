@@ -40,6 +40,9 @@ final class Deferrals {
     /** A missing stance clears when a block this close changes (a new floor to stand on). */
     private static final int NEAR_STANCE = 3;
 
+    /** Found without a stance this often, a cell of the structure holds up none of the details any more. */
+    static final int STUCK = 3;
+
     /** {@code refusals}: for no_stance, why the reach unit found no stand (reason -> candidate cells); empty otherwise. */
     record Deferral(Cell cell, String reason, long since, long until, Map<String, Integer> refusals) {
         Deferral(Cell cell, String reason, long since, long until) {
@@ -59,6 +62,8 @@ final class Deferrals {
     private final Map<Pair, Integer> avoidRepeats = new HashMap<>();
     /** Stands a walk arrived at and missed the cell from: no way to the cell on first miss. */
     private final Set<Pair> misses = new HashSet<>();
+    /** How often each cell was found without a stance, until it is in. */
+    private final Map<Cell, Integer> lost = new HashMap<>();
     private long generation;
 
     /** Counts a failure on the cell; at {@link #TRIES} the cell is deferred (returns true). */
@@ -79,6 +84,7 @@ final class Deferrals {
     }
 
     void noStance(Cell cell, long tick, Map<String, Integer> refusals) {
+        if (!stanceless(cell, tick)) lost.merge(cell, 1, Integer::sum);
         put(new Deferral(cell, NO_STANCE, tick, tick + NO_STANCE_TICKS, Map.copyOf(refusals)));
     }
 
@@ -91,9 +97,19 @@ final class Deferrals {
     void done(Cell cell) {
         failures.remove(cell);
         repeats.remove(cell);
+        lost.remove(cell);
         avoidRepeats.keySet().removeIf(p -> p.cell().equals(cell));
         misses.removeIf(p -> p.cell().equals(cell));
         if (active.remove(cell) != null) generation++;
+    }
+
+    /**
+     * It was looked at {@link #STUCK} times and nobody could stand for it: something may still turn up, but nothing waits
+     * for it. On a wide site some cell or other was always just being looked at again, and the details of the whole house
+     * waited for ten blocks.
+     */
+    boolean stuck(Cell cell) {
+        return lost.getOrDefault(cell, 0) >= STUCK;
     }
 
     /** The cell's stance now exists (a tower or bridge for it stands): look at it again at once. */

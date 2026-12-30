@@ -1,7 +1,9 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
@@ -85,7 +87,7 @@ final class Scout {
     static final int SURVEY_STEP = 16;
 
     /** What to do next. */
-    sealed interface Move permits Walk, Edit, Load, Store, Share, Survey, Idle, Planned {}
+    sealed interface Move permits Walk, Edit, Load, Store, Share, Survey, Idle, Planned, Dig {}
 
     record Walk(Zone zone, WorkReach.Spot spot, List<BuildTask> covers) implements Move {}
 
@@ -101,6 +103,9 @@ final class Scout {
     record Share(Shares.Plan plan) implements Move {}
 
     record Survey(Cell chest) implements Move {}
+
+    /** A walk through some of its own blocks to where {@code target} can be done from ({@link DigIns}). */
+    record Dig(Cell target, Goal goal, WalkRules rules) implements Move {}
 
     /** A scaffold plan was just made: the pool has its cells now, decide again. */
     record Planned() implements Move {}
