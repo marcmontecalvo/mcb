@@ -176,7 +176,10 @@ final class Supplies {
         return assignment;
     }
 
-    /** The body is to do the task: its cell is paid by this body, or costs nothing and lies in its part. */
+    /**
+     * The body is to do the task: its cell is paid by this body, or costs nothing and lies in its part, or on the floor it is
+     * at while the one whose part it is in is at another.
+     */
     boolean mine(Assignment a, BuildTask t, String id) {
         if (t.kind() == BuildTask.Kind.SCAFFOLD) {
             String owner = crew.scaffolding.ownerOf(t.cell());
@@ -185,7 +188,7 @@ final class Supplies {
         Assignment.Due d = a.due(t.cell());
         if (d != null && !t.cost().isEmpty()) return d.body().equals(id);
         String o = owner(t.cell());
-        return o == null || o.equals(id);
+        return o == null || o.equals(id) || crew.wide() && beside(id, t.cell()) && !beside(o, t.cell());
     }
 
     /** Unassigned work can be taken even when its column belongs to someone else. */
