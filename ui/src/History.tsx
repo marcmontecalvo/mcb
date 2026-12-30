@@ -6,6 +6,7 @@ import { buildRow, conversionText, resultRow, type Conversion } from "./forms";
 import { type Build, buildChange, MAX_RUNS, type Run } from "./compare";
 import { CompareBuild, CompareRuns } from "./ComparePanels";
 import { DesignArena } from "./DesignArena";
+import { SavedRuns } from "./SavedRuns";
 import { Scenarios } from "./Scenarios.jsx";
 
 type Rec = Record<string, unknown>;
@@ -91,7 +92,7 @@ function ConvertSchematic() {
 }
 
 export function History() {
-  const [view, setView] = useState<"results" | "scenarios">("results");
+  const [view, setView] = useState<"results" | "saved" | "scenarios">("results");
   const [results, setResults] = useState<Rec[] | null>(null);
   const [builds, setBuilds] = useState<Build[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -137,13 +138,21 @@ export function History() {
           Results & builds
         </Button>
         <Button
+          variant={view === "saved" ? "primary" : "secondary"}
+          onClick={() => setView("saved")}
+        >
+          Saved runs
+        </Button>
+        <Button
           variant={view === "scenarios" ? "primary" : "secondary"}
           onClick={() => setView("scenarios")}
         >
           Scenarios & comparison
         </Button>
       </div>
-      {view === "scenarios" ? (
+      {view === "saved" ? (
+        <SavedRuns />
+      ) : view === "scenarios" ? (
         <Scenarios />
       ) : (
         <>

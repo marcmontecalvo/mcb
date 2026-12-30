@@ -17,6 +17,11 @@ docstring is the precise contract.
 
 **To keep a run's raw logs, cite its run id in a doc.**
 
+A record of every `results/companion/` run stays in the main checkout's `results/run-records/` (one
+JSON file of a few KB per run, never pruned): digest, all cases, all settings, name and note. It is
+written before a prune takes a run's heavy files, and it outlives the worktree the run was made in
+(LAB_OPERATIONS.md "Saved runs"). Records are per computer, not in git.
+
 ### Outside `results/` (`runtime/`)
 
 `prune.plan_runtime` is part of every `sweep` (so of `auto` and the host's start sweep):

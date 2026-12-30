@@ -75,7 +75,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from mclab import recorder, run_digest
+from mclab import recorder, run_digest, run_records
 from mclab.paths import ROOT
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,8 @@ SIDECARS = ("-wal", "-shm", "-journal")
 LEDGER = ("docs", "README.md", "CLAUDE.md")
 SUPERSEDE = ("companion",)  # families kept per build key (plan_superseded)
 SESSIONS = ("companion-host",)  # play logs: no newest-N, only idle sessions
-NEVER = ("stages",)  # the stage library (build_checkpoint.stage_path): not runs
+# not runs: the stage library (build_checkpoint.stage_path), the records of runs
+NEVER = ("stages", "run-records")
 
 
 @dataclass(frozen=True)
@@ -369,7 +370,10 @@ def apply_superseded(verdicts: list[Verdict]) -> tuple[int, list[tuple[str, str]
         if run_digest.may_be_running(v.run):  # it changed since the plan
             kept.append((v.run.name, "written to since the plan"))
             continue
-        if v.verdict == "unknown":  # no build key: no digest to keep
+        if v.verdict == "unknown":  # no build key: no digest, but a record
+            if run_records.keep(v.run) is None:
+                kept.append((v.run.name, "no record of it could be written"))
+                continue
             freed += _delete(v.actions)
             continue
         try:
@@ -382,6 +386,7 @@ def apply_superseded(verdicts: list[Verdict]) -> tuple[int, list[tuple[str, str]
                 (v.run.name, f"digest incomplete: {digest.get('analysis_error')}")
             )
             continue
+        run_records.keep(v.run)  # with the digest just written
         freed += _delete(v.actions)
     return freed, kept
 
