@@ -42,6 +42,7 @@ decision out every tick, because a critical hit or a bow release cannot wait for
 | Which target an ordered fight takes next | `TargetPicker`, `Pursuit`, `FoeWeights`, `Tally` |
 | Food and potions | `UsePicker`, `Medic`, `Marks` |
 | Getting away: pearls, gliding, digging in | `Pearls`, `Glides`, `Burrow` |
+| Closing in on a far foe with a Riptide trident | `Surge` (which throw hits), `Surger` (when to draw and let go), both in the route unit |
 | Room for a mace smash | `Scene` |
 | What a team agrees on by itself | `Squad`, `TeamBook`, `MatchView` |
 | Team orders and boss fights | `Directive`, `BossPlan` |

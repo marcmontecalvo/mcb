@@ -25,6 +25,12 @@ public final class LabKitTest {
         check(LabKit.randomTicks(JsonParser.parseString("{\"random_ticks\":3000}").getAsJsonObject()) == 3000, "random_ticks kept");
         rejects(() -> LabKit.randomTicks(JsonParser.parseString("{\"random_ticks\":-1}").getAsJsonObject()), "invalid_random_ticks");
         rejects(() -> LabKit.randomTicks(JsonParser.parseString("{\"random_ticks\":4097}").getAsJsonObject()), "invalid_random_ticks");
+        check(LabKit.held(plain) == null, "empty hands");
+        check(LabKit.held(JsonParser.parseString("{\"held\":\"minecraft:bow\"}").getAsJsonObject()).equals("minecraft:bow"), "a bow in hand");
+        rejects(() -> LabKit.held(JsonParser.parseString("{\"held\":\"\"}").getAsJsonObject()), "unknown_item");
+        check(LabKit.rain(plain) == null, "no rain: the weather stays");
+        check(LabKit.rain(JsonParser.parseString("{\"rain\":true}").getAsJsonObject()), "rain on");
+        check(!LabKit.rain(JsonParser.parseString("{\"rain\":false}").getAsJsonObject()), "rain off");
         var probes = LabKit.probeOffsets(JsonParser.parseString("[[1,-10,2],[0,3,-5]]").getAsJsonArray());
         check(probes.size() == 2 && probes.get(0)[1] == -10 && probes.get(1)[2] == -5, "probe offsets in order");
         rejects(() -> LabKit.probeOffsets(JsonParser.parseString("[[1,2]]").getAsJsonArray()), "invalid_probe");

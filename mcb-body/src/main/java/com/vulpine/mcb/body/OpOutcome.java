@@ -77,7 +77,7 @@ final class OpOutcome {
     private static Map<String, Integer> moves(Map<String, Object> data) {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
         for (String key : new String[] {"lunges", "lunges_held", "launches", "dives", "riptides", "throws", "throw_returns", "smashes", "smash_damage",
-                "pack_ticks", "leaps", "kite_turns", "crowd_ticks", "crowd_swings"}) {
+                "pack_ticks", "leaps", "kite_turns", "surges", "crowd_ticks", "crowd_swings"}) {
             int n = (int) Math.round(num(data.get(key), 0).doubleValue());
             if (n > 0) out.put(key, n);
         }

@@ -85,6 +85,19 @@ final class LabKit {
         return n;
     }
 
+    /** {@code rain}: whether it rains from now on, at full strength at once; absent leaves the weather as it is. */
+    static Boolean rain(JsonObject request) {
+        return request.has("rain") ? (Boolean) request.get("rain").getAsBoolean() : null;
+    }
+
+    /** {@code held}: the item id a summoned mob has in its hand, null for none. */
+    static String held(JsonObject entry) {
+        if (!entry.has("held")) return null;
+        String item = entry.get("held").getAsString();
+        if (item.isEmpty() || Identifier.tryParse(KeyedItems.id(item)) == null) throw new IllegalArgumentException("unknown_item");
+        return item;
+    }
+
     /** {@code bare: true}: the subject starts from a bare body (see {@link #strip}) before the rest of the kit is laid. */
     static boolean bare(JsonObject request) {
         return request.has("bare") && request.get("bare").getAsBoolean();
@@ -258,6 +271,11 @@ final class LabKit {
         var level = server.overworld();
         var pace = randomTicks(request);
         if (pace != null) server.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.RANDOM_TICK_SPEED, pace, server);
+        var rain = rain(request);
+        if (rain != null) {
+            level.getWeatherData().setRaining(rain);
+            level.setRainLevel(rain ? 1 : 0);
+        }
         BlockPos here = player.blockPosition();
         int[] o = origin(request, here.getX(), here.getY(), here.getZ());
         BlockPos feet = new BlockPos(o[0], o[1], o[2]);
@@ -377,6 +395,9 @@ final class LabKit {
                 mob.setPersistenceRequired();
                 // "awake": true keeps its AI, a foe that walks at the body and fights back (a check of a move against a live mob)
                 if (!(entry.has("awake") && entry.get("awake").getAsBoolean())) mob.setNoAi(true);
+                // a summoned mob comes with empty hands: "held" is the bow or axe the game would have spawned it with
+                String held = held(entry);
+                if (held != null) mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, KeyedItems.stack(held, 1, level.registryAccess()));
                 if (entry.has("baby") && entry.get("baby").getAsBoolean() && mob instanceof net.minecraft.world.entity.AgeableMob ageable) ageable.setAge(-24000);
             }
             level.addFreshEntity(entity);
