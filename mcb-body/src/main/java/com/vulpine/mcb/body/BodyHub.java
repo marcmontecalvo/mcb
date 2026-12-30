@@ -149,6 +149,8 @@ public final class BodyHub implements AutoCloseable {
         var gates = Gates.of(portals, worlds::feed).with(new Gates.Yard(worlds::feed, builds::create, worlds::portals));
         jobHub.register(PortalJob.KIND, PortalJob.factory(players, places, gates));
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places, gates));
+        jobHub.register(com.vulpine.mcb.core.companion.GiveJob.KIND,
+                com.vulpine.mcb.core.companion.GiveJob.factory(players, places, gates, GamePack.vanilla()::tag));
         jobHub.register(FollowJob.KIND, FollowJob.factory(players, gates));
         jobHub.register(FollowJob.GUARD, FollowJob.guards(players, places, gates));
         var jobBodies = this.jobBodies = new JobBodies();
@@ -857,6 +859,8 @@ public final class BodyHub implements AutoCloseable {
 
     PlaceBook places() { return places; }
 
+    CompanionTender tender() { return tender; }
+
     /** A companion's body became ready: where it stands is its home when it has none in this dimension yet. */
     void appeared(BodyRuntime engine, String dimension, com.vulpine.mcb.core.world.Cell feet) {
         if (bodies.companions().contains(engine.bodyId())) PlaceOps.recordHome(places, engine.bodyId(), dimension, feet);
@@ -892,6 +896,22 @@ public final class BodyHub implements AutoCloseable {
     BodyRuntime companion(String name) {
         var body = bodyNamed(name);
         return body != null && companion(body) ? body : null;
+    }
+
+    /** What the companions carry, by item, for a command's tab completion. */
+    static List<String> carriedNames() {
+        var hub = active;
+        return hub == null ? List.of() : hub.companionsHere().stream().map(hub::companion).filter(java.util.Objects::nonNull)
+                .flatMap(body -> BodyLook.counts(body.snapshot().get("body") instanceof Map<?, ?> state ? state.get("inventory") : null).keySet().stream())
+                .map(item -> item.replaceFirst("^minecraft:", "")).distinct().sorted().toList();
+    }
+
+    /** The places the companions know, for a command's tab completion. */
+    static List<String> placeNames() {
+        var hub = active;
+        return hub == null ? List.of() : hub.companionsHere().stream().map(hub::companion).filter(java.util.Objects::nonNull)
+                .flatMap(body -> hub.places.listAll(body.bodyId(), com.vulpine.mcb.core.companion.CompanionBook.OVERWORLD).stream())
+                .map(PlaceBook.Place::name).distinct().sorted().toList();
     }
 
     /** The companions' names, for a command's tab completion. */

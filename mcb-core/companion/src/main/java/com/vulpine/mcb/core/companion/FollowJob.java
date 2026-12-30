@@ -240,7 +240,7 @@ public final class FollowJob implements Job {
             case "following" -> Math.round(f.gap) + " blocks from " + target.name() + (target.seen() ? "" : " (out of sight)")
                 + (f.walker.walking() || f.reason.isEmpty() ? "" : ", no way there yet (" + f.reason + ")");
             case "waiting" -> "near " + target.name();
-            default -> "where " + target.name() + " was";
+            default -> "where " + target.name() + " was" + (target.online() ? "" : " (offline)");
         };
     }
 
