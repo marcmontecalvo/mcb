@@ -31,6 +31,7 @@ import com.vulpine.mcb.core.world.WorldFeed;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,6 +62,8 @@ public final class GuardLayer {
     public static final double BASE_EXTENT = 16;
     /** A mob's eyes are this far up its height: the game's default ({@code EntityDimensions.eyeHeight}). */
     static final double MOB_EYE = 0.85;
+    /** So many of the hostiles still around are told as a defence ends. */
+    private static final int LEFT = 3;
 
     /** Where a body's base is and what is stocked there. */
     public interface Bases {
@@ -279,8 +282,9 @@ public final class GuardLayer {
             between = false;
             GuardAction next = decide(body, s, tick);
             if (next.kind() == Kind.NONE) {
+                List<Map<String, Object>> left = left(body, s, tick);
                 defender.forgetDefence();
-                end(body.id(), s, "clear");
+                end(body.id(), s, "clear", left);
                 return false;
             }
             step(next, tick);
@@ -357,11 +361,29 @@ public final class GuardLayer {
         events.emit(id, "defense_step", step);
     }
 
+    /** The hostiles still around as a defence ends, nearest first: what the log needs to tell a won fight from one let go. */
+    private List<Map<String, Object>> left(Body body, State s, long tick) {
+        Pose pose = body.pose();
+        Point at = new Point(pose.x(), pose.y(), pose.z());
+        List<Entity> all = new ArrayList<>(feeds.apply(body).entities().near(pose.x(), pose.y(), pose.z(), Guard.FIGHT_RADIUS_MAX));
+        Set<String> visible = new HashSet<>();
+        for (Entity e : inSight(body, all)) visible.add(e.uuid());
+        Set<String> fought = s.defender.foughtFoes(tick);
+        return sightings(all).stream().filter(Sighting::hostile).sorted(Comparator.comparingDouble(e -> e.at().dist(at))).limit(LEFT)
+            .map(e -> Map.<String, Object>of("type", e.type(), "distance", round(e.at().dist(at)),
+                "seen", visible.contains(e.uuid()), "fought", fought.contains(e.uuid()))).toList();
+    }
+
     private void end(String id, State s, String how) {
+        end(id, s, how, List.of());
+    }
+
+    private void end(String id, State s, String how, List<Map<String, Object>> left) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("end", how);
         data.put("steps", s.steps);
         data.put("job", s.job);
+        if (!left.isEmpty()) data.put("left", left);
         events.emit(id, "defense_end", data);
         s.defence = null;
         s.kind = null;
@@ -434,7 +456,7 @@ public final class GuardLayer {
 
     /** How far to look: what bears on the body itself, and all that is near its ward. */
     private double sense(Body body, DefensePolicy policy) {
-        double own = Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Guard.ARCHER_RANGE);
+        double own = Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Math.max(Guard.ARCHER_RANGE, Guard.FOUGHT_RANGE));
         Pose pose = body.pose();
         return hub.ward(body.id()).map(w -> new Point(w.x(), w.y(), w.z()).dist(new Point(pose.x(), pose.y(), pose.z())) + policy.threatRadius())
             .filter(d -> d > own && d <= Target.SIGHT).orElse(own);

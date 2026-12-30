@@ -2125,7 +2125,21 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 
 - **It charges, runs off and charges again.** Jabbing in the crowd took three zombies 17 seconds; the passes take six, unhurt.
 - **It does not run from archers.** They shoot it in the back. It stays on them and jumps at the touch.
+- **It steps back from an archer that is too near, and does not jab it.** Jabs held it for 35 ticks at a time, 1.7 damage each, with two archers shooting.
+- **At its health floor it finishes the last archer** when one charge does it. Running, it was shot in the back at that archer's last 2 health.
 - **It hands no fight to the bow that it wins itself.** With both, mobs that press in get the spear, archers the bow.
+- **It holds the point up until a touch would hurt.** The game's own contacts were logged: 24 of 56 at two skeletons came too slow and spent the charge.
+- **No sidestep before an arrow.** Tried as a skeleton's bow came to full draw: 23 of 25 won with it and 21 of 25 without, arrow damage 11.7 and
+  12.7 with a spread of 3.9. That is no clear gain, so it was taken out.
+- **Several fast mobs are hit at a sprint and run from** (`PushPass`), with a sword or axe. A plain hit holds one off for less time than a sword takes to charge.
+- **A mob just fought is a threat to 22 blocks, not 12.** Otherwise the bot's own run ended the fight with a vindicator 14 blocks off, and at a limit
+  of 16 with one 18 off. Past that it is let go, as a zombie lost at 24 blocks is.
+- **A run off begins on the ground.** A jump from a standstill keeps that slow pace for its whole length. Three or four steps first take the bot about
+  a third of a block farther by the time a sword is charged, and that is the room a second vindicator had closed.
+- **A charged sword or axe lets a fast mob take the last steps.** Running into the blow left the body sliding toward the ones beside it: among three side
+  by side the nearest then came within 2.1 blocks, and two blows of 7.7 landed in some fights. From a stand it is 2.4 or more.
+- **A run bends round a mob that falls behind, but not with two at the heels** (a spear: not with three). Bending always, a sword or axe was hit in
+  4 of 23 fights against three; bending never, a spear left the third alive in 4 of 10.
 - **A body reports its real move to the game**, for all of them: a spear's damage, and whether a sword sweeps, hang on it.
 
 ## The Nether (December 30)

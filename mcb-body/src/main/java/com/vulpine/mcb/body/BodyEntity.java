@@ -71,8 +71,11 @@ final class BodyEntity {
 
     /** Whether a mob of a kind that is left be until it is wronged is after a player, a body or a person. */
     static boolean angry(Entity e) {
-        return e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() instanceof net.minecraft.world.entity.player.Player
-                && Hostiles.WHEN_ANGRY.contains(typeId(e));
+        return afterPlayer(e) && Hostiles.WHEN_ANGRY.contains(typeId(e));
+    }
+
+    static boolean afterPlayer(Entity e) {
+        return e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() instanceof net.minecraft.world.entity.player.Player;
     }
 
     static boolean hostile(Entity e) { return Hostiles.isHostile(typeId(e)) || angry(e); }
@@ -556,7 +559,7 @@ final class BodyEntity {
             ticks++;
             forward = 0; jump = false; sprint = false;
             account(player);
-            String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks(),
+            String end = FightLogic.endReason(player.getHealth(), finishesCharge(player) ? 0 : params.floor(), ticks, params.maxTicks(),
                     flying != null || WindLogic.lifted(smashing == Smash.LAUNCH, smashing == Smash.AIR, launch) || finishesDraw(player));
             if (end != null) return end;
             var candidates = new java.util.ArrayList<FightLogic.Mob>();
@@ -623,6 +626,7 @@ final class BodyEntity {
             if (dodgeFangs(player)) return null;
             if (sweepCrowd(player, target)) return null;
             if (lancePass(player, target)) return null;
+            if (pushPass(player, target)) return null;
             switch (tactic.style()) {
                 case "snipe" -> {
                     if (brace(player)) return null;
@@ -942,22 +946,21 @@ final class BodyEntity {
             if (hit) hits += cut;
             int window = kinetic.damageConditions().map(KineticWeapon.Condition::maxDurationTicks).orElse(0);
             int held = using ? player.getTicksUsingItem() : 0;
-            double eye = Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
-            if (player.onGround() && (ticks - passAt >= KITE_LOOK || passWay < 0)) {
-                var foes = near.stream().map(e -> new double[] {e.getX(), e.getZ()}).toList();
-                passWay = Kite.way(player.getX(), player.getZ(), foes, EscapeLogic.DX, EscapeLogic.DZ, leashed(player), passWay);
-                passAt = ticks;
-            }
+            double eye = shooter ? alongTo(player, nearest) : Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
+            lookAway(player, together(player, 2));
             Vec3 to = nearest.position().subtract(player.position()).multiply(1, 0, 1).normalize();
             // what the game will find as this tick runs: the body where it stands now, the spear a tick on
             if (!nearest.getUUID().equals(passTouched)) { passTouched = nearest.getUUID(); passTouch = -100; }
             int cooling = passTouch + kinetic.contactCooldownTicks() - ticks;
-            if (using && held >= kinetic.delayTicks() && eye <= LancePass.REACH && cooling <= 0 && was != LancePass.Move.RUN) passTouch = ticks;
             double fast = kinetic.damageConditions().map(KineticWeapon.Condition::minRelativeSpeed).orElse(0f) / 20;
             double coming = -nearest.getKnownSpeed().dot(to);
             var view = new LancePass.View(was, eye, player.getKnownSpeed().dot(to), coming, pace,
-                    player.onGround(), Math.max(0, Math.max(kinetic.delayTicks() - held, cooling)), fast, hit, passWay >= 0);
+                    player.onGround(), Math.max(0, Math.max(kinetic.delayTicks() - held, cooling)), fast, hit,
+                    shooter ? !player.onGround() || stepCode(player, -to.x, -to.z) == 1 : passWay >= 0);
             pass = shooter ? LancePass.decideShooter(view) : LancePass.decide(view);
+            boolean low = !shooter || LancePass.low(view);
+            if (using && low && held >= kinetic.delayTicks() && cooling <= 0 && LancePass.touches(eye, view.speed())
+                    && (pass == LancePass.Move.CHARGE || pass == LancePass.Move.WAIT)) passTouch = ticks;
             lanceMoves.merge("pass_" + pass.name().toLowerCase(), 1, Integer::sum);
             air = null;
             noPathSince = -1;
@@ -972,6 +975,13 @@ final class BodyEntity {
             if (!using) useHeld(player);
             if (pass == LancePass.Move.WAIT) {
                 aimLevel(player, nearest);
+                if (!low) player.setXRot(POINT_UP);
+                return true;
+            }
+            if (pass == LancePass.Move.BACK) {
+                aimLevel(player, nearest);
+                walk(player, nearest, -1);
+                player.setXRot(POINT_UP);
                 return true;
             }
             if (pass == LancePass.Move.CHARGE) {
@@ -980,17 +990,94 @@ final class BodyEntity {
                 else forward = 1;  // in the hop: on along the look
                 sprint = true;
                 if (shooter && forward > 0 && player.onGround() && LancePass.leap(view)) jump = true;
+                if (!low) player.setXRot(POINT_UP);
                 return true;
             }
+            runOff(player, pace);
+            return true;
+        }
+
+        /**
+         * The gap to a mob's box along the level line to its middle, the way the spear points. A box met at an angle is
+         * farther off that way than its nearest corner, and a jump measured to the corner fell short (traced).
+         */
+        private static double alongTo(ServerPlayer player, LivingEntity target) {
+            var box = target.getBoundingBox();
+            Vec3 eye = player.getEyePosition();
+            Vec3 at = new Vec3(target.getX(), Math.clamp(eye.y, box.minY + .2, Math.max(box.minY + .2, box.maxY - .2)), target.getZ());
+            return box.clip(eye, at).map(eye::distanceTo).orElseGet(() -> Math.sqrt(box.distanceToSqr(eye)));
+        }
+
+        /** The look's tilt with the spear held up over everybody's head (LancePass.low). */
+        private static final float POINT_UP = -80;
+
+        /** The way off from everybody near, looked at anew every few ticks. */
+        private void lookAway(ServerPlayer player, Kite.Ground ground) {
+            if (!player.onGround() || ticks - passAt < KITE_LOOK && passWay >= 0) return;
+            var foes = near.stream().map(e -> new double[] {e.getX(), e.getZ()}).toList();
+            passWay = Kite.way(player.getX(), player.getZ(), foes, EscapeLogic.DX, EscapeLogic.DZ, ground, passWay);
+            passAt = ticks;
+        }
+
+        /** One tick of the run along that way; `pace`: the fastest one behind. */
+        private void runOff(ServerPlayer player, double pace) {
             chase = null;
             forward = 1;
             sprint = true;
-            if (!player.onGround()) return true;
+            if (!player.onGround()) {
+                // a blow struck in a hop left the look on its mob: the push of the rest of the hop would be toward it
+                if (passWay >= 0) BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[passWay], EscapeLogic.DZ[passWay]), 0);
+                else forward = 0;
+                return;
+            }
             int way = passWay;
             var steer = EscapeTask.turn(player, EscapeTask.look(pose(player), geometry(player), safe -> way >= 0 && safe[way] ? way : -1));
-            if (steer.heading() < 0) { passWay = -1; forward = 0; return true; }
+            if (steer.heading() < 0) { passWay = -1; forward = 0; return; }
             sprint = steer.sprint();
-            jump = steer.jump() && (LancePass.leaps(pace) || stepCode(player, EscapeLogic.DX[way], EscapeLogic.DZ[way]) == 2);
+            var move = player.getKnownSpeed();
+            double dx = EscapeLogic.DX[way], dz = EscapeLogic.DZ[way], along = (move.x * dx + move.z * dz) / Math.hypot(dx, dz);
+            jump = steer.jump() && (LancePass.leaps(pace) && PushPass.hops(along) || stepCode(player, dx, dz) == 2);
+        }
+
+        /** Ticks per move of the fight with several fast mobs, for the result. */
+        private final Map<String, Integer> pushMoves = new java.util.TreeMap<>();
+
+        /**
+         * Several mobs as fast as the body: hit the nearest at a sprint, run while the weapon charges, turn (PushPass). True
+         * while it does; a creeper near, a player, and a body that cannot sprint are not for it.
+         */
+        private boolean pushPass(ServerPlayer player, LivingEntity target) {
+            if (!"melee".equals(tactic.style()) || flying != null || player.isInWater() || player.isPassenger()
+                    || !EscapeLogic.sprint(player.getFoodData().getFoodLevel())
+                    || target instanceof net.minecraft.world.entity.player.Player) return false;
+            LivingEntity nearest = null;
+            var paces = new java.util.ArrayList<Double>();
+            for (var e : near) {
+                double d = player.distanceTo(e);
+                if (e instanceof net.minecraft.world.entity.monster.Creeper && d <= CrowdLogic.KEEP) return false;
+                if (d > PushPass.NEAR || !Profiles.presses(typeId(e)) || !swings(e) || Math.abs(e.getY() - player.getY()) > 2) continue;
+                double speed = e.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+                paces.add(speed * speed / (1 - CritForecast.GROUND_DRAG));
+                nearest = nearer(player, nearest, e);
+            }
+            if (!PushPass.fits(paces) || biting(player) != null) return false;
+            holdWeapon(player, params.weapon());
+            lowerShield(player);
+            lookAway(player, together(player, 1));
+            double pace = java.util.Collections.max(paces);
+            float scale = player.getAttackStrengthScale(0.5f);
+            double eye = Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
+            double coming = -nearest.getKnownSpeed().dot(nearest.position().subtract(player.position()).multiply(1, 0, 1).normalize());
+            var move = PushPass.decide(new PushPass.View(eye, pace, coming, scale > CombatLogic.STRONG ? 0 : ticksToFull(player, scale),
+                    inReach(player, nearest), passWay >= 0));
+            pushMoves.merge(move.name().toLowerCase(), 1, Integer::sum);
+            air = null;
+            leaping = false;
+            noPathSince = -1;
+            if (move == PushPass.Move.RUN) { runOff(player, pace); return true; }
+            aim(player, nearest);
+            if (move == PushPass.Move.STRIKE) { player.setSprinting(true); strike(player, nearest); }
+            else if (move == PushPass.Move.MEET) { approach(player, nearest); sprint = true; }
             return true;
         }
 
@@ -1000,6 +1087,26 @@ final class BodyEntity {
             int bx = (int) Math.floor(player.getX()), bz = (int) Math.floor(player.getZ());
             return (x, z, h) -> FightLogic.withinLeash(params.anchor(), params.leash(), bx + x + EscapeLogic.DX[h], player.getY(),
                     bz + z + EscapeLogic.DZ[h]) && ground.open(x, z, h);
+        }
+
+        /**
+         * The leashed ground, shut where the run would leave a mob behind that fights hand to hand ({@link PushPass#keeps}).
+         * With more than {@code heels} at its heels the body has no room to bend. A sword or axe strikes from three blocks:
+         * with two there it was hit in 4 of 23 fights that did (traced). A spear keeps them farther off.
+         */
+        private Kite.Ground together(ServerPlayer player, int heels) {
+            var ground = leashed(player);
+            double px = player.getX(), pz = player.getZ();
+            var pressing = near.stream().filter(e -> Profiles.presses(typeId(e)) && swings(e)).toList();
+            var behind = pressing.stream().filter(e -> player.distanceTo(e) >= PushPass.BEHIND).toList();
+            if (behind.isEmpty() || pressing.size() - behind.size() > heels) return ground;
+            return (x, z, h) -> {
+                double toX = px + x + EscapeLogic.DX[h], toZ = pz + z + EscapeLogic.DZ[h];
+                for (var e : behind)
+                    if (!PushPass.keeps(Math.hypot(e.getX() - px - x, e.getZ() - pz - z), Math.hypot(e.getX() - toX, e.getZ() - toZ),
+                            Math.hypot(EscapeLogic.DX[h], EscapeLogic.DZ[h]))) return false;
+                return ground.open(x, z, h);
+            };
         }
 
         /** One step back from the crowd, facing it; with no way open the body stands. */
@@ -2136,6 +2243,14 @@ final class BodyEntity {
             return true;
         }
 
+        /** A charge at the last archer that will kill it is made before the body leaves for its health ({@link LancePass#finishes}). */
+        private boolean finishesCharge(ServerPlayer player) {
+            if (pass == null || near.size() != 1) return false;
+            var last = near.get(0);
+            return last.isAlive() && !Profiles.presses(typeId(last)) && player.hasLineOfSight(last)
+                    && LancePass.finishes(near.size(), last.getHealth(), alongTo(player, last));
+        }
+
         /** A draw begun is let go before the time is up counts: a second's work, and the next order starts with it anyway. */
         private boolean finishesDraw(ServerPlayer player) {
             return player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
@@ -2288,6 +2403,7 @@ final class BodyEntity {
             if (crowdTicks > 0) { out.put("crowd_ticks", crowdTicks); out.put("crowd_swings", crowdSwings); }
             pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
+            if (!pushMoves.isEmpty()) out.put("push", new LinkedHashMap<>(pushMoves));
             if (tridentThrows > 0) { out.put("throws", tridentThrows); out.put("throw_returns", tridentReturns); }
             if (lunges > 0 || lungesHeld > 0) { out.put("lunges", lunges); out.put("lunges_held", lungesHeld); }
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);

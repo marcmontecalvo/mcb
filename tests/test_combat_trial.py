@@ -260,6 +260,20 @@ def test_a_trial_row_and_its_cell_carry_the_armor_worn():
     assert ct.summary([out])["sword+armor/zombie"]["armor"] == 15
 
 
+def test_a_defence_that_ended_early_says_who_was_left():
+    clock = FakeClock()
+    left = [{"type": "minecraft:vindicator", "distance": 17.2, "seen": True}]
+    client = FakeClient(clock, feed=[
+        (1.0, _event(1, "defense", action="fight", reason="fighting the vindicator")),
+        (3.0, _event(2, "defense_step", action="fight", ok=True, kills=1)),
+        (3.1, _event(3, "defense_end", end="clear", steps=1, job=None, left=left)),
+    ])  # fmt: skip
+
+    out = ct.run_one(client, "spear", "vindicator*2", timeout=60, clock=clock)
+
+    assert out["end"] == "defense_clear" and out["left"] == left
+
+
 def test_a_hostile_trial_ends_with_the_defence_when_nothing_is_killed():
     clock = FakeClock()
     client = FakeClient(clock, feed=[

@@ -129,7 +129,9 @@ public final class AttackJob implements Job {
     static final double HOLD_RETURN = 12;
     static final double FLANK_MIN_DIST = 6;
     static final double FLANK_OFFSET = 5.0;
-    /** How far the body sees entities (its sensor). */
+    /** How far off a mob is found that the owner said to attack. */
+    static final double SIGHT = com.vulpine.mcb.core.companion.Target.SIGHT;
+    /** How near everything counts that has a part in the fight. */
     static final double SENSE_RADIUS = 8;
     /** A roster person this close to an entity of no body is that entity. */
     static final double NAME_RADIUS = 1.5;
@@ -570,7 +572,9 @@ public final class AttackJob implements Job {
         Point here = new Point(pose.x(), pose.y(), pose.z());
         List<Entity> seen = sensed(pose);
         List<Person> people = playerTarget ? roster.get() : null;
-        Look view = new Look(here, sightings(seen, people));
+        // a mob named by the owner, or any hostile one, is looked for as far as one is seen; a boss has its own sight
+        boolean afar = arena == null && !playerTarget && !boss;
+        Look view = new Look(here, sightings(afar ? sensed(pose, SIGHT) : seen, people));
         Directive directive = team.directive(me);
         MatchView match = null;
         TargetPicker.Pick pick;
@@ -1285,8 +1289,12 @@ public final class AttackJob implements Job {
     }
 
     private List<Entity> sensed(Pose pose) {
+        return sensed(pose, boss ? BossPlan.sight(mobTarget) : SENSE_RADIUS);
+    }
+
+    private List<Entity> sensed(Pose pose, double radius) {
         List<Entity> out = new ArrayList<>();
-        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BossPlan.sight(mobTarget) : SENSE_RADIUS)) {
+        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), radius)) {
             if (!body.id().equals(e.bodyId())) out.add(e);
         }
         return out;

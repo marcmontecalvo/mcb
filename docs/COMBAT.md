@@ -94,16 +94,19 @@ With a sword or axe beside it, a spear only opens the fight. Alone it is the wea
 
 - **Against mobs that press in:** charge, run off from all of them, turn, and charge again. A charge hurts only when the spear
   comes on fast enough (4.6 blocks a second between the two), and a slow touch uses up the half second in which no other
-  counts. So the bot turns only where its run-up makes the first touch a good one.
+  counts. So the bot turns only where its run-up makes the first touch a good one. A moving body reaches on by the length
+  of its last move, and what the spear touches before it is ready does not count at all.
 - **Against archers:** no running off, arrows are faster. The bot stays on them. One that backs off is a little too quick for
-  a run, so the bot jumps right at the touch: the first tick of a sprint jump is the fastest there is.
-- **Too near for either:** it jabs.
+  a run, so the bot jumps right at the touch: the first tick of a sprint jump is the fastest there is. Until it is fast
+  enough to hurt, it holds the point up over their heads (`LancePass.low`), so no slow touch spends the charge. The gap is
+  measured along the spear (`alongTo`): a mob met at an angle is farther off that way than its nearest corner.
+- **An archer too near for that:** a few steps back with the spear held out, to 3.4 blocks, then the jump. It jabs only with
+  a wall behind it: a jab does a fifth of a charge's damage.
+- **Hurt down to its floor,** it still makes the charge that kills the last archer (`LancePass.finishes`).
 - With a creeper near, against a player, in water, or too hungry to sprint, the older charge (`LanceLogic`) does it.
 
 With a bow as well, the bow takes the archers and the spear takes what presses in. An archer that comes within four blocks
 is stabbed, from the spear's own reach.
-
-Two skeletons at once still beat a lone iron spear more often than not on hard. A bow or a sword wins that.
 
 ## Shields and armor
 
@@ -137,6 +140,27 @@ With two or more melee mobs on it, a bot that carries a sword stops hopping for 
 still for a sweep that hits everything beside the target. It leaves this again when fewer than two are near. It does not
 do so against players, in a hunt, while kiting or with a creeper close by. Sweeping Edge matters here: at level III each
 other mob takes three quarters of the blow.
+
+Mobs that walk as fast as a player runs, such as vindicators, are not shaken off by stepping back, and in a duel with one
+the other walks up and hits. Against two or more of them (`PushPass`) a bot with a sword or axe hits the nearest at a
+sprint, which throws it about three blocks back, runs from them all while the weapon charges, turns, and hits whoever is
+nearest then. Not against players, with a creeper close by, in water, or too hungry to sprint.
+
+Mobs that come side by side are the hard case: the one that was not hit is right behind as the run begins. So the bot runs
+its first few steps on the ground and jumps once it is up to speed (`PushPass.hops`), since a hop keeps the pace it begins
+with. After a blow struck in the air it turns its look back along the way it runs, or the rest of the hop would push it
+toward the mobs. With the weapon charged it goes to meet them, but stops 4.5 blocks from one that comes on
+(`PushPass.LET_COME`) and lets it walk into the blow: a body at a run slides on toward the ones beside it.
+
+A long run leaves the slower ones behind, and a vindicator gives up at 12 blocks and stays there alive. So with one at its
+heels, or with a spear two, the run bends round whoever is 8 blocks off or more, half a turn from straight away
+(`PushPass.keeps`).
+
+These runs can take the bot more than the usual 12 blocks (the threat radius) from a mob it is fighting. A mob that fights
+hand to hand or with a bow and was near in a fight in the last 30 seconds therefore counts as a threat out to 22 blocks
+(`Guard.FOUGHT_RANGE`), so the fight is not called over with one still coming. One that came up while the fight went on
+counts too (`Defender.joined`). The `defense_end` event names up to three hostile mobs still around (`left`: type, distance,
+in sight or not, fought or not), and so does the record of a combat trial.
 
 ## Food and potions
 
@@ -245,6 +269,11 @@ and with the other bot ordered first in half of them. December 29, 2026, iron ar
   sight for five seconds ends the fight.
 - Each one is a `fireball_sent_back` event: from whom, from how far, and whether it turned.
 - A ghast counts as a threat however high it hangs, out to 30 blocks with a bow and the usual radius without.
+
+## Blazes
+
+- A blaze shoots from as far as 48 blocks. One that is after a player (trait `angry`) is a threat out to 32, as far as a fight reaches, and a bot without a
+  bow goes for it with the sword. Before, a bot 28 blocks off stood still and burned. One that is after nobody counts from 12 blocks, like the rest.
 
 ## Piglins
 
