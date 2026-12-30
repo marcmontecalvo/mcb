@@ -79,7 +79,7 @@ class PortalJobTest {
         var out = PortalLinks.exit(down, p.x(), p.y(), p.z(), portals(there));
         if (out == null) {
             Cell c = PortalLinks.target(down, p.x(), p.y(), p.z());
-            var made = new PortalSpot(new Cell(c.x() + 2, 64, c.z() + 1), "x");
+            var made = new PortalSpot(new Cell(c.x() + 2, down ? rig.floor : 64, c.z() + 1), "x");
             made.inside().forEach(x -> there.set(x, "minecraft:nether_portal[axis=x]"));
             made.border().forEach(x -> there.set(x, "minecraft:obsidian"));
             out = made.inside();
@@ -238,6 +238,23 @@ class PortalJobTest {
         assertEquals("DONE", rig.status(), () -> rig.state().toString());
         assertEquals(2, portals(rig.nether).size());
         assertTrue(rig.nether.cells().stream().anyMatch(c -> c.x() > 12 && "minecraft:cobblestone".equals(rig.nether.state(c))), "it stands on something");
+    }
+
+    /** On top of the nether's roof there is ground without end, and no way up to it. */
+    @Test
+    void neverOnTheRoofOfTheNether() {
+        for (Cell c : List.copyOf(rig.nether.cells())) rig.nether.set(c, "minecraft:air");
+        for (int x = -40; x <= 40; x++) for (int z = -40; z <= 40; z++) {
+            if (x <= 12) rig.nether.set(new Cell(x, 117, z), "minecraft:netherrack");
+            rig.nether.set(new Cell(x, 127, z), "minecraft:bedrock");
+        }
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", 40, "minecraft:flint_and_steel", 1, "minecraft:diamond_pickaxe", 1, "minecraft:cobblestone", 64), 30));
+        for (int x = 20; x <= 40; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        rig.floor = 118;
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", pos(30, 251, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        for (var portal : portals(rig.nether)) assertTrue(portal.stream().allMatch(c -> c.y() < 127), () -> portal.toString());
     }
 
     @Test

@@ -68,6 +68,8 @@ public final class PortalJob implements Job {
     private static final int LINK = 14;
     /** This far apart on the level, two portals of the overworld can always be told apart from the nether; the game reaches 128 blocks there. */
     private static final int APART = 23;
+    /** The bedrock over the nether begins here: a portal stands under it, for nobody gets up on it. */
+    private static final int ROOF = 123;
     /** Heights at which there is room for a portal in the nether. */
     private static final int LOW = 32, HIGH = 110;
 
@@ -501,6 +503,7 @@ public final class PortalJob implements Job {
             if (far >= least) continue;
             for (String axis : List.of("x", "z")) {
                 var one = new PortalSpot(place.cell().offset(x, y, z), axis);
+                if (place.dimension().equals(Journey.NETHER) && one.corner().y() >= ROOF) continue;
                 int digs = over ? one.lays(world::state) : one.digs(world::state);
                 double cost = far + digs / 2.0;
                 if (digs < 0 || cost >= least || !links.test(one.inside()) || others(one, place.dimension())) continue;

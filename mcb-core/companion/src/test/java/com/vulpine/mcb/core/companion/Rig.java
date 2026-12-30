@@ -56,6 +56,8 @@ final class Rig implements WorldFeed, Players {
         }, this::standing));
     /** How the next build ends when it does not stand; null when it does. */
     String buildFails;
+    /** The height at which the game puts a portal in the nether. */
+    int floor = 64;
     /** Hears of each build job that is made. */
     Runnable building = () -> { };
 
