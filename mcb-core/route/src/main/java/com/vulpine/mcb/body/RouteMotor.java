@@ -602,7 +602,27 @@ public final class RouteMotor {
                 && Math.hypot(pose.x - (target.x + .5), pose.z - (target.z + .5)) <= .6 && geometry.submergedStance(target)) return true;
         double floor = geometry.scaffolding(target) ? 0 : .5;
         return policy.climb && pose.y >= target.y - floor && pose.y <= target.y + (target.y > source.y ? .9 : .3)
-                && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45)) && geometry.climbable(target);
+                && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45) && !leavesColumn(pose, target))
+                && geometry.climbable(target);
+    }
+
+    /** Of its speed a body off the ground keeps this much each tick. */
+    private static final double AIR_KEEPS = .91;
+
+    /**
+     * Hanging in a climbing column, the body would drift out of it with the speed it has: nothing but its own keys slows it
+     * there. A walk that ended while it still drifted dropped a bot 28 blocks (live tower, December 30).
+     */
+    private static boolean leavesColumn(Pose pose, Point target) {
+        if (pose.grounded || pose.inWater) return false;
+        double glide = AIR_KEEPS / (1 - AIR_KEEPS), x = pose.x + pose.vx * glide - target.x - .5, z = pose.z + pose.vz * glide - target.z - .5;
+        return Math.hypot(x, z) > .45 && x * pose.vx + z * pose.vz > 0;
+    }
+
+    /** The forward or back key against the body's own motion; 0 when it moves across its view. */
+    private static double against(Pose pose) {
+        double yaw = Math.toRadians(pose.yaw), along = -Math.sin(yaw) * pose.vx + Math.cos(yaw) * pose.vz;
+        return Math.abs(along) < .5 * Math.hypot(pose.vx, pose.vz) ? 0 : -Math.signum(along);
     }
 
     /**
@@ -761,6 +781,9 @@ public final class RouteMotor {
                 // In water under the target's height, swim up as swim() does: a level edge from the swim stance into
                 // a vine column held no jump, and the body sank 2 blocks under the vine (run 20261119T212820324510Z).
                 || (pose.inWater && pose.y < target.y);
+        boolean inside = !vertical && index == route.size() - 1 && geometry.climbable(target)
+                && Math.floor(pose.x) == target.x && Math.floor(pose.z) == target.z;
+        if (inside && target.y > source.y) up = pose.y < target.y; // it ends here: no higher than asked
         double gap = target.distance(pose) + Math.abs(pose.y - target.y);
         if (gap < best - .05) { best = gap; stalled = 0; } else stalled++;
         if (stalled > 30) { stop("route_no_progress"); return Input.STOP; }
@@ -784,8 +807,10 @@ public final class RouteMotor {
             double keep = index == route.size() - 1 ? arrivalRadius : .35;
             if (up || sneak) keep = Math.min(keep, CLIMB_CENTRE);
             boolean off = target.distance(pose) > keep;
+            if (leavesColumn(pose, target)) return new Input(against(pose), 0, up, false, sneak);
             return new Input(off && Math.abs(turn) <= 45 ? .3 : 0, off ? yaw : 0, up, false, sneak);
         }
+        if (inside && leavesColumn(pose, target)) return new Input(against(pose), 0, up, false, sneak);
         // Down into a ladder's column from beside it: the ladder, or the leaf of an open hatch, leaves a hole hardly wider
         // than the body, and at full speed it went to and fro over it for 66 ticks (run 20261225T162601313240Z).
         double push = target.y < source.y && geometry.climbable(target) && pose.y > target.y + .5 ? Math.min(1, Math.max(.2, target.distance(pose))) : 1;
