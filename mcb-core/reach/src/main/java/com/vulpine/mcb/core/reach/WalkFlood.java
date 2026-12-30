@@ -187,10 +187,10 @@ public final class WalkFlood {
         return costs;
     }
 
-    /** What each cell costs that a walk from {@code from} inside {@code within} comes to; null when they are more than {@code limit}. */
-    public static Map<Cell, Integer> inside(ReachWorld world, Cell from, Box within, int maxDrop, int limit) {
+    /** The walks from {@code from} to every cell inside {@code within} they come to; null when those are more than {@code limit}. */
+    public static WalkFlood inside(ReachWorld world, Cell from, Box within, int maxDrop, int limit) {
         WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, NOWHERE, c -> 0, c -> !within.contains(c));
-        return flood.limited() ? null : Collections.unmodifiableMap(flood.cost);
+        return flood.limited() ? null : flood;
     }
 
     /** The cost of the walk to a cell; -1 when the flood did not reach it. */

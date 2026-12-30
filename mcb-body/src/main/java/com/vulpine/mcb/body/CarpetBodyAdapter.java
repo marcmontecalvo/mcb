@@ -7,12 +7,15 @@ import carpet.patches.EntityPlayerMPFake;
 import carpet.script.utils.Tracer;
 import com.vulpine.mcb.body.mixin.PlayerStateAccessor;
 import com.vulpine.mcb.core.body.InputStage;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Pose;
@@ -37,7 +40,7 @@ public final class CarpetBodyAdapter {
     private static final double TELEPORT_DISTANCE_SQR = 16;
 
     private final MinecraftServer server;
-    private final Vec3 spawnAt;
+    private Vec3 spawnAt;
     private final String name;
     private final float initialYaw;
     private final float initialPitch;
@@ -110,6 +113,20 @@ public final class CarpetBodyAdapter {
         return ServerCommand.run(server.createCommandSourceStack(), command);
     }
 
+    /**
+     * The first free height at or up to two blocks over {@code at}. A body is kept by the cell it stood in: one that stood
+     * on a garden wall, a block and a half high, came back inside the wall and could not get out
+     * (live run 20261230T144216356966Z).
+     */
+    static Vec3 clear(ServerLevel level, Vec3 at) {
+        level.getChunk(BlockPos.containing(at)); // blocks of a chunk that is not loaded collide with nothing
+        for (int up = 0; up <= 32; up++) {
+            var spot = at.add(0, up / 16.0, 0);
+            if (level.noCollision(EntityTypes.PLAYER.getDimensions().makeBoundingBox(spot).deflate(1e-4))) return spot;
+        }
+        return at;
+    }
+
     public int spawn(boolean viaCommand) throws Exception {
         if (retired) throw new IllegalStateException("body_retired");
         if (server.getPlayerList().getPlayerByName(name) != null) {
@@ -126,6 +143,7 @@ public final class CarpetBodyAdapter {
                 .flatMap(saved -> saved.getInt("playerGameType")).orElse(null))) mode = GameType.CREATIVE;
         commandedSpawn = viaCommand;
         spawnedAt = server.getTickCount();
+        if (keepState) spawnAt = clear(server.overworld(), spawnAt);
         if (viaCommand) {
             return command("player " + name + " spawn at " + spawnAt.x + " " + spawnAt.y + " "
                     + spawnAt.z + " facing " + initialYaw + " " + initialPitch + " in minecraft:overworld in " + mode.getName());

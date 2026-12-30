@@ -118,6 +118,7 @@ class WideSiteTest {
         crew.siteWalks.at(0);
         assertEquals(95, crew.siteWalks.walk(under, end));
         assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
+        assertNull(crew.siteWalks.way(under, over));
         assertEquals(Batch.NEVER, crew.siteWalks.walk(over, end), "nor does one who is up there get down");
         assertEquals(-1, crew.siteWalks.walk(over, new Cell(50, ROOF + 1, 50)), "it does not say where on the roof that one gets to");
         long reads = crew.reach().effort().reads();
@@ -133,6 +134,15 @@ class WideSiteTest {
         assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
         crew.siteWalks.at(SiteWalks.EVERY);
         assertTrue(crew.siteWalks.walk(under, over) > 0, "the scaffolding is on the new map");
+        List<Cell> way = crew.siteWalks.way(under, over);
+        assertEquals(under, way.getFirst());
+        assertEquals(over, way.getLast());
+        assertEquals(way.size(), Set.copyOf(way).size(), "no cell twice");
+        assertTrue(way.contains(new Cell(-1, 67, 7)), "up the scaffolding");
+        for (int i = 1; i < way.size(); i++) {
+            Cell a = way.get(i - 1), b = way.get(i);
+            assertTrue(Math.abs(a.x() - b.x()) <= 1 && Math.abs(a.z() - b.z()) <= 1, a + " to " + b);
+        }
     }
 
     @Test

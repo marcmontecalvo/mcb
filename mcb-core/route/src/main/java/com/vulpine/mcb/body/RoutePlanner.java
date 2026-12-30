@@ -323,11 +323,20 @@ public final class RoutePlanner {
 
     /**
      * The body stands on the edge of a floor outside its railing (iron bars or panes, a block high): the rail is in the
-     * column that holds it up, so that it has no stance there, but it hops onto the rail as a player does.
+     * column that holds it up, so that it has no stance there, but it hops onto the rail as a player does. So does one
+     * in between two lightning rods on a sideboard (the live tower, December 30), onto a rod.
      */
-    private boolean railedStart() {
-        return integral(start.y) && !stance(start) && stance(new Node(start.x, start.y + 1, start.z))
-                && heldUp(start);
+    private boolean railedStart() { return rail() != null; }
+
+    /** What the body at the start hops onto, in its own column; null when it has a stance there or nothing holds it up. */
+    private Node rail() {
+        if (!integral(start.y) || stance(start) || !heldUp(start)) return null;
+        if (shapes) for (double top : surfaces(start.x, start.z, start.y, start.y + 1)) {
+            var on = new Node(start.x, top, start.z);
+            if (top > start.y && stance(on)) return on;
+        }
+        var on = new Node(start.x, start.y + 1, start.z);
+        return stance(on) ? on : null;
     }
 
     /** The block under the start comes up to its height somewhere. */
@@ -382,6 +391,9 @@ public final class RoutePlanner {
      * The flood of {@link #provablyUnreachable}, sliced by the plan deadline: it stops after a few expansions past
      * the deadline and the next call resumes where it left off, so a wide flood no longer runs in one tick.
      */
+    /** The search gets to this stance by its first move at the latest: the start, or what a body without one hops onto. */
+    private boolean begins(Node n) { return isStart(n) || n.equals(rail()); }
+
     private Flood flood(long deadlineNanos) {
         if (floodVerdict != null) return floodVerdict;
         if (floodQueue == null && (floodVerdict = seedFlood()) != null) return floodVerdict;
@@ -405,7 +417,7 @@ public final class RoutePlanner {
                     // box); ladders and a drop in the same column are exempt.
                     if (noBreak && p.y > h + EPS && p.y <= h + 1 + EPS && !(dx == 0 && dz == 0) && !climbable(cell(q.x, (int) Math.floor(h + EPS), q.z))
                             && !climbable(cell(p.x, (int) Math.floor(p.y + EPS), p.z)) && !stepClear(q, p)) continue;
-                    if (isStart(q)) return floodVerdict = Flood.OPEN;
+                    if (begins(q)) return floodVerdict = Flood.OPEN;
                     if (!seen.add(q)) continue;
                     if (seen.size() > FLOOD_LIMIT) return floodVerdict = Flood.OPEN;
                     queue.add(q);
@@ -430,7 +442,7 @@ public final class RoutePlanner {
                 if (heights == null) return Flood.OPEN;
                 for (double h : heights) {
                     var seed = new Node(g.x(), h, g.z());
-                    if (isStart(seed)) return Flood.OPEN;
+                    if (begins(seed)) return Flood.OPEN;
                     if (seen.add(seed)) queue.add(seed);
                 }
             }
@@ -440,7 +452,7 @@ public final class RoutePlanner {
             if (heights == null) return Flood.OPEN;
             for (double h : heights) {
                 var seed = new Node(goal.x + dx, h, goal.z + dz);
-                if (isStart(seed)) return Flood.OPEN;
+                if (begins(seed)) return Flood.OPEN;
                 if (seen.add(seed)) queue.add(seed);
             }
         }
@@ -793,6 +805,18 @@ public final class RoutePlanner {
     private Result reached(State state, double cost) {
         var here = goalAt(state.node);
         return result("reached", state, here == null ? cost : cost + here.end(), false);
+    }
+
+    /**
+     * A quick look, over by the deadline, for a way that needs no edit, within {@code nodes} places, for the body that could also dig and build:
+     * the finished search when it got there for no more than the straight way costs and the cheapest edit, so that no way
+     * with an edit in it is cheaper. Otherwise false, and nothing is known.
+     */
+    public boolean plainWay(int nodes, long deadlineNanos, Map<String, Double> breakCosts) {
+        floodVerdict = Flood.OPEN;  // whether the goal can be reached at all is for the full search to say
+        var found = advance(nodes, deadlineNanos);
+        double edit = EDIT_STEP + breakCosts.values().stream().mapToDouble(Double::doubleValue).reduce(PLACE, Math::min);
+        return found.status().equals("reached") && found.cost() <= direct(start, COST_HEURISTIC, false, false, 0) + edit;
     }
 
     /** The least a partial route must bring, in ticks of the estimate, to be worth walking (Baritone's MIN_DIST_PATH). */
@@ -2057,7 +2081,8 @@ public final class RoutePlanner {
             if (!stand) return out;
         }
         if (node.equals(start) && !stance(start) && !(climb && climbOnly(node))) {
-            if (railedStart()) out.add(new Move(new Node(x, y + 1, z), heightCost(1)));
+            var rail = rail();
+            if (rail != null) out.add(new Move(rail, heightCost(rail.y - y)));
             if (canRecoverStart()) for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++)
                 addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), state, out);
             return out;
@@ -2593,10 +2618,11 @@ public final class RoutePlanner {
         var found = new ArrayList<Double>();
         if (safe(cell)) {
             // Any block's real shape, modded ones too (a lily pad, carpet, bed, chest): a box topped within
-            // the cell under the centre is a floor. Fences and walls (topped at 1.5) cannot be stepped onto.
+            // the cell under the centre is a floor. So is a fence or a wall, topped at 1.5: too high to get onto
+            // from the ground beside it, half a step from a block (WallTopTest).
             // Run 20261117T221236234752Z ended trapped on a lily pad: no stance, every plan refused at once.
             for (var box : scaffolding(cell) && boxes(cell).isEmpty() ? List.of(List.of(0, 0, 0, 1, 1, 1)) : boxes(cell))
-                if (at(box, 4) <= 1 + EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS) {
+                if (at(box, 4) <= 1.5 + EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS) {
                     double h = y + at(box, 4);
                     if (clearColumn(x, z, h, h + 1.8)) found.add(h);
                 }
@@ -2650,11 +2676,37 @@ public final class RoutePlanner {
             double top = Math.max(target.y + 1.8, source.y + 1.8 + (target.y - source.y > .6 ? RouteGeometry.jumpRoom(target.y - source.y) : 0));
             clear = clearColumn(source.x, source.z, source.y, top) && clearColumn(target.x, target.z, target.y, top);
         } else clear = clearColumn(target.x, target.z, target.y, source.y + 1.8) && !plateBetween(source, target);
-        if (!clear) return false;
+        if (!clear || fallsBetween(source, target)) return false;
         // A clear stance centre can hide a thin entry-face obstacle (an open
         // trapdoor on a house wall). Admit the same swept hitbox as the motor.
         return swept(source, target);
     }
+    /**
+     * On the way from one thin top to the next, about as high (rods, posts that do not join up), nothing is under the
+     * body for a moment: it falls in between, where it may just fit and have no way out.
+     */
+    private boolean fallsBetween(Node source, Node target) {
+        double low = Math.min(source.y, target.y);
+        if (Math.abs(target.y - source.y) > .6 || !thin(source) || !thin(target)) return false;
+        var geometry = new RouteGeometry(this::cell);
+        for (int i = 1; i < 16; i++) {
+            double x = source.x + .5 + (target.x - source.x) * i / 16., z = source.z + .5 + (target.z - source.z) * i / 16.;
+            if (geometry.highest(x, z, low - .6, Math.max(source.y, target.y)) <= low - .6 + EPS) return true;
+        }
+        return false;
+    }
+
+    /** The body stands here on something that does not reach the sides of its column on every side. Scaffolding does. */
+    private boolean thin(Node n) {
+        for (int y = (int) Math.ceil(n.y) - 1; y >= (int) Math.ceil(n.y) - 2; y--) {
+            var under = cell(n.x, y, n.z);
+            if (under == null) return false;
+            for (var box : boxes(under)) if (Math.abs(y + at(box, 4) - n.y) < EPS)
+                return !scaffolding(under) && (at(box, 0) > EPS || at(box, 2) > EPS || at(box, 3) < 1 - EPS || at(box, 5) < 1 - EPS);
+        }
+        return false;
+    }
+
     /** The motor's swept hitbox (RouteMotor.fits) when either column holds partial geometry. */
     private boolean swept(Node source, Node target) {
         if (!sideGeometry(source) && !sideGeometry(target)) return true;
