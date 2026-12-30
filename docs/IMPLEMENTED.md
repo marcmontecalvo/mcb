@@ -2295,3 +2295,22 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - **Live**, 26.4.1: `scripts/check-base-chests.py` 7 of 7 (`20261229T230534347746Z`). Told to store twelve coal, the bot walked 62 blocks to a vein it had
   seen from elsewhere, came back, found the only chest full, made one beside it and put 16 coal in; the next haul went straight into that chest.
 - **Limits.** Chests are not sorted by item. Animals are not remembered, they walk off. Two crews at one base do not know of each other's full chests.
+
+## Animals and golems in a build (December 29, #110)
+
+- **Build file.** Animals and golems of a schematic are rows of `entities` with `alive`, with the dye, bone or fish they take
+  ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)). An animal belongs in the pen, room or pool round its cell (`Pen`).
+- **Creative.** They are hatched from spawn eggs when all else stands ([CREATIVE_BUILDING.md](CREATIVE_BUILDING.md)).
+- **Survival.** One body leads or lures them in, breeds the rest, dyes, tames, and builds golems from their blocks. Whom nobody can bring is
+  named with the reason and never holds up the build ([BUILDING.md](BUILDING.md#animals-and-golems)).
+- **Tests.** `LivestockTest`, `PenTest`, `AnimalBuildTest`, `AnimalsSimTest`, `FarmyardSimTest`, `EmptyPoolSimTest`, `test_entity_data.py`. Parity rows 249 to 256.
+- **Live**, 26.4.1, `farmyard` (four pens, a glass house, a pool; 17 animals), three bots:
+
+  | | Animals there | Run |
+  |---|---|---|
+  | creative | 17 of 17, no block wrong | `20261230T010305314161Z` |
+  | survival | 11: 3 cows, 3 sheep (one without its color), 3 chickens, 2 golems | `20261230T000959357663Z` |
+  | survival, after the last fixes | 10: 3 cows, horse, wolf (tamed), 3 chickens, 2 golems; the wolf had eaten the sheep | `20261230T005619663011Z` |
+
+  Never brought in survival: the squid (they come by themselves) and the bees, which had flown off.
+- **Not done yet.** Bees moved in their hive with silk touch, a pen without a gate, and the dome's own animals live.

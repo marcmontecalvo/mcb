@@ -163,7 +163,9 @@ the others stand by (`com.vulpine.mcb.core.build.herd`). The build file says who
   tamed, not fenced in. It leads it home, or without a lead holds food it follows (cow, mooshroom, sheep, goat, pig, chicken, rabbit, bee). It
   waits for one that falls behind, stops before the gate until the animal is at its heels, opens the gate and goes in, shuts it once the animal is in, takes it on to the
   far end, so that it does not stand in the way out, and takes the lead along for the next.
-- **Breeding.** With two grown ones in the pen and food in the chests, more are bred.
+  One wider than a block (a horse) is led a few blocks at a time, and only where two blocks side by side are free (`WideWay`).
+- **Breeding.** With two grown ones in the pen and food in the chests, more are bred. The body goes well inside and shuts the gate before it feeds them. The
+  young of two sheep of different colors may have either or a mix; without the dye it is `not_treated`.
 - **Colors and pets.** A sheep is dyed, and a wolf or a cat that was somebody's is tamed. Coats, spots and climates are the game's choice.
 - **Golems** are built from their blocks in the pen: a snow golem from two snow blocks and a carved pumpkin, an iron golem from four iron blocks and one. The blocks
   are laid out on the floor, which wakes a golem as well as standing up: from the floor nobody sees the top of a standing one, where the pumpkin goes.

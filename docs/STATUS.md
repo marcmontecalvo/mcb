@@ -14,6 +14,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | `house-large` in creative, one body, by the creative builder ([CREATIVE_BUILDING.md](CREATIVE_BUILDING.md)): 1,227 of 1,227, nothing wrong | Live, 277 s |
 | The same with a crew ([times](CREATIVE_BUILDING.md#proven-live)) | Live, every block placed: ten bodies 34 s, five 95 s, two 172 s |
 | Water, lava, contents, signs, frames, paintings, stands and carts in creative (`fitted-room`) | Live, 62 s with one body, 29 s with three |
+| Animals and golems of a build ([BUILDING.md](BUILDING.md#animals-and-golems)): spawn eggs in creative; leads, food, breeding and golem blocks in survival | Live, three bots on `farmyard`: 17 of 17 in creative; in survival all kinds but bees and squid |
 | `small-house`, one body | Live |
 | A build goes on after a server stop or crash, survival and creative ([BUILDING.md](BUILDING.md#after-a-restart)) | Live on `small-house`, and with ten creative bodies on `house-large`; larger builds in tests only |
 | `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. On the 26.4 site one body 958 s, three 554-623 s. Up to 26.3 one body about 1,757 s, two 748-849 s, three 666-790 s |
