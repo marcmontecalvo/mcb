@@ -189,10 +189,34 @@ class ArgumentsTest {
     }
 
     @Test
+    void aPostMayBeWhereTheBotStands() {
+        gives("guard", "{'here':true}", "{'here':true,'distance':3,'when':'now'}");
+        refuses("guard", "{'here':true,'player':'Marc'}", "here goes with no other target");
+        refuses("guard", "{'here':false}", "guard needs exactly one target");
+        refuses("guard", "{'here':'yes'}", "here must be true or false");
+    }
+
+    @Test
+    void whatIsHandedOver() {
+        gives("give", "{'item':'planks'}", "{'item':'#minecraft:planks','count':null,'player':null,'when':'now'}");
+        gives("give", "{'item':'dirt','count':3,'player':'Marc'}", "{'item':'minecraft:dirt','count':3,'player':'Marc','when':'now'}");
+        gives("gather", "{'item':'dirt','count':3,'bring':true}", "{'item':'minecraft:dirt','count':3,'bring':true,'when':'now'}");
+        refuses("gather", "{'item':'dirt','count':3,'bring':true,'store':true}", "give bring or store, not both");
+        refuses("give", "{}", "item must be");
+    }
+
+    @Test
+    void aPlaceMayBeInAnotherDimension() {
+        gives("remember_place", "{'name':'fort','x':1,'y':2,'z':3,'dimension':'nether'}", "{'name':'fort','pos':[1,2,3],'dimension':'minecraft:the_nether'}");
+        refuses("remember_place", "{'name':'fort','dimension':'nether'}", "dimension goes with x/y/z");
+        gives("forget_place", "{'name':'Fort'}", "{'name':'fort'}");
+    }
+
+    @Test
     void aStrangersToolsOnlyLook() {
         var names = Intents.tools(false).asList().stream().map(t -> Json.text(t.getAsJsonObject(), "name")).toList();
         assertEquals(java.util.List.of("status", "list_places"), names);
-        assertEquals(20, Intents.tools(true).size());
+        assertEquals(24, Intents.tools(true).size());
         for (var tool : Intents.tools(true)) assertEquals(java.util.Set.of("name", "description", "input_schema"), tool.getAsJsonObject().keySet());
         assertTrue(Intents.job("goto") && !Intents.job("stop") && !Intents.job("dance"));
     }

@@ -141,7 +141,7 @@
   "name": "remember_place",
   "job": false,
   "anyone": false,
-  "description": "Name a place so goto can use it later. Without x/y/z: where the bot stands.",
+  "description": "Name a place so goto can use it later. Without x/y/z: where the player who asks stands, or the bot when nobody in the game asked.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -161,6 +161,33 @@
     "z": {
      "type": "integer",
      "description": "place Z"
+    },
+    "dimension": {
+     "type": "string",
+     "enum": [
+      "overworld",
+      "nether"
+     ],
+     "description": "the dimension x/y/z are in (default: the bot's)"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "forget_place",
+  "job": false,
+  "anyone": false,
+  "description": "Forget a place that was named before.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "a name from list_places"
     }
    },
    "additionalProperties": false,
@@ -192,6 +219,17 @@
   "job": false,
   "anyone": false,
   "description": "Stop the running job and drop the queue. Always safe; the bot stands still.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "resume",
+  "job": false,
+  "anyone": false,
+  "description": "Take up again what the last stop ended: the job and those queued behind it (\"carry on\", \"continue\").",
   "input_schema": {
    "type": "object",
    "properties": {},
@@ -315,7 +353,7 @@
   "name": "follow",
   "job": true,
   "anyone": false,
-  "description": "Keep following a player until stopped or given another job.",
+  "description": "Keep following a player until stopped or given another job. It goes on after a death or a restart of the server.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -354,7 +392,7 @@
   "name": "guard",
   "job": true,
   "anyone": false,
-  "description": "Guard a player, a named place or a position until stopped or given another job: stay beside it, fight hostile mobs that come near it (follow only fights those that threaten the bot) and return to it afterwards. Give exactly one of: player, place, x/y/z.",
+  "description": "Guard a player, a named place or a position until stopped or given another job: stay beside it, fight hostile mobs that come near it (follow only fights those that threaten the bot) and return to it afterwards. Also how to stay or wait somewhere: `here` true is the spot the bot stands on. Give exactly one of: player, place, x/y/z, here. It goes on after a death or a restart of the server.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -378,6 +416,10 @@
     "z": {
      "type": "integer",
      "description": "post Z"
+    },
+    "here": {
+     "type": "boolean",
+     "description": "true: where the bot stands now (\"stay here\", \"wait there\")"
     },
     "distance": {
      "type": "integer",
@@ -424,6 +466,10 @@
      "type": "boolean",
      "description": "true when it is to be put away: the bot brings it all to the chests by the base (the place named base, else its home) and makes another chest when they are full. Without it the bot keeps what it gathered."
     },
+    "bring": {
+     "type": "boolean",
+     "description": "true when the player wants it brought to them (\"fetch me\", \"get me\"): the bot hands it over when it has it. Not with store."
+    },
     "when": {
      "type": "string",
      "enum": [
@@ -446,6 +492,79 @@
     "item",
     "count"
    ]
+  }
+ },
+ {
+  "name": "give",
+  "job": true,
+  "anyone": false,
+  "description": "Hand a player items the bot carries: it walks to them and throws the items at their feet. Only what it has (see status); to get something first use gather with bring.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "item": {
+     "type": "string",
+     "description": "a Minecraft id such as oak_planks, or a group such as #minecraft:logs"
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 2304,
+     "description": "omit for all it has of it"
+    },
+    "player": {
+     "type": "string",
+     "description": "who gets it; omit for the player who asks"
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "item"
+   ]
+  }
+ },
+ {
+  "name": "store",
+  "job": true,
+  "anyone": false,
+  "description": "Put away what the bot carries: it brings its materials to the chests by the base (the place named base, else its home) and makes another chest when they are full. It keeps its tools, weapons, armor and food.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false
   }
  },
  {

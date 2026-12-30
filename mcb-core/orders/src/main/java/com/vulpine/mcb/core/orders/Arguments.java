@@ -62,20 +62,22 @@ final class Arguments {
             case "say" -> { say(); put("to", has("to") ? player("to") : null); }
             case "team_say" -> say();
             case "tactic" -> tactic();
-            case "remember_place" -> { put("name", place("name")); out.add("pos", cell()); }
+            case "remember_place" -> spot();
+            case "forget_place" -> put("name", place("name"));
             case "job_status" -> put("job_id", text("job_id", JOB_ID, "a job id"));
             case "defense" -> defense();
             case "log_level" -> level("level");
             case "goto" -> { target(); dimension(); put("radius", whole("radius", 1, 8, 2)); }
-            case "guard" -> { target(); put("distance", whole("distance", 2, 8, 3)); }
+            case "guard" -> { post(); put("distance", whole("distance", 2, 8, 3)); }
             case "follow" -> { put("player", player("player")); put("distance", whole("distance", 2, 8, 3)); }
-            case "gather" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, 0)); flag("store"); }
+            case "gather" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, 0)); flag("store"); bring(); }
+            case "give" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, null)); put("player", has("player") ? player("player") : null); }
             case "build" -> build();
             case "help" -> { put("whose", has("whose") ? player("whose") : null); put("part", part()); }
             case "device" -> device();
             case "portal" -> { end("at", ""); end("to", "to_"); }
             case "attack" -> attack();
-            default -> { } // status, list_places, team_status, stop: nothing to say
+            default -> { } // status, list_places, team_status, stop, resume, store: nothing to say
         }
         if (Intents.job(intent)) {
             String when = has("when") ? Json.text(from, "when") : "now";
@@ -200,8 +202,30 @@ final class Arguments {
             return;
         }
         int forms = (at != null ? 1 : 0) + (has("place") ? 1 : 0) + (has("player") ? 1 : 0);
-        if (forms != 1) throw new Refused(intent + " needs exactly one target: x/y/z, place or player" + (intent.equals("goto") ? ", or a dimension" : ""));
+        if (forms != 1) throw new Refused(intent + " needs exactly one target: x/y/z, place or player" + (intent.equals("goto") ? ", or a dimension" : intent.equals("guard") ? ", or here" : ""));
         put("target", at != null ? Json.of("pos", at) : has("place") ? Json.of("place", place("place")) : Json.of("player", player("player")));
+    }
+
+    /** A place to name: where whoever asks stands when no position is given. */
+    private void spot() {
+        put("name", place("name"));
+        out.add("pos", cell());
+        if (!has("dimension")) return;
+        if (!Json.has(out, "pos")) throw new Refused("dimension goes with x/y/z");
+        put("dimension", dimension("dimension"));
+    }
+
+    /** What to guard: a walk's target, or the spot the bot stands on. */
+    private void post() {
+        flag("here");
+        if (!Json.has(out, "here")) target();
+        else if (has("x") || has("y") || has("z") || has("place") || has("player")) throw new Refused("here goes with no other target");
+    }
+
+    /** What it brings to the player it does not put away as well. */
+    private void bring() {
+        flag("bring");
+        if (Json.has(out, "bring") && Json.has(out, "store")) throw new Refused("give bring or store, not both");
     }
 
     /** An item id, or a group of items as a tag: {@code #minecraft:logs} is any wood. */
