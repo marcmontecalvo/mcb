@@ -84,16 +84,6 @@ final class BodyEntity {
         return entity;
     }
 
-    /**
-     * Tells the server the body's last move, from its feet a tick ago ({@code last}, null for none); returns them now. A
-     * client reports each move, and the server keeps it as the known movement a spear's charge reads (KineticWeapon.getMotion)
-     * and a thrown item takes along; the body has no client.
-     */
-    static Vec3 tellMove(ServerPlayer player, Vec3 last) {
-        if (last != null) player.setKnownMovement(player.position().subtract(last));
-        return player.position();
-    }
-
     /** Why the body may not hit target (ActionLogic.refusal), or null; allowPlayer: a commanded attack (a player may be named). */
     static String refusal(ServerPlayer body, Entity target, boolean allowPlayer) {
         boolean tamed = ActionLogic.pet(target instanceof OwnableEntity owned && owned.getOwnerReference() != null,
@@ -431,8 +421,6 @@ final class BodyEntity {
         /** The tracked target died since the last look (killed): its killing blow, read from the death. */
         private double killingBlow;
         private boolean trackedDied;
-        /** The body's feet a tick ago (tellMove). */
-        private Vec3 lastPos;
         /** The foes knocked off with wind charges. */
         private final WindPusher pusher;
         /** Lance: the melee weapon has the target (LanceLogic hands back only far out). */
@@ -559,7 +547,6 @@ final class BodyEntity {
         @Override public String step(ServerPlayer player) {
             ticks++;
             forward = 0; jump = false; sprint = false;
-            lastPos = tellMove(player, lastPos);
             account(player);
             String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks(),
                     flying != null || WindLogic.lifted(smashing == Smash.LAUNCH, smashing == Smash.AIR, launch) || finishesDraw(player));
@@ -627,6 +614,7 @@ final class BodyEntity {
             if (surge(player, target)) return null;
             if (dodgeFangs(player)) return null;
             if (sweepCrowd(player, target)) return null;
+            if (lancePass(player, target)) return null;
             switch (tactic.style()) {
                 case "snipe" -> {
                     if (brace(player)) return null;
@@ -886,8 +874,119 @@ final class BodyEntity {
             return true;
         }
 
-        /** One step back from the crowd, facing it; with no way open the body stands. */
-        private void backFrom(ServerPlayer player, java.util.List<double[]> mobs) {
+        /** Charging with a lone spear and running off again (LancePass): the last move, the way run and when it was picked. */
+        private LancePass.Move pass;
+        private int passWay = -1, passAt = -100;
+        /** When the spear last touched the nearest one: fast enough or not, no other touch counts until its cooldown is over. */
+        private int passTouch = -100;
+        private UUID passTouched;
+        /** The health of everybody near a tick ago: a charge hurts all it crosses, not only the target. */
+        private final Map<UUID, Float> passHealth = new java.util.HashMap<>();
+
+        /**
+         * Mobs that fight hand to hand near and nothing but a spear to meet them with: charge, run from them all, turn and
+         * charge again (LancePass). True while it does; a creeper near, a player and a body that cannot sprint are not for it.
+         */
+        private boolean lancePass(ServerPlayer player, LivingEntity target) {
+            var was = pass;
+            pass = null;
+            int cut = 0;
+            for (var e : near) {
+                Float before = passHealth.get(e.getUUID());
+                if (before != null && e.getHealth() < before && e.getLastHurtByMob() == player) cut++;
+            }
+            passHealth.clear();
+            for (var e : near) passHealth.put(e.getUUID(), e.getHealth());
+            if (!"lance".equals(tactic.style()) || tactic.melee() != null || flying != null || player.isInWater() || player.isPassenger()
+                    || !EscapeLogic.sprint(player.getFoodData().getFoodLevel())
+                    || target instanceof net.minecraft.world.entity.player.Player) return false;
+            var stack = spearStack(player);
+            var kinetic = stack == null ? null : stack.get(DataComponents.KINETIC_WEAPON);
+            if (kinetic == null) return false;
+            LivingEntity nearest = null;
+            double pace = 0;
+            for (var e : near) {
+                double d = player.distanceTo(e);
+                if (e instanceof net.minecraft.world.entity.monster.Creeper && d <= CrowdLogic.KEEP) return false;
+                if (d > LancePass.NEAR || !Profiles.presses(typeId(e)) || !swings(e) || Math.abs(e.getY() - player.getY()) > 2) continue;
+                double speed = e.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+                pace = Math.max(pace, speed * speed / (1 - CritForecast.GROUND_DRAG));
+                nearest = nearer(player, nearest, e);
+            }
+            // nobody presses: an archer on foot is charged too
+            boolean shooter = nearest == null;
+            if (shooter) {
+                if (Profiles.presses(typeId(target)) || target instanceof net.minecraft.world.entity.monster.Creeper || !target.onGround() && target.isNoGravity()
+                        || Math.abs(target.getY() - player.getY()) > 2 || !player.hasLineOfSight(target)) return false;
+                nearest = target;
+            }
+            holdWeapon(player, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            boolean using = player.isUsingItem() && player.getUseItem().get(DataComponents.KINETIC_WEAPON) != null;
+            boolean hit = using && cut > 0;
+            if (hit) hits += cut;
+            int window = kinetic.damageConditions().map(KineticWeapon.Condition::maxDurationTicks).orElse(0);
+            int held = using ? player.getTicksUsingItem() : 0;
+            double eye = Math.sqrt(nearest.getBoundingBox().distanceToSqr(player.getEyePosition()));
+            if (player.onGround() && (ticks - passAt >= KITE_LOOK || passWay < 0)) {
+                var foes = near.stream().map(e -> new double[] {e.getX(), e.getZ()}).toList();
+                passWay = Kite.way(player.getX(), player.getZ(), foes, EscapeLogic.DX, EscapeLogic.DZ, leashed(player), passWay);
+                passAt = ticks;
+            }
+            Vec3 to = nearest.position().subtract(player.position()).multiply(1, 0, 1).normalize();
+            // what the game will find as this tick runs: the body where it stands now, the spear a tick on
+            if (!nearest.getUUID().equals(passTouched)) { passTouched = nearest.getUUID(); passTouch = -100; }
+            int cooling = passTouch + kinetic.contactCooldownTicks() - ticks;
+            if (using && held >= kinetic.delayTicks() && eye <= LancePass.REACH && cooling <= 0 && was != LancePass.Move.RUN) passTouch = ticks;
+            double fast = kinetic.damageConditions().map(KineticWeapon.Condition::minRelativeSpeed).orElse(0f) / 20;
+            double coming = -nearest.getKnownSpeed().dot(to);
+            var view = new LancePass.View(was, eye, player.getKnownSpeed().dot(to), coming, pace,
+                    player.onGround(), Math.max(0, Math.max(kinetic.delayTicks() - held, cooling)), fast, hit, passWay >= 0);
+            pass = shooter ? LancePass.decideShooter(view) : LancePass.decide(view);
+            lanceMoves.merge("pass_" + pass.name().toLowerCase(), 1, Integer::sum);
+            air = null;
+            noPathSince = -1;
+            if (pass == LancePass.Move.JAB) {
+                if (using) player.stopUsingItem();
+                lowerShield(player);
+                poke(player, nearest, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), LanceLogic.JAB_KEEP_MIN, LanceLogic.JAB_KEEP_MAX);
+                return true;
+            }
+            lowerShield(player);
+            if (using && held >= kinetic.delayTicks() + window - 2) { player.stopUsingItem(); using = false; }
+            if (!using) useHeld(player);
+            if (pass == LancePass.Move.WAIT) {
+                aimLevel(player, nearest);
+                return true;
+            }
+            if (pass == LancePass.Move.CHARGE) {
+                aimLevel(player, nearest);
+                if (player.onGround()) approach(player, nearest);
+                else forward = 1;  // in the hop: on along the look
+                sprint = true;
+                if (shooter && forward > 0 && player.onGround() && LancePass.leap(view)) jump = true;
+                return true;
+            }
+            chase = null;
+            forward = 1;
+            sprint = true;
+            if (!player.onGround()) return true;
+            int way = passWay;
+            var steer = EscapeTask.turn(player, EscapeTask.look(pose(player), geometry(player), safe -> way >= 0 && safe[way] ? way : -1));
+            if (steer.heading() < 0) { passWay = -1; forward = 0; return true; }
+            sprint = steer.sprint();
+            jump = steer.jump() && (LancePass.leaps(pace) || stepCode(player, EscapeLogic.DX[way], EscapeLogic.DZ[way]) == 2);
+            return true;
+        }
+
+        /** The ground round the body as {@link Kite} asks for it, shut where the fight's leash ends. */
+        private Kite.Ground leashed(ServerPlayer player) {
+            var ground = runs(player);
+            int bx = (int) Math.floor(player.getX()), bz = (int) Math.floor(player.getZ());
+            return (x, z, h) -> FightLogic.withinLeash(params.anchor(), params.leash(), bx + x + EscapeLogic.DX[h], player.getY(),
+                    bz + z + EscapeLogic.DZ[h]) && ground.open(x, z, h);
+        }
+
+        /** One step back from the crowd, facing it; with no way open the body stands. */        private void backFrom(ServerPlayer player, java.util.List<double[]> mobs) {
             if (!player.onGround()) { if (crowdWay >= 0) forward = -1; return; }
             var steps = FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(), params.anchor(), params.leash());
             int[] room = new int[EscapeLogic.DX.length];
