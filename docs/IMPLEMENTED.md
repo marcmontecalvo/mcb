@@ -2450,8 +2450,10 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   [NAVIGATION.md](NAVIGATION.md#nether-portals).
 - **What the live trials found,** each now a test: in a closed cave the builder left the site before the frame was done; a portal 13 blocks over the wish
   counted as the one asked for; the bot did not walk back to the portal it had to break; a frame's side stood over a drop; a frame in solid rock was begun
-  from too far off; a spot on the Nether's roof was chosen; and where all that would do was over a lava cave, there was no spot at all (the bot now
-  bridges there and lays a floor).
+  from too far off, and its corner dug out only to be filled again; spots on the Nether's roof and in the rock under the lava sea were chosen; on soul
+  sand the walk was sent to a cell nobody stands in; the two portals of a tower stood so close that one was taken for the other; the game's own portal
+  led to neither end, or left no room for a second (it is replaced now); and where all that would do was over a lava cave, there was no spot at all (the
+  bot now bridges there and lays a floor).
 - **A bot kept in the Nether comes back in the Nether** (`CompanionBook.dimension`). After a restart it came back at the same numbers in the Overworld,
   fell and died, over and over.
 - **Tests.** `PortalLinksTest`, `PortalSpotTest`, `PortalJobTest`, `SetInTest`, `CompanionBookTest`, `CompanionKeeperTest`.

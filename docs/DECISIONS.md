@@ -2138,6 +2138,8 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **The bot walks to the very front of the spot before the build begins.** From a few steps off, a frame that goes into solid rock has no cell to be seen.
 - **Over nothing the walk lays the floor, not the build.** A walk leans over an edge to place the next block; a builder places only what it sees from a
   stand it has.
+- **The portal the game makes on the way is kept only if it is of use.** It may lead to neither end of a tower, for the game looks 16 blocks round in the
+  Nether and 128 in the Overworld, which is not the same distance both ways. Then the bot builds one where it belongs, for 10 obsidian more.
 - **The game's own portal comes down last,** when the one that takes its place is lit: until then it is the way home.
 - **Hitting a fireball back belongs to the body, not to a fight.** It has to happen on a bridge too, and takes one tick.
 - **A neutral mob is a threat when it is after any player,** not only the bot itself: the bots share one view of the world, and a friend would help too.
