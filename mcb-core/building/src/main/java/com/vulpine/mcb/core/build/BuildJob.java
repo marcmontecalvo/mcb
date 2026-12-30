@@ -354,6 +354,12 @@ public final class BuildJob implements Job {
     }
 
     @Override
+    public void died(String bodyId, String killedBy) {
+        Worker w = workers.get(bodyId);
+        if (w != null) crew.lostBags.died(bodyId, w.body().pose().cell(), w.bag(), tick);
+    }
+
+    @Override
     public void leave(String bodyId) {
         shareDone.remove(bodyId);
         routes.remove(bodyId);

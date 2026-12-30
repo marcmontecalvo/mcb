@@ -123,6 +123,7 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
     final SiteWalks siteWalks;
+    final LostBags lostBags = new LostBags(this);
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;

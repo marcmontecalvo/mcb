@@ -120,6 +120,8 @@ final class Worker implements Route {
     private String stopReason;
     private long idleTicks;
     private Crew.Work idleWork;
+    /** The kinds of items it last had on it when it decided what to do. */
+    private Set<String> bag = Set.of();
     /** Nothing to do for this long: it goes and waits with the others at the meeting point, once until it has worked again. */
     static final int GATHER_AFTER = 100;
     private boolean gathered, toMeeting;
@@ -252,6 +254,10 @@ final class Worker implements Route {
     }
 
     /** Something is in flight (an action or a fetch). */
+    Set<String> bag() {
+        return bag;
+    }
+
     boolean busy() {
         return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || unpack != null || survey != null
             || fell != null || pickUp != null || smelt != null;
@@ -625,6 +631,14 @@ final class Worker implements Route {
         if (!midCell) {
             // what fell is the crew's to pick up as a player would: before it despawns, in passing (decide), and
             // across the site once out of work (decideOrPickUp)
+            Drop own = crew.lostBags.next(body, tick, carries());
+            if (own != null) return startPickUp(crew.fallen, own, tick);
+            if (crew.lostBags.waits(id)) {
+                idleShareDone = false;
+                stats.state = "idle";
+                stats.task = "waiting_for_its_things";
+                return WorkerStats.Use.IDLE;
+            }
             Drop due = crew.fallen.claimDue(id, body.pose(), tick, carries());
             if (due != null) return startPickUp(crew.fallen, due, tick);
             if (crew.collectSiteDrops(tick)) {
@@ -643,6 +657,7 @@ final class Worker implements Route {
         }
         crew.moving(id, walking());
         crew.active(id, busy());
+        if (!body.inventory().counts().isEmpty()) bag = body.inventory().counts().keySet();
         return decideOrPickUp(tick);
     }
 
