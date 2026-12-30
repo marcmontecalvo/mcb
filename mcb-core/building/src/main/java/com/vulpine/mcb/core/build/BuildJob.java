@@ -677,7 +677,7 @@ public final class BuildJob implements Job {
         // to collect (what still cooks is the next phase's to collect: handOver)
         boolean held = untilStructure && !open && (holdsTheEnd() || crew.smelting.ready(tick));
         boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live() || crew.wrongLeft(tick);
-        boolean towersUp = abandoned && !crew.board.scaffolds().isEmpty();
+        boolean towersUp = abandoned && (!crew.board.scaffolds().isEmpty() || crew.holesLeft());
         // Only doors a body walked through are open: in the clean-up they are the last thing to shut, not a reason to go back
         // to the details (and shut a door in the face of a body on its way out, who then opens it again).
         boolean doorsLeft = unfinished && phase == Phase.CLEANUP && crew.board.count(Verdict.UNKNOWN) == 0

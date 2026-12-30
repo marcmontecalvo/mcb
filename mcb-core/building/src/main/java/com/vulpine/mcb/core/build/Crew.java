@@ -452,10 +452,22 @@ final class Crew {
         phase = p;
     }
 
-    /** The job gave the house up: it places and raises nothing more, its clean-up only takes its blocks down. */
+    /**
+     * The job gave the house up: it raises nothing more, its clean-up only takes its blocks down. What stood by then stays
+     * its work: a body on its way to the last scaffolds goes through the build's own blocks, and those are put back.
+     */
     void abandoned(boolean v) {
         abandoned = v;
+        unbuilt = v ? Set.copyOf(board.cells(Verdict.PLACE)) : Set.of();
         if (v) scaffolding.abandon(claims());
+    }
+
+    /** What the build still lacked when it was given up. */
+    private Set<Cell> unbuilt = Set.of();
+
+    /** Blocks that stood when the build was given up and were taken out since. */
+    boolean holesLeft() {
+        return abandoned && board.cells(Verdict.PLACE).stream().anyMatch(c -> !unbuilt.contains(c));
     }
 
     boolean abandoned() {
@@ -786,7 +798,7 @@ final class Crew {
         } else {
             borrowers.clear();
             TaskSource source = sources.get(phase);
-            pool = phase == Phase.CLEANUP && abandoned ? TaskSource.cleanupOnly(board, plan.version())
+            pool = phase == Phase.CLEANUP && abandoned ? TaskSource.cleanupOnly(plan, board, unbuilt)
                 : source == null ? new Pool(plan.version(), List.of(), new LinkedHashMap<>(), false)
                 : source.tasks(plan, board, c -> deferred.contains(c),
                     phase == Phase.STRUCTURE ? structureTowerToCome(tick) : towersPending(deferred, tick), this::towered);
