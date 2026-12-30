@@ -222,12 +222,24 @@ public final class BuildBoard implements WorldChanges {
         }
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
         if (v == Verdict.OK && GRASS.equals(States.parse(cells.state(i)).name())) turf.set(i);
-        else if (v == Verdict.BREAK && turf.get(i) && DIRT.equals(States.parse(state).name())) return Verdict.OK;
+        else if (v == Verdict.BREAK && DIRT.equals(States.parse(state).name()) && GRASS.equals(States.parse(cells.state(i)).name())
+            && (turf.get(i) || grassBeside(cells.cell(i)))) return Verdict.OK;
         if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(cells.cell(i), state)) return Verdict.OK;
         if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);
         return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;
+    }
+
+    /** Grass spreads from there. */
+    private boolean grassBeside(Cell c) {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                String beside = x == 0 && z == 0 ? null : world.state(c.offset(x, 0, z));
+                if (beside != null && beside.startsWith(GRASS)) return true;
+            }
+        }
+        return false;
     }
 
     private void set(int i, Verdict v) {
