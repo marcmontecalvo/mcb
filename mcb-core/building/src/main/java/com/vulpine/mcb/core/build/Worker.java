@@ -87,8 +87,7 @@ final class Worker implements Route {
     /** When the walk now under way (or just arrived) was chosen: its stand was judged on the board of that tick. */
     private long walkTick;
     private Pose startPose;
-    /** The board as it was when the walk's way was last known to be open. */
-    private long wayVersion;
+    private final WayWatch way = new WayWatch();
     /** The stand of the walk in flight could be stood on when the walk began. */
     private boolean standWasFree;
     private Map<String, Integer> setOutWith = Map.of();
@@ -711,12 +710,11 @@ final class Worker implements Route {
      * for another through all the country round the house (300 ticks) before it gave up.
      */
     private boolean walkCutOff() {
-        if (walk == null || abandoned || wayVersion == crew.board.version()) return false;
+        if (walk == null || abandoned) return false;
         if (Pillars.climbed(crew, id, walk.spot().stand()) != null) return false; // no walk leads up there: it is built on the way
         Cell feet = body.pose().cell();
         if (!feet.equals(startPose.cell())) return false;
-        wayVersion = crew.board.version();
-        return !crew.reach().ways(feet).to(walk.spot().stand(), List.of());
+        return way.cut(crew.reach(), crew.board.world(), feet, walk.spot().stand(), crew.board.version());
     }
 
     /**
@@ -1286,7 +1284,7 @@ final class Worker implements Route {
     private void begin(long tick, String what) {
         startTick = tick;
         startPose = body.pose();
-        wayVersion = crew.board.version();
+        way.begin(crew.board.version());
         setOutWith = body.inventory().counts();
         stats.task = what;
         idleWork = null;
