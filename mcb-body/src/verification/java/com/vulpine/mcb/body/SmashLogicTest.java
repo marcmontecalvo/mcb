@@ -76,6 +76,13 @@ public final class SmashLogicTest {
     }
 
     public static void main(String[] args) {
+        // the misses of 20261230T003800685877Z: 2.2 over the ground at 1.94 a tick, the vindicator 1.3 off, is a tick before the blow
+        check(!SmashLogic.decide(air(2.2, 36, -1.94, 1.3)).strike(), "not yet");
+        check(SmashLogic.coming(air(2.2, 36, -1.94, 1.3)), "but on the next tick");
+        check(SmashLogic.decide(air(.26, 38, -1.98, 1.3)).strike(), "the last one in the air");
+        check(!SmashLogic.coming(air(.26, 38, -1.98, 1.3)), "the next one lands");
+        check(!SmashLogic.coming(air(2.2, 36, -1.94, 5)), "out of reach: a miss");
+        check(!SmashLogic.coming(air(12, 26, -1.7, 1.3)), "still far above it");
         // --- the smash's own condition and the physics it reuses
         // A pool breaks the fall where the water starts, not at the floor under it.
         check(SmashLogic.clearance(4, d -> false) == 4, "dry drop: the floor");

@@ -2094,8 +2094,10 @@ final class BodyEntity {
             if (lunges > 0 || lungesHeld > 0) { out.put("lunges", lunges); out.put("lunges_held", lungesHeld); }
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);
             if ("smash".equals(tactic.style())) {
-                out.put("smashes", smashes);
-                out.put("smash_damage", Math.round(smashDamage * 10) / 10.0);
+                // a blow that ended the fight ended the flight with it, before that could count it
+                boolean last = flying != null && flyStrike != null && flyStrike.struck();
+                out.put("smashes", smashes + (last ? 1 : 0));
+                out.put("smash_damage", Math.round((smashDamage + (last ? flyStrike.dealt() : 0)) * 10) / 10.0);
                 out.put("fall_taken", hurt.taken().getOrDefault("fall", 0.0));
                 out.put("launches", launches);
                 if (dives > 0) out.put("dives", dives);

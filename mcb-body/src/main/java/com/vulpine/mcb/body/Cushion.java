@@ -17,8 +17,11 @@ final class Cushion {
         return fallen + clear;
     }
 
-    /** True when the water goes down this tick. */
-    static boolean place(boolean struck, boolean haveBucket, double vy, double clear, boolean unsurvivable) {
-        return !struck && haveBucket && unsurvivable && vy < 0 && clear <= REACH;
+    /**
+     * True when the water goes down this tick. While the blow is still {@code coming} it waits: water under the body ends the
+     * fall the blow lives on, and takes the mace out of its hand.
+     */
+    static boolean place(boolean struck, boolean coming, boolean haveBucket, double vy, double clear, boolean unsurvivable) {
+        return !struck && !coming && haveBucket && unsurvivable && vy < 0 && clear <= REACH;
     }
 }

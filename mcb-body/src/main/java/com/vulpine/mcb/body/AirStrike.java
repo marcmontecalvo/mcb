@@ -89,7 +89,7 @@ final class AirStrike {
         if (poured) return;
         boolean bucket = BodyEntity.carried(player, Cushion.BUCKET) != null;
         boolean deadly = FightLogic.unsurvivable(Cushion.unsurvivableFall(player.fallDistance, view.clear()), LiveSense.fallBody(player));
-        if (!Cushion.place(struck, bucket, view.vy(), view.clear(), deadly)) return;
+        if (!Cushion.place(struck, SmashLogic.coming(view), bucket, view.vy(), view.clear(), deadly)) return;
         BodyBuild.selectItem(player, Cushion.BUCKET);
         BodyBuild.aim(player, player.getYRot(), 90f);
         if (player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND).consumesAction()) poured = true;
