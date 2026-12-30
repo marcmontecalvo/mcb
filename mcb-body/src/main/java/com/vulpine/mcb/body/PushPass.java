@@ -12,8 +12,11 @@ import java.util.List;
 final class PushPass {
     private PushPass() {}
 
-    /** Mobs that fight hand to hand within this count. */
-    static final double NEAR = 10;
+    /**
+     * Mobs that fight hand to hand within this count: one farther off than the run takes the body is still on its way, and
+     * a duel begun with the other meanwhile (a hop, a step back) is no place to be when it arrives.
+     */
+    static final double NEAR = 16;
     /** The gap (eye to box) a mob hits within, on the diagonal, and a bit. */
     static final double TOUCH = 1.8;
     /** Room kept beyond that: what a mob gains while the body gets going. */
@@ -36,6 +39,12 @@ final class PushPass {
         double back = CritForecast.WALK * CritForecast.INPUT / (1 - CritForecast.GROUND_DRAG);
         return paces.size() >= CrowdLogic.ENTER && paces.stream().anyMatch(p -> p >= back);
     }
+
+    /** A hop keeps the pace it begins with, so a run off begins on the ground: it jumps once a step is this long (blocks a tick). */
+    static final double UP_TO_SPEED = .23;
+
+    /** Whether a body that runs off jumps now; {@code along}: its last move the way it runs. */
+    static boolean hops(double along) { return along >= UP_TO_SPEED; }
 
     static Move decide(View v) {
         if (v.toFull() <= 0) return v.inReach() ? Move.STRIKE : Move.MEET;

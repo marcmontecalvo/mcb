@@ -1003,12 +1003,19 @@ final class BodyEntity {
             chase = null;
             forward = 1;
             sprint = true;
-            if (!player.onGround()) return;
+            if (!player.onGround()) {
+                // a blow struck in a hop left the look on its mob: the push of the rest of the hop would be toward it
+                if (passWay >= 0) BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[passWay], EscapeLogic.DZ[passWay]), 0);
+                else forward = 0;
+                return;
+            }
             int way = passWay;
             var steer = EscapeTask.turn(player, EscapeTask.look(pose(player), geometry(player), safe -> way >= 0 && safe[way] ? way : -1));
             if (steer.heading() < 0) { passWay = -1; forward = 0; return; }
             sprint = steer.sprint();
-            jump = steer.jump() && (LancePass.leaps(pace) || stepCode(player, EscapeLogic.DX[way], EscapeLogic.DZ[way]) == 2);
+            var move = player.getKnownSpeed();
+            double dx = EscapeLogic.DX[way], dz = EscapeLogic.DZ[way], along = (move.x * dx + move.z * dz) / Math.hypot(dx, dz);
+            jump = steer.jump() && (LancePass.leaps(pace) && PushPass.hops(along) || stepCode(player, dx, dz) == 2);
         }
 
         /** Ticks per move of the fight with several fast mobs, for the result. */
