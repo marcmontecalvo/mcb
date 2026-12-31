@@ -135,7 +135,12 @@ final class ScaffoldMoves {
                 waiting.add(t);
                 continue;
             }
-            if (crew.wide() && looks++ >= LOOKS) return early ? null : new Scout.Planned();
+            if (crew.wide() && looks++ >= LOOKS) {
+                if (early) return null;
+                // each block a teammate sets makes all of them a new question: with hundreds there is no end to it, and what else there is to do has its turn too
+                if (!look.marooned && crew.scaffolding.lookOn(self)) return new Scout.Planned();
+                break;
+            }
             crew.scaffolding.look(t.cell());
             boolean made = lacksFace ? prop.plan(self, t, inv, mine, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
             if (made) return new Scout.Planned();
@@ -143,7 +148,14 @@ final class ScaffoldMoves {
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, begins(look, t), tick)) return new Scout.Planned(); // none of those came
         if (!early && !look.marooned && forTheProp(look, inv)) return new Scout.Planned();
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
-        if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
+        if (early || look.marooned || crew.abandoned()) return null; // an opening is a block put back: not for a house given up
+        if (crew.phase() == Phase.SITE) {
+            for (BuildTask t : lost) {
+                Scout.Dig in = crew.scaffolding.served(t.cell()) ? null : crew.digIns.make(self, look.feet, t, tick);
+                if (in != null) return in;
+            }
+            return null;
+        }
         // a tower came down for the one it wants: it picks the pieces up, and does not open a wall or go for a teammate's blocks instead
         if (crew.wide() && !lost.isEmpty() && crew.fallen.scaffoldsRound(look.feet, tick)) return new Scout.Idle("waiting_for_scaffolds");
         // what nothing can be put up for may be shut in by what is already built

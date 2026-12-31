@@ -26,8 +26,8 @@ import java.util.TreeMap;
  * The ground the job's own walks dug out round the house. A player who tunnels or steps down through the
  * yard to get about fills those holes before calling the house done; so does the crew, in cleanup.
  *
- * <p>Only ground is put back: whole blocks that stand on their own, at or below the house's ground line and outside
- * the house. A way a walk cut through a wall or hillside above that line is a passage (to a chest, say) and stays
+ * <p>Only ground is put back: whole blocks that stand on their own, at or below the house's ground line or in the ground
+ * a sunk house's drawing leaves as it is, and outside the house. A way a walk cut through a wall or hillside above that line is a passage (to a chest, say) and stays
  * open, as a player leaves the doorway they cut. Leaves, logs and plants a walk cut through stay cut, as a player would
  * leave them. A hole is filled with the block it was, else with what that block drops, else (for natural ground)
  * with fill the crew holds: soil above the ground line, stone below. What none of that covers is reported.
@@ -172,10 +172,15 @@ final class Restores {
             && !States.FLUIDS.contains(States.parse(state).name());
     }
 
+    /** Ground beside a cellar: the build stands sunk in it, and its drawing leaves it as it is. */
+    private boolean leftOut(Cell c) {
+        return board.template().bounds().contains(c) && board.template().cells().asIs(c);
+    }
+
     private boolean mayRestore(Cell c, String was) {
         if (!board.watch().contains(c) || board.index(c) >= 0 || board.scaffolds().containsKey(c)) return false;
         // a pit is in the ground; a way cut through a wall or a hillside above it is a passage the crew still uses
-        if (c.y() > site.groundY()) return false;
+        if (c.y() > site.groundY() && !leftOut(c)) return false;
         if (was == null) return false;
         String name = States.parse(was).name();
         if (States.REPLACEABLE.contains(name) || States.isScaffolding(was) || !facts.has(name)) return false;

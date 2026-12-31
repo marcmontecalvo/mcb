@@ -464,6 +464,72 @@ class WideSiteTest {
         assertTrue(b.sim.bodies().stream().allMatch(x -> new Egress(b.job.crew()).out(x.feet())), "and nobody is left inside");
     }
 
+    /**
+     * Two bots of the live tower stood shut in for 25 minutes (December 30). A few of the cells nobody had a stand for were looked at in a
+     * decision, 600 there were, and each block a teammate set made all of them a new question: the way out had its turn after them, never.
+     */
+    @Test
+    void aBodyShutInLeavesWhileOthersBuildAndMuchIsOutOfReach() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Map<Cell, String> room = new LinkedHashMap<>();
+        shell(room, new Cell(-30, 65, 0), STONE);
+        for (int x = -41; x <= 39; x++) for (int z = 29; z <= 53; z++) for (int y = 65; y <= 66; y++) cells.put(new Cell(x, y, z), OBSIDIAN);
+        List<Cell> closed = new java.util.ArrayList<>(); // nobody has a pickaxe for it
+        for (int x = -40; x < 40; x += 2) for (int z = 30; z < 54; z += 2) closed.add(new Cell(x, 65, z));
+        closed.forEach(cells::remove);
+        cells.forEach(w::set);
+        cells.putAll(room);
+        closed.forEach(c -> cells.put(c, "minecraft:bookshelf"));
+        for (int x = 0; x < 40; x++) for (int z = -30; z < 25; z++) cells.put(new Cell(x, 65, z), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        room.forEach((c, state) -> {
+            b.job.crew().board.expect(c, state, "in", 0);
+            w.set(c, state);
+        });
+        b.add("in", new Cell(-28, 66, 2), Map.of("minecraft:bookshelf", 480, STONE, 8));
+        for (int i = 0; i < 6; i++) b.add("out" + i, new Cell(-2, 65, 5 - 6 * i), Map.of(STONE, 34 * 64));
+        b.add("looks", new Cell(-20, 65, 20), Map.of("minecraft:bookshelf", 480));
+        b.start();
+        b.run(j -> j.crew().stanceless(j.now()).size() > 400, 4_000);
+        assertTrue(b.job.crew().stanceless(b.job.now()).size() > 400);
+        Cell at = b.sim.body("in").feet();
+        assertTrue(!new Egress(b.job.crew()).out(at), "without a pickaxe it stays");
+        b.sim.body("in").items().add("minecraft:iron_pickaxe", 1);
+        b.run(j -> new Egress(j.crew()).out(b.sim.body("in").feet()), 1_500);
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("in").feet()), "still at " + b.sim.body("in").feet() + " " + b.job.stats().get("in").task);
+    }
+
+    /**
+     * The base dome (simulator, December 30): the hole was dug but for shafts one block wide and crawl spaces under its machines, 237 cells of
+     * 60,000, and ten bots stood round it for good. A player digs himself a way in through the ground beside them and fills that again.
+     */
+    @Test
+    void aShaftOneBlockWideInTheGroundIsDugToItsBottom() {
+        SimWorld w = new SimWorld();
+        w.rest(c -> c.y() > 64 ? "minecraft:air" : c.y() > 50 ? "minecraft:dirt" : STONE);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 5; x++) for (int y = 62; y <= 64; y++) for (int z = 0; z < 5; z++) cells.put(new Cell(x, y, z), "minecraft:air");
+        for (int y = 55; y <= 61; y++) cells.put(new Cell(2, y, 2), "minecraft:air");
+        for (int x = 3; x < 6; x++) cells.put(new Cell(x, 55, 2), "minecraft:air");
+        Cell chest = new Cell(6, 55, 2);
+        cells.put(chest, "minecraft:bookshelf");
+        SimBuild b = new SimBuild(w, BuildRig.sunk(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) {
+            b.add("b" + i, new Cell(-6, 65, i), Map.of("minecraft:bookshelf", 1, STONE, 8, "minecraft:dirt", 64, "minecraft:diamond_shovel", 1,
+                "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 16));
+        }
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        // filled again from below up: a hole that was shut in under the others stays, out of sight, and the job names it
+        List<Cell> open = new java.util.ArrayList<>();
+        for (Cell c : new com.vulpine.mcb.core.world.Box(new Cell(-6, 52, 0), new Cell(12, 64, 4))) if (!cells.containsKey(c) && !"minecraft:dirt".equals(w.state(c))) open.add(c);
+        assertEquals(List.of(), open.stream().filter(c -> c.y() >= 61).toList(), "in sight");
+        assertTrue(b.sim.bodies().stream().allMatch(x -> x.feet().y() >= 62), "and nobody is left down there");
+    }
+
     @Test
     void theOtherEndOfTheSiteDoesNotWaitForACellNobodyGetsTo() {
         SimWorld w = field(70);

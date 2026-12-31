@@ -319,4 +319,21 @@ class ReachWorkTest {
         assertEquals(new Cell(5, 68, 0), way.getLast());
         assertEquals(4, way.size());
     }
+
+    /**
+     * A shovel does nothing to a block clicked on from underneath. A garden path over a dug room was tried from in there, 106 times without
+     * effect, and the whole base waited for it (the dome, simulator, December 30).
+     */
+    @Test
+    void aPathIsNotMadeFromUnderneath() {
+        Cell path = new Cell(1, 68, 1);
+        world.set(path, "minecraft:dirt");
+        world.set(new Cell(3, 67, 1), STONE);
+        for (String tool : List.of("#shovel", "minecraft:iron_shovel", "minecraft:diamond_hoe")) {
+            BuildTask t = new BuildTask(BuildTask.Kind.USE, path, null, tool, Map.of(), null, false, 0, true, false, false, false);
+            assertEquals("no_line_of_sight", work.check(FEET, t), tool);
+            assertNull(work.check(new Cell(3, 68, 1), t), tool);
+        }
+        assertNull(work.check(FEET, new BuildTask(BuildTask.Kind.USE, path, null, "minecraft:bone_meal", Map.of(), null, false, 0, true, false, false, false)));
+    }
 }

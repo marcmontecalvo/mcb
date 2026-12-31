@@ -249,8 +249,17 @@ final class Openings {
 
     /** Broken by hand, the block drops the one item that puts it back. */
     static boolean dropsItself(String block, String item) {
+        return drops(block, item, GamePack.vanilla().drops().tier(0));
+    }
+
+    /** As the other, for one who holds a tool that gets the block ({@link WorkReach#harvests}): concrete drops itself for a pickaxe. */
+    static boolean dropsForATool(String block, String item) {
         DropTable drops = GamePack.vanilla().drops();
-        return drops.of(block, drops.tier(0)).equals(List.of(Loot.one(item)));
+        return drops(block, item, drops.tier(drops.harvestTiers().size() - 1));
+    }
+
+    private static boolean drops(String block, String item, String tier) {
+        return GamePack.vanilla().drops().of(block, tier).equals(List.of(Loot.one(item)));
     }
 
     /** With the block out the cell can be placed (if it does not stand), with the cell in the block can, and nothing round it falls. */

@@ -188,12 +188,12 @@ final class BreakOut {
         return out;
     }
 
-    /** How many of the blocks do not drop what puts them back; -1 when there is no spare for one of those. */
+    /** How many of the blocks do not drop what puts them back, for a body whose tool gets them ({@link #breakable}); -1 when there is no spare for one of those. */
     private int spares(List<Cell> blocks) {
         Map<String, Integer> need = new HashMap<>();
         for (Cell c : blocks) {
             String item = Materials.cost(crew.board.template().cells().get(c), crew.board.facts()).keySet().iterator().next();
-            if (!Openings.dropsItself(States.parse(crew.board.world().state(c)).name(), item)) need.merge(item, 1, Integer::sum);
+            if (!Openings.dropsForATool(States.parse(crew.board.world().state(c)).name(), item)) need.merge(item, 1, Integer::sum);
         }
         int all = 0;
         for (Map.Entry<String, Integer> e : need.entrySet()) {

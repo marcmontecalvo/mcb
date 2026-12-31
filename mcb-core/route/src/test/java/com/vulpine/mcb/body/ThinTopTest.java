@@ -56,6 +56,18 @@ class ThinTopTest {
         assertEquals(false, geometry.safe(turned(pose, 1.5, 1.5), new RouteMotor.Point(1, 6, 1), 6, .6, false, 3), "not off the other side");
     }
 
+    /**
+     * A wall is half a block higher than its cell. Off the middle of one, with two corners over the floor beside it, a body was held to rest on
+     * nothing: it took no step for 25 minutes, and every walk of it failed after eight ticks (live tower, December 30).
+     */
+    @Test
+    void aBodyOffTheMiddleOfAWallMayStepBack() {
+        var world = new TestWorld(0, 4, 0, 10, 0, 4).fill("minecraft:stone", 0, 4, 3, 3, 3, 4).wall(2, 3, 2);
+        var geometry = new RouteGeometry(world);
+        var pose = new RouteMotor.Pose(2.36, 4.5, 2.8, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(pose, 2.5, 2.5), new RouteMotor.Point(2, 4.5, 2), 4.5, .33, false, 3), "back to the middle");
+    }
+
     private static RouteMotor.Pose turned(RouteMotor.Pose p, double x, double z) {
         return new RouteMotor.Pose(p.x(), p.y(), p.z(), 0, 0, Math.toDegrees(Math.atan2(-(x - p.x()), z - p.z())), true, 20, false);
     }

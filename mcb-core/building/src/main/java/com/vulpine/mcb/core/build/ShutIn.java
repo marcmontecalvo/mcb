@@ -131,10 +131,11 @@ final class ShutIn {
         return new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
     }
 
-    /** The cells the body is shut in with ({@link Egress#trap}), unless it is on its way up its own column. */
+    /** The cells the body is shut in with ({@link Egress#trap}), unless it is on its way up its own column and has what is still to go into it. */
     private Set<Cell> pocket(Egress egress, Cell feet) {
         ScaffoldPlans.Plan own = crew.scaffolding.of(id);
-        return own != null && own.out() ? null : egress.trap(feet);
+        return own != null && own.out() && (body.inventory().count(own.item()) > 0 || own.cells().stream().allMatch(crew.board.scaffolds()::containsKey))
+            ? null : egress.trap(feet);
     }
 
     /** What marks one way out as tried: with the ground as it is and what the body carries. */

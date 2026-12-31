@@ -69,6 +69,11 @@ public record BuildTask(Kind kind, Cell cell, String state, String item, Map<Str
         return kind == Kind.USE && item != null && item.endsWith("bucket");
     }
 
+    /** With a shovel or a hoe, on ground to be a path or a field. */
+    public boolean tills() {
+        return kind == Kind.USE && item != null && (item.endsWith("shovel") || item.endsWith("hoe"));
+    }
+
     /** An empty bucket is filled from the source in the cell. */
     public boolean scoop() {
         return kind == Kind.USE && BUCKET.equals(item);

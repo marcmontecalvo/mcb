@@ -252,6 +252,7 @@ public final class ReachCheck {
         return switch (goal.purpose()) {
             case BREAK -> breakFrom(eye, goal.target());
             case USE -> useFrom(eye, goal.target());
+            case USE_ABOVE -> eye.y() <= goal.target().y() ? Verdict.no("no_line_of_sight") : useFrom(eye, goal.target());
             case USE_FRONT -> useSide(eye, goal.target(), true);
             case USE_BACK -> useSide(eye, goal.target(), false);
             case HANG -> hangFrom(eye, goal.target(), goal.state());

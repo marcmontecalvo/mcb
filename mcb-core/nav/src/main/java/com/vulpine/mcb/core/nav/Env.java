@@ -103,7 +103,7 @@ final class Env {
         return switch (r.purpose()) {
             case BREAK -> BlockState.isAir(state) || ports.terrain().blocks().liquid(state);
             case PLACE -> state.equals(r.state());
-            case USE, USE_FRONT, USE_BACK, HANG, FILL -> false;
+            case USE, USE_ABOVE, USE_FRONT, USE_BACK, HANG, FILL -> false;
         };
     }
 }

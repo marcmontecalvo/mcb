@@ -275,6 +275,17 @@ final class ScaffoldPlans {
         lookedAt.put(target, ++looks);
     }
 
+    /** Decisions in a row that a body only looks for towers in. */
+    private static final int ROUNDS = 5;
+    private final Map<String, Integer> rounds = new HashMap<>();
+
+    /** The body looks at some more targets on its next decision; false when it has done so often enough for now. */
+    boolean lookOn(String self) {
+        if (rounds.merge(self, 1, Integer::sum) < ROUNDS) return true;
+        rounds.remove(self);
+        return false;
+    }
+
     /** Smaller for the one whose last look is longer ago; 0 for one that had none. */
     long lookedAt(Cell target) {
         return lookedAt.getOrDefault(target, 0L);
