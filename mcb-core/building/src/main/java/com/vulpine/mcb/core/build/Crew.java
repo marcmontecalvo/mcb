@@ -1208,12 +1208,9 @@ final class Crew {
 
     /** Layers over a missing block that wait for it on a wide site: what a body on the floor under them reaches. */
     private static final int LAYERS_HELD = 4;
-    /** From this width on a site has parts: what goes on at one end of it is nothing to the other. */
-    private static final int WIDE = 64;
 
     boolean wide() {
-        Box site = board.template().bounds();
-        return Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) >= WIDE;
+        return board.wide();
     }
 
     /**

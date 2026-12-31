@@ -92,6 +92,20 @@ class BuildOrderTest {
         assertEquals(List.of(Kind.BREAK, Kind.PLACE), kinds(pool()));
     }
 
+    @Test
+    void onAWideSiteTheGroundToTillHoldsBackOnlyWhatGoesOnIt() {
+        Cell field = new Cell(0, 1, 0);
+        cells.put(field, "minecraft:farmland[moisture=0]");
+        world.set(field, "minecraft:dirt");
+        cells.put(field.offset(0, 1, 0), PLANKS);
+        cells.put(new Cell(3, 1, 0), PLANKS);
+        stock.put("minecraft:stone_hoe", 1);
+        pool();
+        Pool p = BuildOrder.pool(new PlaceRules(board).plan(Stock.of(stock), Set.of(), Set.of()), true);
+        assertEquals(List.of(field, new Cell(3, 1, 0)), p.tasks().stream().filter(t -> !t.reachOnly()).map(BuildTask::cell).toList());
+        assertTrue(p.tasks().stream().noneMatch(t -> t.cell().equals(field.offset(0, 1, 0))));
+    }
+
     /**
      * A door to shut does not hold the places back: the crew's walks open doors on the way. Run 20261207T074435634117Z
      * shut a door the next walk had opened, which hid the places and cancelled that walk, for two hours.
