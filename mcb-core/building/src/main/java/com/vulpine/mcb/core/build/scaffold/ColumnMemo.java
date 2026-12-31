@@ -40,8 +40,17 @@ public final class ColumnMemo implements Columns.Search {
 
     @Override
     public Cell scaffoldPos(Cell pos, boolean sideways, boolean level, boolean scaffolding) {
-        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> known.computeIfAbsent(new Column(x, z), k -> new HashMap<>())
+        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> foot(x, z, top, scaffolding));
+    }
+
+    @Override
+    public Cell bridge(Cell pos) {
+        return Columns.bridge(pos, world, facts, reserved, (x, z, top) -> foot(x, z, top, true));
+    }
+
+    private Cell foot(int x, int z, int top, boolean scaffolding) {
+        return known.computeIfAbsent(new Column(x, z), k -> new HashMap<>())
             .computeIfAbsent(new Ask(top, scaffolding), k -> Optional.ofNullable(Columns.columnScaffold(x, z, top, world, facts, reserved, scaffolding)))
-            .orElse(null));
+            .orElse(null);
     }
 }

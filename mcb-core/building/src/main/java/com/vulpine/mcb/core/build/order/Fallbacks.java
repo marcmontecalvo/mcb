@@ -67,6 +67,7 @@ final class Fallbacks {
             // A floating block is placed against the side of a column beside it, as high as it:
             // scaffolding has no solid top to click from the ground, and its side is clicked to go up.
             Cell cell = columns.scaffoldPos(pos, floating, scaffolding && floating, scaffolding);
+            if (cell == null && scaffolding && !floating && reason == GateReason.FLOATING) cell = columns.bridge(pos);
             if (cell == null) continue;
             // A column that stops short of the block holds nothing: put up and taken back, it went up again.
             int column = pos.y() - cell.y() + (floating ? 1 : 0);

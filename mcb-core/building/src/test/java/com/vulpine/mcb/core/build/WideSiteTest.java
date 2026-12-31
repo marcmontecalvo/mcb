@@ -866,6 +866,43 @@ class WideSiteTest {
         assertTrue(out.contains(target.offset(0, 0, 1)), "a plain block beside it goes back against the others: " + out);
     }
 
+    /** No scaffolding stands on half slabs: twenty lamps of the live tower over such a floor had no column under them, and hung on nothing to the end. */
+    @Test
+    void lampsOverAFloorOfHalfSlabsHangOverAColumnBesideIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -38; x++) for (int z = 4; z <= 14; z++) cells.put(new Cell(x, 65, z), "minecraft:polished_deepslate_slab[type=bottom,waterlogged=false]");
+        cells.forEach(w::set);
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        List<Cell> lamps = List.of(new Cell(-40, 71, 8), new Cell(-40, 71, 9), new Cell(-40, 71, 10));
+        lamps.forEach(c -> cells.put(c, lamp));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:ochre_froglight", 3, ScaffoldPlans.ITEM, 40, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        for (Cell c : new com.vulpine.mcb.core.world.Box(new Cell(-50, 65, -2), new Cell(-30, 74, 24))) assertTrue(!w.state(c).contains("scaffolding"), "taken back: " + c.text());
+    }
+
+    /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
+    @Test
+    void aChainGoesOnAGrindstone() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        String chain = "minecraft:iron_chain[axis=y,waterlogged=false]";
+        cells.put(new Cell(-40, 65, 8), "minecraft:grindstone[face=floor,facing=north]");
+        cells.put(new Cell(-40, 66, 8), chain);
+        cells.put(new Cell(-40, 67, 8), "minecraft:ochre_froglight[axis=y]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:ochre_froglight", 1, "minecraft:iron_chain", 1, "minecraft:grindstone", 1, ScaffoldPlans.ITEM, 8));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     @Test
     void theFloorUnderATeammateIsNotOpened() {
         SimWorld w = field(70);

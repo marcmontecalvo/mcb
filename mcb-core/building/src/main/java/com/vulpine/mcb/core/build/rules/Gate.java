@@ -55,11 +55,15 @@ public final class Gate {
 
     /** Something to click and to stand on: a solid block, or the piece of the same plant that this one goes on from. */
     private static boolean holds(String state, String there, BlockFacts facts) {
-        return States.isSolid(there, facts) || there != null && Tend.column(state, there);
+        return clicked(there, facts) || there != null && Tend.column(state, there);
     }
 
     private static boolean solidAt(WorldView world, BlockFacts facts, Cell pos, int ax, int ay, int az, int bx, int by, int bz) {
-        return States.isSolid(world.state(pos.offset(ax, ay, az)), facts)
-            || States.isSolid(world.state(pos.offset(bx, by, bz)), facts);
+        return clicked(world.state(pos.offset(ax, ay, az)), facts) || clicked(world.state(pos.offset(bx, by, bz)), facts);
+    }
+
+    /** A grindstone hangs on something itself, and yet it is as good to place against as any block. */
+    private static boolean clicked(String there, BlockFacts facts) {
+        return States.isSolid(there, facts) || there != null && States.parse(there).name().equals("minecraft:grindstone");
     }
 }

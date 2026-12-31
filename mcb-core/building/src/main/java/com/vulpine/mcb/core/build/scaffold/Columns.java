@@ -14,6 +14,11 @@ public final class Columns {
     /** {@link #scaffoldPos} over one world, facts and reserved cells. */
     public interface Search {
         Cell scaffoldPos(Cell pos, boolean sideways, boolean level, boolean scaffolding);
+
+        /** {@link Columns#bridge}; null where nobody looks for one. */
+        default Cell bridge(Cell pos) {
+            return null;
+        }
     }
 
     /** {@link #columnScaffold}, of one kind. */
@@ -54,6 +59,43 @@ public final class Columns {
     public static Cell scaffoldPos(Cell pos, WorldView world, BlockFacts facts, Set<Cell> reserved,
                                    boolean sideways, boolean level, boolean scaffolding) {
         return scaffoldPos(pos, sideways, level, (x, z, top) -> columnScaffold(x, z, top, world, facts, reserved, scaffolding));
+    }
+
+    /** So many blocks scaffolding holds out sideways from a column that stands. */
+    private static final int OUT = ScaffoldGame.UNSTABLE - 1;
+
+    /**
+     * The next cell of scaffolding on the way to the one under {@code pos}, where none can stand below it (a half slab, a ladder): up a
+     * column a few blocks beside it and from its top out sideways, the way that takes the fewest more; null if there is none.
+     */
+    static Cell bridge(Cell pos, WorldView world, BlockFacts facts, Set<Cell> reserved, Foot foot) {
+        Cell under = pos.offset(0, -1, 0), best = null;
+        if (!open(under, world, reserved)) return null;
+        int least = Integer.MAX_VALUE;
+        for (int[] v : Dirs.FLAT) {
+            for (int k = 1; k <= OUT; k++) {
+                Cell c = under.offset(v[0] * k, 0, v[2] * k);
+                if (States.isScaffolding(world.state(c))) {
+                    if (k < least && Towers.scaffoldDistance(c, world, facts) + k <= OUT) {
+                        least = k;
+                        best = under.offset(v[0] * (k - 1), 0, v[2] * (k - 1));
+                    }
+                    break;
+                }
+                if (!open(c, world, reserved)) break;
+                Cell low = foot.of(c.x(), c.z(), c.y());
+                if (low != null && c.y() - low.y() + 1 + k < least) {
+                    least = c.y() - low.y() + 1 + k;
+                    best = low;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean open(Cell c, WorldView world, Set<Cell> reserved) {
+        String state = world.state(c);
+        return state != null && !reserved.contains(c) && States.AIR.contains(States.parse(state).name());
     }
 
     static Cell scaffoldPos(Cell pos, boolean sideways, boolean level, Foot foot) {
