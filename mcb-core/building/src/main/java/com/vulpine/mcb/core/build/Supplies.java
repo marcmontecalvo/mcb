@@ -386,7 +386,9 @@ final class Supplies {
         List<String> full = Unpack.boxes(crew, body);
         Map<String, Integer> kept = new TreeMap<>(), held = new TreeMap<>();
         body.inventory().counts().forEach((item, n) -> {
-            if (Items.essential(item, facts) || full.contains(item)) kept.put(item, n);
+            // of the ground it dug it keeps some to climb on: 1,500 dirt from the hole were 24 of a bag's slots, and the hall in it takes 60 kinds of parts
+            if (SiteRules.FILLERS.contains(item)) held.put(item, Math.min(n, Math.max(GROUND_KEPT, places.getOrDefault(item, 0))));
+            else if (Items.essential(item, facts) || full.contains(item)) kept.put(item, n);
             else if (used.contains(item)) held.put(item, n);
             else if (places.containsKey(item)) held.put(item, Math.min(n, places.get(item)));
         });

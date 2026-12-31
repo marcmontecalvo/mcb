@@ -39,4 +39,12 @@ class TripPlanTest {
         assertEquals(Map.of(), over(Map.of(CONCRETE, 8, GLASS, 256), Map.of(CONCRETE, 675, DIRT, 6 * 64), 0));
         assertEquals(Map.of(), over(Map.of(GLASS, 256), Map.of(BEEF, 640), 0));
     }
+
+    /** Ten bags were full of the dirt of the hole they had dug, which is also what a body climbs on (the dome in the simulator, December 31). */
+    @Test
+    void dugGroundGoesBackButForWhatTheTargetNames() {
+        String dirt = "minecraft:dirt";
+        assertEquals(Map.of(dirt, 1503 - 18 * 64), over(Map.of(dirt, 128, GLASS, 256), Map.of(dirt, 1503), 0));
+        assertEquals(Map.of(), over(Map.of(GLASS, 256), Map.of(dirt, 1503), 0), "unnamed it is to climb on");
+    }
 }

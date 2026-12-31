@@ -261,6 +261,16 @@ final class CarriedInBench {
         open.stream().filter(t -> !t.reachOnly()).limit(25).forEach(t -> System.out.println("ASK open " + t.kind() + " " + t.cell().text() + " " + t.item() + " due " + a.due(t.cell()) + " zone " + t.zone()));
         System.out.println("ASK fetches " + a.fetches(body.id()).stream().limit(12).toList() + " of " + a.fetches(body.id()).size() + " later " + a.carriesLater(body.id()));
         System.out.println("ASK load " + crew.supplies.load(body, a, false, now) + " ahead " + crew.supplies.load(body, a, true, now));
+        Set<Cell> ready = new java.util.HashSet<>();
+        open.stream().filter(t -> LocalOrder.layerOk(work, t)).forEach(t -> ready.add(t.cell()));
+        List<Assignment.Want> next = a.fetches(body.id()).stream().filter(w -> !w.later()).toList();
+        Map<String, Integer> lacks = new TreeMap<>();
+        next.stream().filter(w -> ready.contains(w.cell())).forEach(w -> w.cost().forEach((item, n) -> lacks.merge(item, n, Integer::sum)));
+        System.out.println("ASK round " + crew.supplies.round(body, a, ready, now) + " fetches " + next.size() + " ready " + next.stream().filter(w -> ready.contains(w.cell())).count() + " lacks " + lacks);
+        System.out.println("ASK boxes hold " + lacks.keySet().stream().map(i -> i + " " + crew.ledger().stored().getOrDefault(i, 0)).toList());
+        Map<String, Integer> unpaid = new TreeMap<>();
+        a.unpaid(body.id()).stream().filter(w -> ready.contains(w.cell())).forEach(w -> w.cost().forEach((item, n) -> unpaid.merge(item, n, Integer::sum)));
+        System.out.println("ASK unpaid " + unpaid);
         WorkReach.Spots found = crew.reach().spots(body.feet(), can.stream().filter(t -> !t.reachOnly()).limit(60).toList(), Set.of());
         System.out.println("ASK spots " + found.complete() + " " + found.spots().stream().map(x -> x.stand().text() + " walk " + x.walk() + " covers " + x.covers().size()).toList());
         System.out.println("ASK marooned " + new Egress(crew).shut(body.feet()));
