@@ -818,6 +818,57 @@ class WideSiteTest {
         assertEquals(Set.of(shelf), job(w, cells).crew().walkRules(0).keepShut());
     }
 
+    /** Walls of obsidian round {@code width} open cells, {@code high} high, that the drawing fills with stone where {@code filled} says so. */
+    private static void climbsOut(int width, int high, java.util.function.IntPredicate filled, Map<String, Integer> bag) {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -1; x <= width; x++) for (int z = -1; z <= 1; z++) for (int y = 65; y < 65 + high; y++) {
+            boolean open = x >= 0 && x < width && z == 0;
+            if (!open) cells.put(new Cell(x, y, z), OBSIDIAN);
+            else if (filled.test(y)) cells.put(new Cell(x, y, z), STONE);
+        }
+        cells.forEach((c, state) -> { if (state.equals(OBSIDIAN)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), bag);
+        b.start();
+        b.run(j -> b.sim.body("b0").feet().y() >= 65 + high, 1500);
+        assertTrue(b.sim.body("b0").feet().y() >= 65 + high, String.valueOf(b.job.snapshot()));
+    }
+
+    /** At the bottom of a shaft that the drawing fills, with a bag of dirt: a bot stood there for good (giant base, December 31). */
+    @Test
+    void aBodyInAShaftToBeFilledClimbsOnWhatItCarries() {
+        climbsOut(1, 4, y -> true, Map.of("minecraft:dirt", 16));
+    }
+
+    /** Under a hole in a floor with nothing but scaffolding: a column that came down before the body was off it went up and down 82 times (tried December 31, not kept). */
+    @Test
+    void aBodyUnderAHoleInAFloorClimbsOutByScaffolding() {
+        climbsOut(2, 2, y -> y == 66, Map.of("minecraft:scaffolding", 8));
+    }
+
+    /** Twelve hundred pots of the tower stood empty while any scaffold was left to take out, and there always was one (live, December 31). */
+    @Test
+    void aPotIsPlantedThoughSomethingIsStillToComeOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell pot = new Cell(-30, 65, 5), wrong = new Cell(30, 65, 5);
+        cells.put(pot, "minecraft:potted_poppy");
+        cells.put(new Cell(29, 65, 5), STONE);
+        cells.put(wrong, "minecraft:air");
+        cells.keySet().stream().filter(c -> c.z() == 0).toList().forEach(c -> w.set(c, STONE));
+        w.set(pot, "minecraft:flower_pot");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-28, 65, 5), Map.of("minecraft:poppy", 1, STONE, 1));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        w.set(wrong, "minecraft:dirt");
+        b.run(j -> !b.job.crew().work(b.sim.tick()).plan().breaks().isEmpty(), 60);
+        assertTrue(b.job.crew().work(b.sim.tick()).pool().tasks().stream().anyMatch(t -> t.kind() == BuildTask.Kind.USE && t.cell().equals(pot))
+            || "minecraft:potted_poppy".equals(w.state(pot)), String.valueOf(b.job.snapshot()));
+        assertTrue(!b.job.crew().work(b.sim.tick()).plan().breaks().isEmpty(), "and there is something to take out");
+    }
+
     /** Laid first the inner pane shuts the outer one out for good. */
     @Test
     void theOuterGlassOfAFrontGoesInFirst() {

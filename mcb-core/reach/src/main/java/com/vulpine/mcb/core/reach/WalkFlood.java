@@ -507,6 +507,8 @@ public final class WalkFlood {
         String name = BlockState.name(state);
         boolean door = (name.endsWith("_door") && !name.endsWith("iron_door")) || name.endsWith("_fence_gate");
         if (!door) return false;
+        String head = name(world, node.offset(0, 1, 0)); // a door is as high as the body; over a gate there has to be room
+        if (name.endsWith("_fence_gate") && !(head != null && head.endsWith("_fence_gate")) && !world.clear(node, node.y() + 1, node.y() + 1.8)) return false;
         Cell under = node.offset(0, -1, 0);
         String below = world.state(under);
         return below != null && !BlockState.name(below).equals(name) && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));

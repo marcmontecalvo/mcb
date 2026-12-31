@@ -31,6 +31,8 @@ public final class BuildOrder {
     /**
      * {@code wide}: ground to be tilled or trodden holds back what goes on top of it only. The base dome has 2,754 blocks of
      * garden path: with the places behind them one bot had a shovel and nine stood by (simulator, December 30).
+     * Nor does anything there wait until no scaffold is left to take out: 1,200 pots of the tower stood without their poppies for that, 400 of them in
+     * the bots' own bags (live, December 31).
      */
     public static Pool pool(Plan plan, boolean wide) {
         List<BuildTask> tasks = new ArrayList<>();
@@ -41,7 +43,7 @@ public final class BuildOrder {
         }
         List<UseCell> prep = plan.uses().stream().filter(u -> !u.toggle()).toList();
         Set<Cell> under = new HashSet<>();
-        if (plan.breaks().isEmpty() && !prep.isEmpty()) {
+        if ((wide || plan.breaks().isEmpty()) && !prep.isEmpty()) {
             for (int r = 0; r < prep.size(); r++) {
                 UseCell u = prep.get(r);
                 if (u.missingTool() != null) {

@@ -134,6 +134,21 @@ class WalkFloodTest {
         }
     }
 
+    /** A gate that only things float through, glass right over it: a bot stood in the channel behind for good (giant base, December 31). */
+    @Test
+    void aGateUnderALowCeilingLetsNobodyThrough() {
+        String gate = "minecraft:spruce_fence_gate[facing=west,in_wall=false,open=true,powered=false]";
+        Cell beside = new Cell(1, 64, 0);
+        var w = flat();
+        for (int h = 64; h <= 65; h++) for (int[] c : new int[][] {{-1, 0}, {0, 1}, {0, -1}}) w.set(new Cell(c[0], h, c[1]), "minecraft:stone");
+        w.set(beside, gate);
+        assertTrue(walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside) > 0, "under the open sky");
+        w.set(beside.offset(0, 1, 0), gate.replace("true", "false"));
+        assertTrue(walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside) > 0, "two gates, one over the other");
+        w.set(beside.offset(0, 1, 0), "minecraft:white_stained_glass");
+        assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside));
+    }
+
     @Test
     void aStepUpRisesABlockAtMost() {
         var w = flat();
