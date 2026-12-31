@@ -37,6 +37,18 @@ class ScaffoldHandTest {
         assertEquals(List.of(), Towers.bridgeCells(c(7, 5, 0), w, Facts.vanilla(), Set.of()));
     }
 
+    /** From the rim of a platform over nothing no tower stands anywhere: the first block goes on the rim, the others out from it. */
+    @Test
+    void scaffoldingOutOverAnEdgeStandsOnTheFloor() {
+        MemoryWorld w = flat();
+        for (int x = 0; x <= 2; x++) w.set(c(x, 30, 0), STONE);
+        assertEquals(List.of(c(2, 31, 0), c(3, 31, 0), c(4, 31, 0)), Towers.outrigger(c(4, 31, 0), w, Facts.vanilla(), Set.of()));
+        assertEquals(7, Towers.outrigger(c(8, 31, 0), w, Facts.vanilla(), Set.of()).size(), "six hang");
+        assertEquals(List.of(), Towers.outrigger(c(9, 31, 0), w, Facts.vanilla(), Set.of()), "a seventh falls");
+        assertEquals(List.of(), Towers.outrigger(c(2, 31, 0), w, Facts.vanilla(), Set.of()), "that is a tower");
+        assertEquals(List.of(), Towers.outrigger(c(4, 31, 0), w, Facts.vanilla(), Set.of(c(3, 31, 0), c(4, 31, 1), c(4, 31, -1), c(5, 31, 0))));
+    }
+
     @Test
     void aBridgeNeedsAnOpenFloorCell() {
         MemoryWorld w = flat();

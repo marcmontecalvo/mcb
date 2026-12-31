@@ -74,7 +74,7 @@ final class ScaffoldMoves {
      * body for its own items and never waited on a teammate).
      */
     static Scout.Move plan(Scout.Search look, Inventory inv, boolean early) {
-        return plan(look, inv, early, Double.MAX_VALUE, false);
+        return plan(look, inv, early, Double.MAX_VALUE);
     }
 
     /**
@@ -84,28 +84,7 @@ final class ScaffoldMoves {
      * the roof waited for.
      */
     static Scout.Move beforeWalk(Scout.Search look, Inventory inv, double walk) {
-        return look.marooned || walk < LONG_WALK ? null : plan(look, inv, true, walk / 2, false);
-    }
-
-    /** Across a floor and its rooms. */
-    private static final double ON_FLOOR = 64;
-
-    /**
-     * None of the blocks the body carries for its own floors ({@link Floors}) can be reached from where one can stand: something is put up for
-     * one of them. Of 3,900 blocks that could go in on the tower a bot had fifty for its floors and a stand for none, and it went for
-     * more of them, and then two hundred blocks to another floor for one (live, December 31).
-     */
-    static Scout.Move atHome(Scout.Search look, Inventory inv) {
-        if (look.marooned) return null;
-        Scout.Move out = plan(look, inv, true, ON_FLOOR, true);
-        if (out != null) return out;
-        Crew crew = look.crew;
-        List<BuildTask> lost = crew.stanceless(look.tick);
-        lost.removeIf(t -> !crew.supplies.home(look.self, t.cell()) || Scout.flat(look.feet, t.cell()) > ON_FLOOR || !LocalOrder.affordable(t, inv)
-            || crew.scaffolding.served(t.cell()));
-        lost.sort(Comparator.comparingDouble((BuildTask t) -> Trips.way(look.feet, t.cell())).thenComparing(BuildTask::cell));
-        for (BuildTask t : lost) if (crew.openings.make(look.self, look.feet, t, inv, look.tick)) return new Scout.Planned();
-        return null;
+        return look.marooned || walk < LONG_WALK ? null : plan(look, inv, true, walk / 2);
     }
 
     /** A walk shorter than this comes before a step out over the edge of a floor. */
@@ -125,7 +104,30 @@ final class ScaffoldMoves {
         return look.crew.ledges.make(look.self, look.feet, look.crew.stanceless(look.tick), inv, walk / 2, look.tick);
     }
 
-    private static Scout.Move plan(Scout.Search look, Inventory inv, boolean early, double within, boolean home) {
+    /** So far along a glass front a body goes for the next pane, and a longer walk to other work comes after it. */
+    private static final double FRONT = 24;
+
+    /**
+     * On a wide site a block behind glass close by, at the outer side of it, comes before a walk of twice as far: the pane in the way is taken
+     * out, and the next one a step on. Those cells were nobody's until nothing else was left, 3,400 of them on the tower, and ten bots climbed a
+     * hundred blocks for each single block they could get at (live, December 31).
+     */
+    static boolean pane(Scout.Search look, Inventory inv, double walk) {
+        Crew crew = look.crew;
+        double within = Math.min(FRONT, walk / 2);
+        if (!crew.wide() || look.marooned || crew.abandoned() || within < SHORT_WALK / 2) return false;
+        List<BuildTask> lost = crew.stanceless(look.tick);
+        lost.removeIf(t -> t.kind() != BuildTask.Kind.PLACE || Trips.way(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
+        lost.sort(Comparator.comparingDouble((BuildTask t) -> Trips.way(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        int looks = 0;
+        for (BuildTask t : lost) {
+            if (looks++ >= 2 * LOOKS) return false;
+            if (crew.openings.onFoot(look.self, look.feet, t, inv, look.tick)) return true;
+        }
+        return false;
+    }
+
+    private static Scout.Move plan(Scout.Search look, Inventory inv, boolean early, double within) {
         Crew crew = look.crew;
         String self = look.self;
         long tick = look.tick;
@@ -136,7 +138,6 @@ final class ScaffoldMoves {
             lost.removeIf(t -> bags.stream().noneMatch(bag -> LocalOrder.affordable(t, bag)));
         }
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
-        if (home) lost.removeIf(t -> !crew.supplies.home(self, t.cell()));
         if (crew.wide()) lost.removeIf(t -> !comesFor(crew, self, look.feet, t.cell()));
         // a job that gave the house up raises only what takes its own temporary blocks down
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
@@ -158,7 +159,7 @@ final class ScaffoldMoves {
                 continue;
             }
             if (crew.wide() && looks++ >= LOOKS) {
-                if (early && !home) return null;
+                if (early) return null;
                 // each block a teammate sets makes all of them a new question: with hundreds there is no end to it, and what else there is to do has its turn too
                 if (!look.marooned && crew.scaffolding.lookOn(self)) return new Scout.Planned();
                 break;

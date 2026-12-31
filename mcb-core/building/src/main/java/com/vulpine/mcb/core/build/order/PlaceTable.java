@@ -226,7 +226,10 @@ final class PlaceTable {
             if (solid(cells, behind) || !solid(cells, before)) continue;
             boolean open = true;
             for (Cell c = before.offset(d[0], 0, d[1]); open && all.contains(c); c = c.offset(d[0], 0, d[1])) open = !solid(cells, c);
-            int row = open ? row(board, before) : -1;
+            // something of the build on the other side, or both layers of a screen would be the other's outside
+            boolean inside = false;
+            for (Cell c = behind; open && !inside && all.contains(c); c = c.offset(-d[0], 0, -d[1])) inside = solid(cells, c);
+            int row = open && inside ? row(board, before) : -1;
             if (row >= 0) out = append(out, row);
         }
         return out;

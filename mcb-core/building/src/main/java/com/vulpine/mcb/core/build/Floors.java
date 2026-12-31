@@ -2,11 +2,11 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
-import java.util.TreeSet;
 
 /**
  * Which floors of a tall site a body works on, when what can be done lies on many more of them than there are bodies: each has a few that
@@ -22,10 +22,8 @@ final class Floors {
     private static final double MIDDLE = 0.8;
     /** Below this much for each body there is nothing to share out. */
     private static final int WORTH = 24;
-    /** A body with less than this left on its floors gets some of another's, of one with several times as much. */
-    private static final int LITTLE = 24, MUCH = 4 * LITTLE;
-    /** To move to other floors costs a body so much as climbing so many blocks, however near they are. */
-    private static final int MOVE = 30;
+    /** A body with less than this part of a fair share left gets other floors. */
+    private static final double LITTLE = 0.25;
 
     /** The lowest height of each body's floors; empty while the site is shared out by its ground. */
     private NavigableMap<Integer, String> from = new TreeMap<>();
@@ -57,11 +55,9 @@ final class Floors {
      *
      * @param at    the bodies and where they stand
      * @param ready how much can be done at each height
-     * @param all   how much is left there, what waits for something else too: by this the floors are shared out at first, or one body went up
-     *              to the floors under the roof, where a block put in lets the next one in, and nine went about below for the last ones
-     * @param every ticks from one look for bodies with little left to the next
+     * @param every ticks before a body with little left is given other floors
      */
-    boolean update(Map<String, Cell> at, NavigableMap<Integer, Integer> ready, NavigableMap<Integer, Integer> all, long tick, long every) {
+    boolean update(Map<String, Cell> at, NavigableMap<Integer, Integer> ready, long tick, long every) {
         int total = ready.values().stream().mapToInt(Integer::intValue).sum();
         double floors = at.isEmpty() || total < WORTH * at.size() ? 0 : middle(ready, total) / (double) STOREY / at.size();
         if (floors < (shared() ? TO : FROM)) {
@@ -69,70 +65,13 @@ final class Floors {
             from = new TreeMap<>();
             return was;
         }
-        if (!shared()) {
-            NavigableMap<Integer, String> cut = cut(at, all, all.values().stream().mapToInt(Integer::intValue).sum());
-            since = tick;
-            if (cut.equals(from)) return false;
-            from = cut;
-            return true;
-        }
-        if (tick - since < every) return false;
+        boolean same = shared() && from.size() <= at.size() && at.keySet().containsAll(from.values()) && from.size() == at.size();
+        if (same && (tick - since < every || !uneven(ready, total))) return false;
         since = tick;
-        boolean moved = false;
-        for (String id : at.keySet()) moved |= share(id, at.get(id), ready);
-        return moved;
-    }
-
-    /**
-     * A body with next to nothing left takes the nearer half of the floors of one that has much, the others keep theirs. With all the floors
-     * cut anew each time one was done, ten bots spent their days on the stairs, two thousand ticks for each move (live tower, December 31).
-     */
-    private boolean share(String id, Cell at, NavigableMap<Integer, Integer> ready) {
-        if (left(id, ready).values().stream().mapToInt(Integer::intValue).sum() >= LITTLE) return false;
-        String most = null;
-        int cut = 0;
-        boolean low = false;
-        double best = 0;
-        for (String other : new TreeSet<>(from.values())) {
-            NavigableMap<Integer, Integer> work = left(other, ready);
-            int all = work.values().stream().mapToInt(Integer::intValue).sum();
-            if (other.equals(id) || all < MUCH) continue;
-            int half = work.firstKey(), below = 0;
-            for (Map.Entry<Integer, Integer> e : work.entrySet()) {
-                if (below >= all / 2.) {
-                    half = e.getKey();
-                    break;
-                }
-                below += e.getValue();
-            }
-            if (half == work.firstKey()) continue; // all of it at one height
-            boolean under = at.y() < half;
-            int far = under ? Math.max(0, work.firstKey() - at.y()) : Math.max(0, at.y() - work.lastKey());
-            double worth = (double) (under ? below : all - below) / (MOVE + far);
-            if (worth <= best) continue;
-            best = worth;
-            most = other;
-            cut = half;
-            low = under;
-        }
-        if (most == null) return false;
-        String kept = most;
-        int start = from.entrySet().stream().filter(e -> e.getValue().equals(kept)).findFirst().orElseThrow().getKey();
-        NavigableMap<Integer, String> next = new TreeMap<>(from);
-        next.values().removeIf(id::equals); // what little it leaves is for the one on the floors below
-        next.put(start, low ? id : kept);
-        next.put(cut, low ? kept : id);
-        from = next;
+        NavigableMap<Integer, String> cut = cut(at, ready, total);
+        if (cut.equals(from)) return false;
+        from = cut;
         return true;
-    }
-
-    /** What is ready on the floors of a body. */
-    private NavigableMap<Integer, Integer> left(String id, NavigableMap<Integer, Integer> ready) {
-        NavigableMap<Integer, Integer> out = new TreeMap<>();
-        ready.forEach((y, n) -> {
-            if (id.equals(owner(y))) out.put(y, n);
-        });
-        return out;
     }
 
     /** The bodies from the lowest to the highest get the floors from the lowest to the highest: nobody passes another on the stairs. */
@@ -146,6 +85,13 @@ final class Floors {
             below += e.getValue();
         }
         return out;
+    }
+
+    private boolean uneven(NavigableMap<Integer, Integer> ready, int total) {
+        Map<String, Integer> have = new HashMap<>();
+        ready.forEach((y, n) -> have.merge(owner(y), n, Integer::sum));
+        double fair = total / (double) from.size();
+        return from.values().stream().anyMatch(id -> have.getOrDefault(id, 0) < LITTLE * fair);
     }
 
     /** Blocks of height the middle part of the work takes. */

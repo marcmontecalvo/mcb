@@ -683,6 +683,53 @@ class WideSiteTest {
         assertEquals(2, most[0]);
     }
 
+    /**
+     * The outer glass of a front was left out behind the inner one: a pane comes out, the block goes in through the gap and the pane goes back,
+     * before the body walks to the other end of the site (live tower, December 31).
+     */
+    @Test
+    void aBlockBehindGlassGoesInThroughTheGlass() {
+        String inner = "minecraft:black_stained_glass", outer = "minecraft:cyan_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -36; x++) for (int y = 65; y <= 67; y++) {
+            cells.put(new Cell(x, y, 5), inner);
+            cells.put(new Cell(x, y, 6), y == 66 && x > -42 && x < -36 ? outer : OBSIDIAN);
+            cells.put(new Cell(x, y, 7), OBSIDIAN);
+        }
+        cells.forEach((c, state) -> { if (!state.equals(outer)) w.set(c, state); });
+        Cell far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of(inner, 12, outer, 8, STONE, 4));
+        b.start();
+        b.run(j -> STONE.equals(w.state(far)), 4000);
+        assertEquals(outer, w.state(new Cell(-39, 66, 6)), "before the walk to the other end: " + b.job.snapshot());
+        b.run(j -> false, 4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** Laid first the inner pane shuts the outer one out for good. */
+    @Test
+    void theOuterGlassOfAFrontGoesInFirst() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell inner = new Cell(-39, 66, 5), outer = new Cell(-39, 66, 6);
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 6; z++) cells.put(new Cell(x, 65, z), STONE);
+        cells.forEach(w::set);
+        cells.put(inner.offset(0, -1, -7), STONE); // the other side of the building
+        cells.put(inner.offset(0, 0, -7), STONE);
+        cells.forEach(w::set);
+        cells.put(inner, "minecraft:black_stained_glass");
+        cells.put(outer, "minecraft:cyan_stained_glass");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of("minecraft:black_stained_glass", 1, "minecraft:cyan_stained_glass", 1));
+        b.start();
+        b.run(j -> !"minecraft:air".equals(w.state(inner)), 2000);
+        assertEquals("minecraft:cyan_stained_glass", w.state(outer), String.valueOf(b.job.snapshot()));
+    }
+
     /** Grass turns to dirt under a block: after a restart nobody remembers that it was right once. */
     @Test
     void dirtUnderABlockIsRightWhereGrassIsDrawn() {

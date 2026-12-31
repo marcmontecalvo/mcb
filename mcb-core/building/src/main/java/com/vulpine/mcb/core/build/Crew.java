@@ -1311,11 +1311,18 @@ final class Crew {
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
-            if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
+            if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())
+                && !instead(t.cell())) continue;
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
         }
         return out;
+    }
+
+    /** A block of the drawing goes there: what stands there now is no leftover that may stay. */
+    private boolean instead(Cell c) {
+        String drawn = board.template().cells().get(c);
+        return drawn != null && !BlockState.isAir(drawn);
     }
 
     private List<BuildTask> siteStanceless(Set<Cell> active, long tick) {

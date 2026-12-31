@@ -158,12 +158,9 @@ final class Scout {
         // a survival crew's site of several floors: what is worth the way to it, and a level is finished before it is left
         boolean trips = crew.wide() && crew.phase() == Phase.STRUCTURE;
         Map<Zone, List<BuildTask>> worth = trips ? new HashMap<>() : Map.of();
-        // It does what its floors can take of its bag, then it goes for more of what they take, and only then to the few blocks its bag has for
-        // others: each a walk of two hundred blocks, they were nine tenths of ten bodies' time (live tower, December 31).
-        boolean home = trips && crew.supplies.atHome(self, now);
         for (Zone z : ranked) {
             if (trips) {
-                List<BuildTask> can = ready.getOrDefault(z, List.of()).stream().filter(t -> !home || crew.supplies.home(self, t.cell()))
+                List<BuildTask> can = ready.getOrDefault(z, List.of()).stream()
                     .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
                 worth.put(z, can);
                 score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can), crew.supplies.front()));
@@ -212,17 +209,6 @@ final class Scout {
                     return new Planned();
                 }
                 return towerFirst(look, inv, trip.best(), missed);
-            }
-            if (home) {
-                Move tower = ScaffoldMoves.atHome(look, inv);
-                if (tower != null) {
-                    if (crew.scaffolding.of(self) != null) missed.over();
-                    return tower;
-                }
-                Tour round = look.marooned ? Tour.NONE : crew.supplies.round(body, assignment, now, tick);
-                if (!round.none()) return new Load(loadZone(crew, ranked, feet), round);
-                crew.supplies.abroad(self, tick);
-                return new Planned();
             }
         } else for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
@@ -352,6 +338,10 @@ final class Scout {
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
         Move out = ScaffoldMoves.ledge(look, inv, far.spot().walk(), far.covers().size());
         if (out != null) return out;
+        if (ScaffoldMoves.pane(look, inv, far.spot().walk())) {
+            missed.over();
+            return new Planned();
+        }
         Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
         if (tower == null) return far;
         missed.over(); // its first cell is work in a zone that had none

@@ -218,9 +218,33 @@ final class Openings {
         return true;
     }
 
-    /** Another block stands where the drawing has this cell, or where it has air. */
+    /** As {@link #make}, only where the body walks to both the block and the cell behind it: no tower is as near, so none is looked for first. */
+    boolean onFoot(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
+        if (inReach.contains(t.cell()) || !room(t.cell()) || !quietAt(t, tick)) return false;
+        for (int[] d : FACES) {
+            Cell n = t.cell().offset(d[0], d[1], d[2]);
+            if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(n, t) || !walked(self, feet, t, n, tick)) continue;
+            crew.scaffolding.unsettle(t.cell());
+            all.add(new Opening(t.cell(), n, false));
+            version++;
+            return true;
+        }
+        return false;
+    }
+
+    private boolean walked(String self, Cell feet, BuildTask t, Cell n, long tick) {
+        Set<Cell> taken = crew.taken(self, tick);
+        return !crew.reach().spots(feet, List.of(breaking(n)), taken).spots().isEmpty()
+            && !crew.reach().with(Map.of(n, BlockState.AIR)).spots(feet, List.of(t), taken).spots().isEmpty();
+    }
+
+    /**
+     * Another block stands where the drawing has this cell, or where it has air; scaffolding too, where a block of the drawing goes: a body on its
+     * way in through a wall put one there, and the job ended with it in the closed wall.
+     */
     private boolean wrong(BuildTask t) {
-        return t.kind() == BuildTask.Kind.BREAK && crew.board.template().cells().get(t.cell()) != null && !crew.board.scaffolds().containsKey(t.cell());
+        String drawn = crew.board.template().cells().get(t.cell());
+        return t.kind() == BuildTask.Kind.BREAK && drawn != null && (!crew.board.scaffolds().containsKey(t.cell()) || !BlockState.isAir(drawn));
     }
 
     private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
@@ -260,6 +284,7 @@ final class Openings {
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
         return dropsItself(block, item) || crew.spare(item) > 0
+            || crew.wide() && dropsForATool(block, item) && crew.reach().harvests(block, crew.stock().keySet())
             || block.endsWith("_leaves") && crew.stock().getOrDefault(Tools.SHEARS, 0) > 0; // sheared, they come off whole
     }
 
