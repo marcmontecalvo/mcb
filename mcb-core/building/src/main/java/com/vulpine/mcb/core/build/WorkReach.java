@@ -111,6 +111,12 @@ public interface WorkReach {
      */
     List<Cell> dropOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, double health);
 
+    /** The {@code walks} with what these changed blocks have opened; null when they are more than {@code limit}. The old ones are used up. */
+    default com.vulpine.mcb.core.reach.WalkFlood grown(com.vulpine.mcb.core.reach.WalkFlood walks, Collection<Cell> changed, int limit) {
+        com.vulpine.mcb.core.reach.WalkFlood out = walks.grown(world(), changed, limit);
+        return out.limited() ? null : out;
+    }
+
     /** Breaking this block with the best of the carried items leaves its drop: the hand where it needs no tool. */
     boolean harvests(String state, Set<String> carried);
 

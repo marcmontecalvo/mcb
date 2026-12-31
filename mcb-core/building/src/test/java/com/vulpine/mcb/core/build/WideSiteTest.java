@@ -161,6 +161,33 @@ class WideSiteTest {
         assertTrue(reach.spots(feet, tasks, Set.of()).spots().stream().noneMatch(s -> s.covers().contains(tasks.getFirst())), "nothing is kept past it");
     }
 
+    /** With its twentieth floor the tower had more cells than the crew's map would take, and each bot searched it for itself again (live, December 30). */
+    @Test
+    void theMapHoldsAllTheFloorsOfATowerAndGrowsWithIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        int floors = 16, top = 64 + 5 * floors;
+        for (int y = 69; y <= top; y += 5) for (int x = 0; x < 100; x++) for (int z = 0; z < 80; z++) if (x != 50 || z != 40) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach((c, state) -> { if (c.y() < top || c.z() < 40) w.set(c, state); });
+        for (int y = 65; y <= top + 1; y++) w.set(new Cell(50, y, 40), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        crew.siteWalks.at(0);
+        Cell low = new Cell(10, 70, 10), high = new Cell(90, top - 4, 70), next = new Cell(20, top + 1, 45);
+        assertNotNull(crew.siteWalks.way(low, high));
+        assertTrue(crew.siteWalks.walk(low, high) > 100);
+        assertEquals(Batch.NEVER, crew.siteWalks.walk(low, next));
+        for (int x = 0; x < 100; x++) for (int z = 40; z < 50; z++) {
+            Cell c = new Cell(x, top, z);
+            if (x == 50 && z == 40) continue;
+            w.set(c, STONE);
+            crew.siteWalks.changed(c);
+        }
+        long before = crew.reach().effort().reads();
+        crew.siteWalks.at(SiteWalks.EVERY);
+        assertTrue(crew.siteWalks.walk(low, next) > 100, "the new rows are on it");
+        assertTrue(crew.reach().effort().reads() - before < 2_000_000, "without making it anew: " + (crew.reach().effort().reads() - before));
+    }
+
     /**
      * From one floor to the next it is the way to the stairs and back. Only the difference of the two ways from outside was counted, which is
      * nothing for two cells one over the other, and bots went from floor to floor and back for a block or two each time (live tower, December 30).
@@ -275,8 +302,8 @@ class WideSiteTest {
             Cell c = new Cell(-1, y, 7);
             w.set(c, ReachWork.SCAFFOLD);
             crew.waysOut.changed(c);
+            crew.siteWalks.changed(c);
         }
-        crew.siteWalks.changed();
         crew.siteWalks.at(SiteWalks.EVERY - 1);
         assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
         crew.siteWalks.at(SiteWalks.EVERY);

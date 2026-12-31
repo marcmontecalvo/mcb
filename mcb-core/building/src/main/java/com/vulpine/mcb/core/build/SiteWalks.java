@@ -22,11 +22,16 @@ import java.util.function.Predicate;
  * itself; a walk that has been closed since ends as any walk does that somebody builds over.
  */
 final class SiteWalks {
-    static final long EVERY = 300;
+    static final long EVERY = 100;
+    /** It is made anew, without the ways that are closed since, after this many ticks and one for so many of its cells. */
+    private static final int ANEW = 300, CELLS = 50;
     /** Blocks round the site that a walk from one part of it to another may take. */
     private static final int ROUND = 32;
-    /** Cells of the map: more than all the ground and floors of a site of 170 by 140. On a site that has more, each body looks for itself. */
-    private static final int MOST = 3 * Batch.FAR;
+    /**
+     * Cells of the map: more than all the ground and floors of a site of 170 by 140, and for a tower as many as its floors have. On a site that
+     * has more, each body looks for itself: with its twentieth floor the live tower came to that, and each look cost three times as much.
+     */
+    private static final int LEAST = 3 * Batch.FAR, MOST = 1_000_000, ROOM_FOR_ONE = 4;
 
     /** What is this much higher or lower is on another floor. */
     private static final int STOREY = 3;
@@ -40,16 +45,18 @@ final class SiteWalks {
     private Map<Integer, List<Cell>> levels;
     /** The site has more cells than {@link #MOST}. */
     private boolean tooMany;
-    private boolean stale;
-    private long since;
+    private final Set<Cell> changed = new HashSet<>();
+    private final int most;
+    private long since, made;
 
     SiteWalks(Crew crew) {
         this.crew = crew;
         this.within = Egress.room(crew).grow(ROUND);
+        this.most = (int) Math.max(LEAST, Math.min(MOST, Egress.room(crew).volume() / ROOM_FOR_ONE));
     }
 
-    void changed() {
-        stale = true;
+    void changed(Cell c) {
+        if (within.contains(c)) changed.add(c);
     }
 
     /** What has changed counts at once: there is a new way. */
@@ -59,8 +66,18 @@ final class SiteWalks {
 
     /** From now on it may be asked at {@code tick}. */
     void at(long tick) {
-        if (stale && tick - since >= EVERY) forget();
-        if (steps == null && !tooMany) since = tick;
+        if (!changed.isEmpty() && tick - since >= EVERY) {
+            if (steps == null || tick - made >= ANEW + steps.size() / CELLS) {
+                forget();
+            } else {
+                steps = crew.reach().grown(steps, List.copyOf(changed), most);
+                tooMany = steps == null;
+                levels = null;
+                changed.clear();
+                since = tick;
+            }
+        }
+        if (steps == null && !tooMany) since = made = tick;
     }
 
     /**
@@ -100,9 +117,9 @@ final class SiteWalks {
     /** There is a map of the site, made from {@code edge} on when there was none; none is made from outside of it. */
     private boolean mapped(Cell edge) {
         if (steps == null && !tooMany && within.contains(edge)) {
-            steps = crew.reach().inside(edge, within, MOST);
+            steps = crew.reach().inside(edge, within, most);
             tooMany = steps == null;
-            stale = false;
+            changed.clear();
         }
         return steps != null;
     }
