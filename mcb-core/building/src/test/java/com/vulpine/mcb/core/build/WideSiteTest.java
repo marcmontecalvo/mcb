@@ -181,6 +181,25 @@ class WideSiteTest {
         assertEquals(87, crew.supplies.front());
     }
 
+    /** Of a storey of 4,800 blocks 850 were left that nobody got to: they held 14,000 panes over them back, with the roof on (live tower, December 31). */
+    @Test
+    void aStoreyWithLittleToComeHoldsNoDetailsBack() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y = 80; y < 84; y++) cells.put(new Cell(x, y, z), STONE);
+        for (int y = 65; y < 120; y++) cells.put(new Cell(0, y, 0), STONE);
+        // 1,200 of its 6,400 are missing
+        cells.forEach((c, state) -> { if (c.y() != 83 || c.x() + c.z() == 0 || c.z() * 40 + c.x() >= 1200) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(20, 84, 20), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        crew.supplies.placed(new Cell(0, 119, 0));
+        assertEquals(87, crew.supplies.front(), "it is still where most of the work is");
+        assertEquals(119 - 2 * Trips.FLOOR, crew.supplies.finished(), "but what is over it is furnished");
+    }
+
     /** With its twentieth floor the tower had more cells than the crew's map would take, and each bot searched it for itself again (live, December 30). */
     @Test
     void theMapHoldsAllTheFloorsOfATowerAndGrowsWithIt() {
