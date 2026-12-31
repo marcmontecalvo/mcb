@@ -1075,6 +1075,86 @@ class WideSiteTest {
         lamps.forEach(c -> assertEquals("minecraft:air", w.state(c.offset(0, 1, 0))));
     }
 
+    /** The same with chains under them, whose top nobody sees either, and one lamp that was tried on a scaffold before. */
+    @Test
+    void lampsOverChainsCloseUnderACeilingGoInFromBelow() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) cells.put(new Cell(x, 73, z), "minecraft:gray_concrete");
+        for (int y = 65; y <= 72; y++) cells.put(new Cell(-44, y, 4), "minecraft:gray_concrete");
+        for (int x = -43; x <= -37; x++) for (int z = 5; z <= 13; z++) cells.put(new Cell(x, 71, z), lamp);
+        List<Cell> lamps = List.of(new Cell(-40, 71, 8), new Cell(-40, 71, 9));
+        cells.put(lamps.getFirst().offset(0, -1, 0), "minecraft:iron_chain[axis=y,waterlogged=false]");
+        cells.forEach(w::set);
+        lamps.forEach(c -> w.set(c, "minecraft:air"));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 65, 6), Map.of("minecraft:ochre_froglight", 2, ScaffoldPlans.ITEM, 40, "minecraft:dirt", 8));
+        b.start();
+        for (int y = 65; y <= 70; y++) {
+            Cell c = new Cell(-40, y, 9);
+            w.set(c, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+            b.job.board().restoreScaffold(c, w.state(c), "b0");
+        }
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        lamps.forEach(c -> assertEquals("minecraft:air", w.state(c.offset(0, 1, 0))));
+    }
+
+    /** A rod that hangs from a lantern which stands on it: a scaffold held out over the rod's cell gives it the underside to hang from (live tower, December 31). */
+    @Test
+    void aRodUnderItsLanternHangsFromAScaffold() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        cells.put(new Cell(-40, 67, 8), "minecraft:end_rod[facing=down]");
+        cells.put(new Cell(-40, 68, 8), "minecraft:soul_lantern[hanging=false,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:end_rod", 1, "minecraft:soul_lantern", 1, ScaffoldPlans.ITEM, 24));
+        b.start();
+        b.run(10_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** Stairs to be watered with blocks all round: one of them comes out for the bucket (live tower, December 31). */
+    @Test
+    void waterIsPouredIntoAStairThatIsWalledIn() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -38; x++) for (int y = 65; y <= 67; y++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, y, z), "minecraft:gray_concrete");
+        Cell stair = new Cell(-40, 66, 8);
+        cells.put(stair, "minecraft:smooth_quartz_stairs[facing=west,half=bottom,shape=straight,waterlogged=true]");
+        cells.forEach((c, state) -> w.set(c, state.replace("waterlogged=true", "waterlogged=false")));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 68, 8), Map.of("minecraft:water_bucket", 1, "minecraft:gray_concrete", 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** Two lamps in a floor over a shaft six deep: nobody gets to the bottom of it, and a block at the shaft's wall right under each will do (live tower, December 31). */
+    @Test
+    void lampsOverADeepShaftGoInOnABlockAtItsWall() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        List<Cell> lamps = List.of(new Cell(-40, 72, 8), new Cell(-40, 72, 9));
+        for (int x = -42; x <= -38; x++) for (int z = 6; z <= 11; z++) for (int y = 65; y <= 72; y++) {
+            boolean shaft = x == -40 && (z == 8 || z == 9) && y > 65;
+            cells.put(new Cell(x, y, z), shaft ? "minecraft:air" : "minecraft:gray_concrete");
+        }
+        lamps.forEach(c -> cells.put(c, "minecraft:ochre_froglight[axis=y]"));
+        cells.forEach((c, state) -> { if (!lamps.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-41, 73, 8), Map.of("minecraft:ochre_froglight", 2, ScaffoldPlans.ITEM, 40, "minecraft:dirt", 8, "minecraft:gray_concrete", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
     @Test
     void aChainGoesOnAGrindstone() {

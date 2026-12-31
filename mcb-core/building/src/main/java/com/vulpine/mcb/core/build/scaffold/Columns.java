@@ -4,6 +4,8 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /** Where a scaffolding column starts: the first empty cell above solid ground. */
@@ -17,6 +19,14 @@ public final class Columns {
 
         /** {@link Columns#bridge}; null where nobody looks for one. */
         default Cell bridge(Cell pos) {
+            return null;
+        }
+
+        /**
+         * Where one plain block would do for a block that stands up, instead of a column: in the gap over it, close under a ceiling, or in the one
+         * under it, against a wall. Null when neither is so, or where nobody looks for one.
+         */
+        default Cell beside(Cell pos) {
             return null;
         }
     }
@@ -95,6 +105,20 @@ public final class Columns {
             }
         }
         return best;
+    }
+
+    /** All the scaffolding to put up, in order, for a block of it in {@code c}, which may itself be a cell of the drawing; empty if there is no way. */
+    public static List<Cell> path(Cell c, WorldView world, BlockFacts facts, Set<Cell> reserved) {
+        List<Cell> out = new ArrayList<>();
+        WorldView with = n -> out.contains(n) ? "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]" : world.state(n);
+        Set<Cell> closed = reserved.contains(c) ? com.vulpine.mcb.core.world.FixedCells.copyOf(reserved).but(Set.of(c), Set.of()) : reserved;
+        while (out.size() < Towers.MAX_TOWER) {
+            Cell next = bridge(c.offset(0, 1, 0), with, facts, closed, (x, z, top) -> columnScaffold(x, z, top, with, facts, closed, true));
+            if (next == null || out.contains(next)) return List.of();
+            out.add(next);
+            if (next.equals(c)) return out;
+        }
+        return List.of();
     }
 
     private static boolean open(Cell c, WorldView world, Set<Cell> reserved) {

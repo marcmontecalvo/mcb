@@ -89,8 +89,14 @@ final class StartNode {
         // On the edge of a floor outside its railing (iron bars, panes: a block high, unlike a fence), with the rail in
         // the only column that holds the body up: the planner lets it hop onto the rail.
         touched.add(centre);
-        return nearest(pose, touched, n -> standable(g, new Node(n.x(), n.y() + 1, n.z()))).orElse(centre);
+        Optional<Node> railing = nearest(pose, touched, n -> standable(g, new Node(n.x(), n.y() + 1, n.z())));
+        if (railing.isPresent()) return railing.get();
+        // Between a wall and a chain hung as a railing: it is no way over the wall, and up on the chain in one hop.
+        return h == Math.floor(h) ? nearest(pose, g, touched, CHAIN).orElse(centre) : centre;
     }
+
+    /** The top of a chain that lies on its side is 19/32 up. */
+    private static final double CHAIN = 19.0 / 32;
 
     /** The floor of a hopper is 5/16 under its rim. */
     private static final double HOPPER_RIM = 5.0 / 16;

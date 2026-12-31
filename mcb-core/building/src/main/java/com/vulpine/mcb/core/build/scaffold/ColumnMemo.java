@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.scaffold;
 
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -61,6 +62,24 @@ public final class ColumnMemo implements Columns.Search {
         Cell beside = Columns.bridge(pos, world, facts, reserved, (x, z, top) -> foot(x, z, top, true));
         // a lamp let into a floor over a gap that is closed for good: the column stands in there, and is taken out through the floor
         return beside != null ? beside : Columns.columnScaffold(pos.x(), pos.z(), pos.y() - 1, world, facts, drawn, true);
+    }
+
+    @Override
+    public Cell beside(Cell pos) {
+        Cell over = pos.offset(0, 1, 0), under = pos.offset(0, -1, 0);
+        if (gap(over) && States.isSolid(world.state(over.offset(0, 1, 0)), facts)) return over;
+        // only where no column stands: from the floor of an open room it is quicker
+        if (!gap(under) || !reserved.contains(under)) return null;
+        for (int[] v : Dirs.FLAT) {
+            String wall = world.state(Dirs.add(under, v));
+            if (States.isSolid(wall, facts) && !States.isScaffolding(wall)) return under;
+        }
+        return null;
+    }
+
+    private boolean gap(Cell c) {
+        String state = world.state(c);
+        return state != null && !drawn.contains(c) && States.AIR.contains(States.parse(state).name());
     }
 
     private Cell foot(int x, int z, int top, boolean scaffolding) {

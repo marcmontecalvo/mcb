@@ -91,7 +91,7 @@ final class BreakRules {
         Cell under = p.offset(0, -1, 0);
         if (!States.isScaffolding(board.world().state(p)) && board.verdict(under) == Verdict.PLACE
             && "y".equals(BlockState.property(board.target(board.index(under)), "axis"))) return true;
-        Cell c = p;
+        Cell c = p.offset(0, 1, 0);
         while (States.isScaffolding(board.world().state(c))) c = c.offset(0, 1, 0);
         return !c.equals(p) && board.verdict(c) == Verdict.PLACE && "y".equals(BlockState.property(board.target(board.index(c)), "axis"));
     }

@@ -215,11 +215,17 @@ final class Openings {
             if (o.filling() ? crew.board.done(o.target()) : standing(o.target())) {
                 tried.remove(o.target());
                 close(o);
-            } else if (standing(first(o)) ? crew.deferrals.stanceless(first(o), tick) : lost(o, tick)) {
+            } else if (standing(first(o)) ? crew.deferrals.stanceless(first(o), tick) : lost(o, tick) || waits(o.target())) {
                 abandon(o);
             }
         }
         if (lifted.keySet().removeIf(this::standing)) relay();
+    }
+
+    /** Since it was opened something else has to go in first. */
+    private boolean waits(Cell target) {
+        PlaceCell p = crew.wide() ? crew.whole().place(target) : null;
+        return p != null && p.glazingHeld();
     }
 
     private void relay() {
@@ -366,7 +372,7 @@ final class Openings {
 
     /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
-        boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
+        boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || pours(t) || wrong(t);
         if (!opens || inReach.contains(t.cell()) || !room(t.cell()) || heldBack(t.cell(), tick)) return false;
         // on a wide site those on other floors never look for a tower for it
         if (crew.scaffolding.pending(t.cell(), crew.wide() ? Set.of(self) : crew.members().keySet())) return false;
@@ -396,13 +402,14 @@ final class Openings {
      * stayed open for good and kept all others within twelve blocks shut (the live tower in the simulator, December 31).
      */
     private boolean heldBack(Cell c, long tick) {
-        PlaceCell p = crew.wide() ? crew.work(tick).plan().place(c) : null;
-        return p != null && p.glazingHeld();
+        if (!crew.wide()) return false;
+        PlaceCell now = crew.work(tick).plan().place(c), all = crew.whole().place(c);
+        return now != null && now.glazingHeld() || all != null && all.glazingHeld();
     }
 
     /** The blocks that could come out for {@code t} as things are, whoever gets to them: asked of the board alone, so it takes next to nothing. */
     List<Cut> shutters(BuildTask t, long tick) {
-        if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || heldBack(t.cell(), tick) || !quietAt(t, tick)) return List.of();
+        if (new PropWork(crew).fromAbove(t) || tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || heldBack(t.cell(), tick) || !quietAt(t, tick)) return List.of();
         List<Cut> out = new ArrayList<>();
         for (int[] d : FROM_ABOVE) offer(out, new Cut(behind(t.cell(), d), null), t, tick);
         for (int[] d : FROM_ABOVE) {
@@ -502,6 +509,11 @@ final class Openings {
             && !crew.reach().with(cut.out()).spots(feet, List.of(t), taken).spots().isEmpty();
     }
 
+    /** Water for a block that is walled in all round. */
+    private boolean pours(BuildTask t) {
+        return crew.wide() && t.kind() == BuildTask.Kind.USE && t.item() != null && t.item().endsWith("_bucket") && !t.scoop();
+    }
+
     /**
      * Another block stands where the drawing has this cell, or where it has air; scaffolding too, where a block of the drawing goes: a body on its
      * way in through a wall put one there, and the job ended with it in the closed wall. So too in a gap that the drawing closes.
@@ -519,7 +531,7 @@ final class Openings {
             Way w = way(self, feet, t, new Cut(n, null), inv, tick);
             if (w != null && (best == null || w.cost() < best.cost())) best = w;
         }
-        if (best != null || !crew.wide() || t.kind() != BuildTask.Kind.PLACE) return best;
+        if (best != null || !crew.wide() || t.kind() != BuildTask.Kind.PLACE && !pours(t) && !wrong(t)) return best;
         int looks = 0;
         for (Cut cut : corners(t)) {
             if (tried.getOrDefault(t.cell(), Set.of()).contains(cut.block()) || !fits(cut, t)) continue;
@@ -597,11 +609,11 @@ final class Openings {
         WorldView out = over(world, cut.out());
         String back = States.placeState(crew.board.template().cells().get(n));
         String in = switch (t.kind()) {
-            case FILL -> world.state(t.cell());
+            case FILL, USE -> world.state(t.cell());
             case BREAK -> States.placeState(crew.board.template().cells().get(t.cell()));
             default -> t.state();
         };
-        boolean stands = t.kind() == BuildTask.Kind.FILL || BlockState.isAir(in);
+        boolean stands = t.kind() == BuildTask.Kind.FILL || t.kind() == BuildTask.Kind.USE || BlockState.isAir(in);
         if (!stands && !goesIn(t.cell(), in, out, facts)
             || !goesIn(n, back, bare(over(out, Map.of(t.cell(), in))), facts)
             || lid != null && !goesIn(lid, States.placeState(crew.board.template().cells().get(lid)), bare(over(out, Map.of(t.cell(), in, n, back))), facts)) return false;

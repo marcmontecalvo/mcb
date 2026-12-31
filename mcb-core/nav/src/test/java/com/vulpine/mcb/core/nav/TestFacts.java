@@ -62,6 +62,8 @@ final class TestFacts {
             return List.of(box(0, 10 / 16.0, 0, 1, 11 / 16.0, 1), box(0, 11 / 16.0, 0, 2 / 16.0, 1, 1), box(14 / 16.0, 11 / 16.0, 0, 1, 1, 1),
                 box(2 / 16.0, 11 / 16.0, 0, 14 / 16.0, 1, 2 / 16.0), box(2 / 16.0, 11 / 16.0, 14 / 16.0, 14 / 16.0, 1, 1));
         }
+        if (n.endsWith("_chain") && "z".equals(s.property("axis"))) return List.of(box(6.5 / 16, 6.5 / 16, 0, 9.5 / 16, 9.5 / 16, 1));
+        if (n.endsWith("_wall") && "false".equals(s.property("up"))) return List.of(box(5 / 16.0, 0, 0, 11 / 16.0, 1.5, 1)); // it runs north and south
         if (n.endsWith("_wall")) return List.of(box(.25, 0, .25, .75, 1.5, .75)); // its post
         if (n.endsWith("_door")) {
             return "true".equals(s.property("open")) ? List.of() : List.of(wall(s.properties().getOrDefault("facing", "north")));

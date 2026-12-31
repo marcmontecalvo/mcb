@@ -208,6 +208,16 @@ class StartNodeTest {
         assertTrue((int) finished.get(0).fields().get("expanded") > 0, finished.toString());
     }
 
+    /** Between a low wall and a chain hung as a railing there is just room for a body, in the middle of no column: two bots stood there for minutes (live tower, December 31). */
+    @Test
+    void betweenAWallAndAChainTheBodyHopsOntoTheChainAndIsOut() {
+        for (int z = 0; z <= 2; z++) {
+            world.set(new Cell(0, 64, z), "minecraft:cobblestone_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]");
+            world.set(new Cell(1, 64, z), "minecraft:iron_chain[axis=z,waterlogged=false]");
+        }
+        assertEquals(new Node(1, 64 + 19.0 / 32, 1), start(0.9875, 64, 1.5));
+    }
+
     @Test
     void onALadderTheStartIsTheFeetCell() {
         world.set(new Cell(1, 64, 1), "minecraft:ladder[facing=north]").set(new Cell(1, 65, 1), "minecraft:ladder[facing=north]");
