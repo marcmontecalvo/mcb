@@ -127,6 +127,7 @@ final class Crew {
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;
+    final Ledges ledges = new Ledges(this);
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
     private final LastWays lastWays = new LastWays(this);
     final Openings openings = new Openings(this);

@@ -181,6 +181,33 @@ class WideSiteTest {
     }
 
     /**
+     * A floor over an open hall: from the last row nobody sees the side the next row goes on, and a player steps out over the edge with the
+     * block under his feet. The bots put up a scaffold from the floor below for each row, one at a time (live tower, December 30). Here they
+     * have none.
+     */
+    @Test
+    void aFloorGoesOnOverNothingWithoutScaffolding() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        for (int x = 0; x < 12; x++) for (int z = 0; z < 16; z++) {
+            Cell c = new Cell(x, 80, z);
+            cells.put(c, STONE);
+            if (z < 3) w.set(c, STONE);
+        }
+        for (int i = 0; i <= 15; i++) { // the way up
+            cells.put(new Cell(-1 - i, 80 - i, 1), STONE);
+            w.set(new Cell(-1 - i, 80 - i, 1), STONE);
+        }
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(3 + 5 * i, 81, 1), Map.of(STONE, 128));
+        b.start();
+        b.run(j -> cells.keySet().stream().allMatch(c -> STONE.equals(w.state(c))), 3_000);
+        assertEquals(0, cells.keySet().stream().filter(c -> !STONE.equals(w.state(c))).count(), String.valueOf(b.job.snapshot()));
+        assertTrue(b.sim.bodies().stream().allMatch(x -> x.feet().y() == 81), "nobody fell");
+    }
+
+    /**
      * For the next row of a floor a bot puts a scaffold up from the floor below and goes on along the row. Others came 70 blocks up for that one
      * scaffold and went away again, since the one who was there had the row (live tower, December 30).
      */

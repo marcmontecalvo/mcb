@@ -87,6 +87,15 @@ final class ScaffoldMoves {
         return look.marooned || walk < LONG_WALK ? null : plan(look, inv, true, walk / 2);
     }
 
+    /** A walk shorter than this comes before a step out over the edge of a floor. */
+    private static final double SHORT_WALK = 10;
+
+    /** On a wide site the step out over an edge nearer than the other work, {@code walk} steps away; null when there is none. */
+    static Scout.Move ledge(Scout.Search look, Inventory inv, double walk) {
+        if (!look.crew.wide() || look.marooned || look.crew.abandoned() || walk < SHORT_WALK) return null;
+        return look.crew.ledges.make(look.self, look.feet, look.crew.stanceless(look.tick), inv, walk / 2, look.tick);
+    }
+
     private static Scout.Move plan(Scout.Search look, Inventory inv, boolean early, double within) {
         Crew crew = look.crew;
         String self = look.self;
@@ -100,6 +109,8 @@ final class ScaffoldMoves {
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
         lost.sort(Comparator.comparingLong((BuildTask t) -> crew.wide() ? crew.scaffolding.lookedAt(t.cell()) : 0)
             .thenComparingDouble(t -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        Scout.Move out = look.marooned || crew.abandoned() ? null : crew.ledges.make(self, look.feet, lost, inv, within, tick);
+        if (out != null) return out;
         PropWork prop = new PropWork(crew);
         List<BuildTask> waiting = new ArrayList<>();
         int looks = 0;
