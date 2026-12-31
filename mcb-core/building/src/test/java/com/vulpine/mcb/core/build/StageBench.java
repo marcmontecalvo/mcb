@@ -178,12 +178,15 @@ final class StageBench {
         }
         BuildBoard board = job.board();
         Crew.Work work = job.crew().work(job.now());
+        Map<Cell, String> wet = new LinkedHashMap<>();
+        for (var p : work.plan().pours()) wet.put(p.cell(), " " + p.status());
+        for (var t : work.plan().tends()) wet.put(t.cell(), " " + t.status() + " " + t.item());
         for (Cell c : board.template().cells().keySet()) {
             Verdict v = board.verdict(c);
             if (v == Verdict.OK) continue;
             Deferrals.Deferral d = deferred.get(c);
             PlaceCell p = work.place(c);
-            String status = p == null ? "" : " " + p.status() + (p.gate() == null ? "" : "/" + p.gate());
+            String status = p == null ? wet.getOrDefault(c, "") : " " + p.status() + (p.gate() == null ? "" : "/" + p.gate());
             out.put(c, v + (d == null ? "" : " " + d.reason()) + status + " " + board.template().cells().get(c) + " now " + world.state(c));
         }
         return out;

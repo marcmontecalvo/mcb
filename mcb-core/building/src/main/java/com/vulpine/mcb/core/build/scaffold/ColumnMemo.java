@@ -42,7 +42,18 @@ public final class ColumnMemo implements Columns.Search {
 
     @Override
     public Cell scaffoldPos(Cell pos, boolean sideways, boolean level, boolean scaffolding) {
-        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> foot(x, z, top, scaffolding));
+        Cell found = Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> foot(x, z, top, scaffolding));
+        if (found != null || !scaffolding || !alone(pos)) return found;
+        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> Columns.columnScaffold(x, z, top, world, facts, reserved, true, HIGH));
+    }
+
+    /** As high as a drawing goes. */
+    private static final int HIGH = 384;
+
+    /** Nothing of the drawing is beside it: no other block will ever carry it, however high it hangs. */
+    private boolean alone(Cell pos) {
+        for (int[] v : Dirs.NEIGHBOURS) if (drawn.contains(Dirs.add(pos, v))) return false;
+        return true;
     }
 
     @Override

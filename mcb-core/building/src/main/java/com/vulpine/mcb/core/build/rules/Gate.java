@@ -6,11 +6,14 @@ import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.Set;
 
 /** Can this state be placed here right now, and if not, why not (build_plan._gate). */
 public final class Gate {
     /** North, south, west, east, up, down: only the set matters, the last entry is the cell below. */
     private static final int[][] AROUND = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+
+    private static final Set<String> CLICKED = Set.of("minecraft:grindstone", "minecraft:lever");
 
     private Gate() {}
 
@@ -26,6 +29,8 @@ public final class Gate {
             around[i] = world.state(pos.offset(AROUND[i][0], AROUND[i][1], AROUND[i][2]));
             if (around[i] == null) return GateReason.UNKNOWN;
         }
+        // a carpet lies on anything that is there, thin as it is
+        if (States.parse(state).name().endsWith("_carpet") && ClickRules.ghostHolds(around[5])) return null;
         boolean touchesSolid = false;
         for (String s : around) touchesSolid |= holds(state, s, facts);
         touchesSolid |= ClickRules.isDust(around[5]);
@@ -62,8 +67,8 @@ public final class Gate {
         return clicked(world.state(pos.offset(ax, ay, az)), facts) || clicked(world.state(pos.offset(bx, by, bz)), facts);
     }
 
-    /** A grindstone hangs on something itself, and yet it is as good to place against as any block. */
+    /** A grindstone and a lever hang on something themselves, and yet they are as good to place against as any block. */
     private static boolean clicked(String there, BlockFacts facts) {
-        return States.isSolid(there, facts) || there != null && States.parse(there).name().equals("minecraft:grindstone");
+        return States.isSolid(there, facts) || there != null && CLICKED.contains(States.parse(there).name());
     }
 }

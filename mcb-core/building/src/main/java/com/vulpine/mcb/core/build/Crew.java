@@ -1334,11 +1334,17 @@ final class Crew {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
             if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())
-                && !instead(t.cell()) && (wait || !board.sealedAir().contains(t.cell()))) continue; // out of a closed gap it comes through the floor, one by one
+                && !instead(t.cell()) && (wait && !keepsOpen(t.cell()) || !board.sealedAir().contains(t.cell()))) continue; // out of a closed gap it comes through the floor, one by one
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
         }
         return out;
+    }
+
+    /** A block beside it is still to go in, and would shut it in: it waits for the scaffold to go. */
+    private boolean keepsOpen(Cell c) {
+        for (int[] d : SIX) if (board.verdict(c.offset(d[0], d[1], d[2])) == Verdict.PLACE) return true;
+        return false;
     }
 
     /** A block of the drawing goes there: what stands there now is no leftover that may stay. */

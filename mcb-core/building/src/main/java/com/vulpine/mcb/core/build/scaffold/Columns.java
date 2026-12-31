@@ -35,8 +35,12 @@ public final class Columns {
      */
     public static Cell columnScaffold(int x, int z, int top, WorldView world, BlockFacts facts,
                                       Set<Cell> reserved, boolean scaffolding) {
+        return columnScaffold(x, z, top, world, facts, reserved, scaffolding, MAX_SCAFFOLD_DEPTH);
+    }
+
+    static Cell columnScaffold(int x, int z, int top, WorldView world, BlockFacts facts, Set<Cell> reserved, boolean scaffolding, int depth) {
         int cur = top;
-        for (int i = 0; i < MAX_SCAFFOLD_DEPTH; i++) {
+        for (int i = 0; i < depth; i++) {
             Cell at = new Cell(x, cur, z);
             String cell = world.state(at);
             if (cell == null) return null;

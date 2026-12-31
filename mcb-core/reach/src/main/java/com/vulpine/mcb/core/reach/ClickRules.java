@@ -147,9 +147,9 @@ public final class ClickRules {
         ".*(chest|shulker_box|_trapdoor|_door|_fence_gate|_button|_bed|_sign|cake|anvil)|barrel|(blast_)?furnace|smoker|hopper|dropper|dispenser|crafter"
             + "|.*_table|lever|repeater|comparator|note_block|jukebox|daylight_detector|beacon|brewing_stand|lectern|loom|stonecutter|grindstone");
 
-    /** Nothing bumps into it, and yet a block is placed against it by a click: a sign, or redstone dust. */
+    /** Nothing bumps into it, and yet a block is placed against it by a click: a sign, a lever, or redstone dust. */
     public static boolean ghostHolds(String state) {
-        return isSign(state) || isDust(state);
+        return isSign(state) || isDust(state) || BlockState.name(state).equals("minecraft:lever");
     }
 
     /** Redstone dust: thin as it is, a player puts the next block on top of it. */

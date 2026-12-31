@@ -991,6 +991,67 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /** A carpet lies on whatever is there, a sign too, and a chain hangs between two levers: what a click finds is enough (live tower, December 31). */
+    @Test
+    void aCarpetLiesOnASignAndAChainStandsOnALever() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.put(new Cell(-40, 65, 8), "minecraft:oak_sign[rotation=0,waterlogged=false]");
+        cells.put(new Cell(-37, 65, 8), "minecraft:lever[face=floor,facing=north,powered=false]");
+        cells.forEach(w::set);
+        cells.put(new Cell(-40, 66, 8), "minecraft:green_carpet");
+        cells.put(new Cell(-37, 66, 8), "minecraft:iron_chain[axis=y,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:green_carpet", 1, "minecraft:iron_chain", 1));
+        b.start();
+        b.run(3_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** The drawing of the tower has a single block in the air at its top corner, 270 blocks over the ground and near nothing: a player pillars up to it. */
+    @Test
+    void aBlockAloneHighInTheAirGetsATowerFromTheGround() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        Cell alone = new Cell(-40, 65 + 100, 8);
+        cells.put(alone, "minecraft:gray_concrete");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:gray_concrete", 1, ScaffoldPlans.ITEM, 128));
+        b.start();
+        b.run(30_000);
+        assertEquals("minecraft:gray_concrete", w.state(alone), String.valueOf(b.job.snapshot()));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (int y = 65; y < alone.y(); y++) for (int x = -41; x <= -39; x++) for (int z = 7; z <= 9; z++) assertTrue(!w.state(new Cell(x, y, z)).contains("scaffolding"));
+    }
+
+    /** A scaffold left in a shaft keeps the pane of its front from being set, and stands behind the outer glass: that comes out for it (live tower, December 31). */
+    @Test
+    void aScaffoldInAShaftComesOutThroughTheFrontItKeepsOpen() {
+        String outer = "minecraft:cyan_stained_glass", inner = "minecraft:black_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -36; x++) for (int y = 65; y <= 69; y++) {
+            cells.put(new Cell(x, y, 5), outer);
+            cells.put(new Cell(x, y, 6), inner);
+            for (int z = 7; z <= 9; z++) cells.put(new Cell(x, y, z), z == 7 && x == -39 && y < 69 ? "minecraft:air" : OBSIDIAN);
+        }
+        Cell pane = new Cell(-39, 66, 6), left = new Cell(-39, 66, 7), far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!c.equals(pane) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of(outer, 4, inner, 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        for (int y = 65; y <= 66; y++) {
+            w.set(new Cell(-39, y, 7), "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+            b.job.board().restoreScaffold(new Cell(-39, y, 7), w.state(left), "b0");
+        }
+        b.run(j -> inner.equals(w.state(pane)) && outer.equals(w.state(pane.offset(0, 0, -1))), 6_000);
+        assertEquals(inner, w.state(pane), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(left));
+    }
+
     /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
     @Test
     void aChainGoesOnAGrindstone() {
