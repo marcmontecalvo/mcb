@@ -146,6 +146,30 @@ class NavigatorEditTest {
     }
 
     @Test
+    void aWalkEndedInTheMiddleOfAStepTellsOfTheBlocksAlreadyBroken() {
+        NavRig rig = walled(true);
+        GoToAction walk = toTheStep(rig);
+        rig.block(5, 65, 0, "minecraft:air");
+        rig.report(MotorStatus.Kind.STEP, MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of(WALL_HIGH));
+        rig.tick();
+        rig.nav.cancel();
+        rig.tick();
+        assertEquals(java.util.Map.of(WALL_HIGH, STONE), walk.outcome().broken());
+    }
+
+    @Test
+    void aStepGivenUpHalfwayStillCountsTheBlocksItBroke() {
+        NavRig rig = walled(true);
+        GoToAction walk = toTheStep(rig);
+        rig.block(5, 65, 0, "minecraft:air");
+        rig.report(MotorStatus.Kind.STEP, MotorStatus.State.NEEDS_REPLAN, "native_step_deadline", 0, List.of(), List.of(WALL_HIGH));
+        rig.tick();
+        rig.nav.cancel();
+        rig.tick();
+        assertEquals(java.util.Map.of(WALL_HIGH, STONE), walk.outcome().broken());
+    }
+
+    @Test
     void aStepRefusedForTheBodysHealthIsAReplanWithoutBanningTheEdge() {
         NavRig rig = walled(true);
         GoToAction walk = toTheStep(rig);

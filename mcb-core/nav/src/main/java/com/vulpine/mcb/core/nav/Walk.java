@@ -418,6 +418,18 @@ final class Walk {
     }
 
     /** A step finished: cells it placed and broke join the ledger. A block this walk placed and then broke nets out. */
+    /**
+     * Stops the motor. A step it is in the middle of has broken and placed blocks already: they are the walk's own,
+     * and a caller that mends what its walks open must hear of them too.
+     */
+    void halt(MotorPort motor, String reason) {
+        if (kind == Kind.STEP) {
+            MotorStatus s = motor.status();
+            if (s.id().equals(orderId)) record(s);
+        }
+        motor.cancel(reason);
+    }
+
     void record(MotorStatus s) {
         for (Cell c : s.placed()) placed.add(c);
         for (Cell c : new ArrayList<>(s.broken())) {

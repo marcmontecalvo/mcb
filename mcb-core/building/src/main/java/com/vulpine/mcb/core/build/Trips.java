@@ -104,14 +104,18 @@ final class Trips {
 
     /** A round of the boxes comes first when it brings this much more a tick than the walk. */
     private static final double MUCH_MORE = 2;
+    /** With so many blocks in the bag that go in now a body has something to do for a while. */
+    private static final int PLENTY = 96;
 
     /**
-     * The boxes come before a walk of {@code way} for the {@code blocks} the body carries for a zone. It did all it carried something for first,
-     * and ten bots with 150 such blocks each, one here and one there, a hundred steps apart, placed 20 a minute while walls of glass waited for
-     * one visit to the boxes (live tower, December 30).
+     * The boxes come before a walk of {@code way} for {@code there} blocks, of {@code carried} in the bag that go in now. A body did all it carried
+     * something for first, and ten bots with 150 such blocks each, one here and one there, a hundred steps apart, placed 20 a minute while walls of
+     * glass waited for one visit to the boxes (live tower, December 30). Then only the one or two blocks of the next stand counted: a bot made five
+     * rounds in a row and placed nothing (the live tower in the simulator, December 31).
      */
-    static boolean fetchFirst(Tour round, int blocks, double way) {
-        return round.rate() > MUCH_MORE * blocks / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * blocks + SET_OFF);
+    static boolean fetchFirst(Tour round, int there, int carried, double way) {
+        if (carried >= PLENTY || round.blocks() <= 2 * carried) return false;
+        return round.rate() > MUCH_MORE * there / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * there + SET_OFF);
     }
 
     /** Blocks to walk to {@code to}, the stairs with it. */

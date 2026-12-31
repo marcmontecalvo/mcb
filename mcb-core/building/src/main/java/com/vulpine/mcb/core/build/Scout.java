@@ -201,7 +201,8 @@ final class Scout {
                 if (!look.marooned) {
                     Tour round = crew.supplies.round(body, assignment, now, tick);
                     int there = Math.min(2 * trip.best().covers().size(), worth.getOrDefault(trip.best().zone(), List.of()).size()); // it and one like it
-                    if (!round.none() && Trips.fetchFirst(round, there, to.walk())) return new Load(loadZone(crew, ranked, feet), round);
+                    int carried = worth.values().stream().mapToInt(can -> (int) can.stream().filter(t -> !t.reachOnly()).count()).sum();
+                    if (!round.none() && Trips.fetchFirst(round, there, carried, to.walk())) return new Load(loadZone(crew, ranked, feet), round);
                 }
                 if (!look.marooned && crew.lifts.plan(body, trip.best().spot().stand(), tick)) {
                     missed.over();

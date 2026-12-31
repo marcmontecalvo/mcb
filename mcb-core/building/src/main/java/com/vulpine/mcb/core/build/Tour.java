@@ -39,6 +39,11 @@ record Tour(Map<String, Integer> want, Map<Cell, Map<String, Integer>> from, dou
     /** Ticks a box takes, to stop, open it and go on, and a block of the load to place. */
     private static final double AT_A_BOX = 40, LAID = 10;
 
+    /** How many things it takes out of the boxes. */
+    int blocks() {
+        return from.values().stream().flatMap(items -> items.values().stream()).mapToInt(Integer::intValue).sum();
+    }
+
     boolean none() {
         return from.isEmpty();
     }
