@@ -130,8 +130,8 @@ public final class CarpetBodyAdapter {
     /** In or over a cauldron or a composter: there is no way out of those for a body. */
     private static boolean pit(ServerLevel level, Vec3 spot) {
         var at = BlockPos.containing(spot);
-        for (var c : new BlockPos[] {at, at.below()}) {
-            var block = level.getBlockState(c).getBlock();
+        for (int down = 0; down <= 3; down++) { // it is looked for up to two blocks over the place, and falls back in from there
+            var block = level.getBlockState(at.below(down)).getBlock();
             if (block instanceof net.minecraft.world.level.block.AbstractCauldronBlock || block instanceof net.minecraft.world.level.block.ComposterBlock) return true;
         }
         return false;

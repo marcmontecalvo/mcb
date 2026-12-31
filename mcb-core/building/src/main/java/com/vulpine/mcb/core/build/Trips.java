@@ -16,8 +16,11 @@ import java.util.Map;
 final class Trips {
     /** Ticks a block is worth: about what one takes on the whole, walks and all. */
     private static final double BLOCK = 12;
-    /** Ticks it is worth to be done with a zone's layer: the next one opens, and nobody has to come back for the rest. */
-    private static final double LAYER = 70;
+    /**
+     * Ticks it is worth to be done with a zone's layer: the next one opens, and nobody has to come back for the rest. Worth six blocks, single
+     * ones a minute off came before three next door (the live base in the simulator, December 31).
+     */
+    private static final double LAYER = 15;
     /** Ticks a block takes with the body in the right room. */
     private static final double PLACE = 4;
     /** Blocks of a zone that count: a stand or two. */
