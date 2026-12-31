@@ -64,6 +64,50 @@ class ClimbEndTest {
         assertEquals(out, rig.player.y(), .1, at);
     }
 
+    /** In the column with the speed of the step into it, the way straight up, and the body looks along its motion, across it or against it. */
+    @ParameterizedTest
+    @CsvSource({"0", "45", "90", "135", "180", "-45", "-90", "-135"})
+    void withSpeedOutwardTheBodyHoldsItselfInTheColumn(double yaw) {
+        for (int y = 30; y <= 70; y++) rig.block(0, y, 0, SCAFFOLD);
+        rig.player.place(.39, 64.4, .5);
+        rig.player.yaw(yaw);
+        rig.player.velocity(-.12, .1, 0);
+        List<Spot> way = new ArrayList<>();
+        for (int y = 64; y <= 71; y++) way.add(new Spot(0, y, 0));
+        assertEquals("", rig.motors.startRoute(MotorRig.route(way.toArray(Spot[]::new))));
+        MotorStatus end = rig.run(200);
+        assertTrue(rig.player.y() >= 64, "fell to %.2f %.2f %.2f %s".formatted(rig.player.x(), rig.player.y(), rig.player.z(), end));
+        assertEquals(MotorStatus.State.DONE, end.state(), String.valueOf(end));
+    }
+
+    /**
+     * Up one column, over into the next and on up, over a deep drop: the speed of the step across carried eight bots of the two live builds out on
+     * the far side, and all fell to their death (December 31). They looked across their own motion, and then no key was held against it.
+     */
+    @ParameterizedTest
+    @CsvSource({"1,1", "1,2", "1,3", "2,1", "2,2", "2,3", "3,1", "3,2", "3,3", "4,1", "4,2", "5,3"})
+    void fromOneColumnIntoTheNextTheBodyStaysInIt(int before, int after) {
+        int over = 64 + before, top = over + after;
+        for (int y = 64; y <= over + 1; y++) rig.block(1, y, 0, SCAFFOLD);
+        for (int y = 30; y < top; y++) rig.block(0, y, 0, SCAFFOLD);
+        rig.block(1, 63, 0, "minecraft:stone");
+        for (int z = 1; z <= 3; z++) rig.block(0, top - 1, z, "minecraft:stone");
+        for (double yaw : new double[] {0, 90, 180, -90, 45, -135}) for (double side : new double[] {0, .15, -.15}) {
+            rig.player.place(1.5 + side, 64, .5 - side);
+            rig.player.yaw((float) yaw);
+            rig.settle();
+            List<Spot> way = new ArrayList<>();
+            for (int y = 64; y <= over; y++) way.add(new Spot(1, y, 0));
+            for (int y = over; y <= top; y++) way.add(new Spot(0, y, 0));
+            for (int z = 1; z <= 3; z++) way.add(new Spot(0, top, z));
+            assertEquals("", rig.motors.startRoute(MotorRig.route(way.toArray(Spot[]::new))), way.toString());
+            MotorStatus end = rig.run(300);
+            String at = "yaw %.0f side %.2f: %.2f %.2f %.2f %s".formatted(yaw, side, rig.player.x(), rig.player.y(), rig.player.z(), end);
+            assertTrue(rig.player.y() >= 63.9, "fell, " + at);
+            assertEquals(MotorStatus.State.DONE, end.state(), at);
+        }
+    }
+
     /**
      * By a hair on the rim of a column's step, facing away, with the last of its speed outward, and the way leads up: it turns
      * and steps in before it jumps. Two bots jumped at once, came down past the rim and died (live tower, December 30).
