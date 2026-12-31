@@ -23,7 +23,7 @@ import java.util.function.Predicate;
 
 /**
  * Which of the job's own blocks a body with no other way out takes out: the last resort, after a walk or a door, a
- * fall it survives and a scaffold column. A block qualifies only when a worker of this job placed it, nothing says
+ * fall it survives and a scaffold column. A block qualifies only when a worker of this job placed it or it is loose ground the drawing holds, nothing says
  * to leave it (a person's protected cell, a container, another job's cell, a door, a station, a bed), nothing rests
  * on it or would flow in, and it can be put back: its own item drops, or there is one more of it than the build
  * needs. The fewest blocks win; among equals the ones that need no spare, then the shorter way out.
@@ -46,6 +46,9 @@ final class BreakOut {
 
     /** Blocks looked at, the nearest to the body: a pocket can be all the space under a mansion. */
     private static final int LOOKED_AT = 400;
+
+    /** Loose ground a body digs through with anything. Turf comes out as dirt, so it takes a spare as any block that does not drop itself. */
+    private static final Set<String> GROUND = Set.of("minecraft:dirt", "minecraft:grass_block");
 
     /** Pieces of scaffolding that reach the floor of the next storey. */
     private static final int A_TOWER = 16;
@@ -117,7 +120,7 @@ final class BreakOut {
     static boolean breakable(Crew crew, Body body, Cell c, long tick) {
         BuildBoard board = crew.board;
         String target = board.template().cells().get(c);
-        if (target == null || board.template().data().containsKey(c) || board.verdict(c) != Verdict.OK || !board.placedByJob(c)) return false;
+        if (target == null || board.template().data().containsKey(c) || board.verdict(c) != Verdict.OK || !ours(board, c)) return false;
         if (crew.guarded().contains(c) || crew.ownedByOther(c) || crew.openings.held().contains(c)) return false;
         if (crew.deferrals.deferred(c, tick) || crew.claims().heldByOther(ClaimKey.cell(c), body.id(), tick)) return false;
         WorldView world = board.world();
@@ -126,8 +129,10 @@ final class BreakOut {
         BlockState s = States.parse(state);
         String name = s.name();
         // a positive list: containers, stations, spawners, beds and doors are not on it
-        if (!(TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
-        if (States.supportKind(s, facts) != null || facts.of(name).gravity()) return false;
+        // a carpet makes the block under it a hair too high to step up on, and lies there again as soon as it is put back
+        boolean carpet = name.endsWith("_carpet") && !name.equals("minecraft:moss_carpet");
+        if (!(carpet || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
+        if (!carpet && States.supportKind(s, facts) != null || facts.of(name).gravity()) return false;
         String above = world.state(c.offset(0, 1, 0));
         if (above == null || States.isScaffolding(above) || facts.of(States.parse(above).name()).gravity()) return false;
         for (int[] d : FACES) {
@@ -138,6 +143,15 @@ final class BreakOut {
         Map<String, Integer> cost = Materials.cost(target, facts);
         return cost.size() == 1 && cost.values().iterator().next() == 1
             && crew.reach().harvests(state, body.inventory().counts().keySet());
+    }
+
+    /**
+     * The job answers for the block: a worker placed it, or it is loose ground the drawing takes in and found there. A walk
+     * leaves that alone as it does any block of the drawing, so nothing else gets a body through it. Two bots stood shut in between
+     * the chests of a machine, on grass over a room with a way out (giant base, December 31).
+     */
+    static boolean ours(BuildBoard board, Cell c) {
+        return board.placedByJob(c) || GROUND.contains(States.parse(board.world().state(c)).name());
     }
 
     private Found best(List<List<Cell>> sets) {
@@ -239,7 +253,9 @@ final class BreakOut {
     private boolean breakableInTurn(List<Cell> blocks) {
         for (int i = 0; i < blocks.size(); i++) {
             WorkReach then = crew.reach().with(air(blocks.subList(0, i)));
-            if (then.spots(feet, List.of(Openings.breaking(blocks.get(i))), Set.of()).spots().isEmpty()) return false;
+            BuildTask breaking = Openings.breaking(blocks.get(i));
+            // from right where it is, as ShutIn does it: on a slab in a gap a body stands in no spot anybody would choose
+            if (then.check(body.pose(), breaking) != null && then.spots(feet, List.of(breaking), Set.of()).spots().isEmpty()) return false;
         }
         return true;
     }

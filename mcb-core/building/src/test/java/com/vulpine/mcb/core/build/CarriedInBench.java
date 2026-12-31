@@ -105,9 +105,16 @@ final class CarriedInBench {
         if (from == null) for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(low.x() - 8, FLOOR, low.z() + 2 * i), kit());
         else {
             from.bodies.forEach((id, at) -> {
+                String slab = world.state(cell(at)); // the simulator starts nobody on one: it is put under the body again
+                boolean onSlab = slab != null && slab.contains("_slab[type=bottom");
+                if (onSlab) world.set(cell(at), "minecraft:air");
                 boolean stands = b.sim.rules().standable(world, cell(at)) && b.sim.bodies().stream().noneMatch(x -> x.feet().distanceSquared(cell(at)) <= 2);
                 if (!stands) System.out.println("MOVED " + id + " from " + cell(at) + " on " + world.state(cell(at).offset(0, -1, 0)) + " in " + world.state(cell(at)));
                 b.add(id, stands ? cell(at) : new Cell(low.x() - 20, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
+                if (onSlab) {
+                    world.set(cell(at), slab);
+                    b.sim.body(id).setPose(cell(at).x() + 0.5, cell(at).y() + 0.5, cell(at).z() + 0.5);
+                }
             });
             b.job.goOn(from.progress);
         }
@@ -124,6 +131,7 @@ final class CarriedInBench {
         long began = System.nanoTime(), slowest = 0, spent = 0;
         Object last = null;
         long moved = 0;
+        Map<String, Cell> steps = new HashMap<>();
         int dug = 0;
         for (long t = 0; t < limit && !b.job.status().terminal(); t++) {
             long s = System.nanoTime();
@@ -137,6 +145,10 @@ final class CarriedInBench {
                 b.job.stats().forEach((id, st) -> {
                     if (!traced.contains(id)) return;
                     String now = st.state + " " + st.task;
+                    if (b.sim.body(id) != null) {
+                        Cell feet = b.sim.body(id).feet(), before = steps.put(id, feet);
+                        if (before != null && before.distanceSquared(feet) > 6) System.out.println("JUMP " + b.sim.tick() + " " + id + " " + before.text() + " to " + feet.text() + " health " + b.sim.body(id).vitals().health());
+                    }
                     if (!now.equals(was.put(id, now))) System.out.println("TR " + b.sim.tick() + " " + id + " at " + at(b, id) + " " + now + " " + st.failed);
                     if (st.state.equals("fetching") && b.sim.body(id) != null) {
                         Map<String, Integer> bag = new TreeMap<>(b.sim.body(id).inventory().counts());

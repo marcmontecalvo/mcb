@@ -54,6 +54,8 @@ public final class PlaceRules {
     private final int[] belowTodo, shortBelow, zoneLow;
     /** For each zone and height: something of it goes in there before what is above it. */
     private final boolean[] openAt;
+    /** By zone and height: some block of the structure is still to come there. */
+    private final boolean[] unbuiltAt;
     private final int lowestY, height;
     private int layersHeld = Integer.MAX_VALUE;
     /** Under this height the structure is up, and the details go in while it goes on above. */
@@ -106,6 +108,7 @@ public final class PlaceRules {
         lowestY = Arrays.stream(table.y).min().orElse(0);
         height = Arrays.stream(table.y).max().orElse(0) - lowestY + 1;
         openAt = new boolean[table.zones.length * height];
+        unbuiltAt = new boolean[table.zones.length * height];
         belowTodo = new int[table.columns];
         shortBelow = new int[table.columns];
         made = new int[table.size];
@@ -209,6 +212,7 @@ public final class PlaceRules {
         }
         Map<Zone, Integer> zoneLowest = zoneLowest(structureLeft);
         columnLows(structureLeft);
+        if (board.wide() && structureLeft) markUnbuilt();
         makeCells(structureLeft, othersLeft);
 
         LinkedHashMap<String, Integer> remaining = remaining(stock);
@@ -443,12 +447,32 @@ public final class PlaceRules {
         // keeps no door out (run 20261118T070135016043Z).
         if (othersLeft && table.is(r, PlaceTable.DOOR)) return PlaceStatus.DOOR_HELD;
         boolean detail = table.is(r, PlaceTable.DETAIL);
-        if (structureLeft && detail && table.y[r] >= under) return PlaceStatus.DETAIL_HELD;
+        if (structureLeft && detail && table.y[r] >= under && !(board.wide() && roomDone(r))) return PlaceStatus.DETAIL_HELD;
         if (sealed[r]) return PlaceStatus.SEALED_BLOCKER;
         if (shortCost[table.cost[r]]) return PlaceStatus.SHORT;
         if (rows.gate[r] != null) return PlaceStatus.GATED;
         return !detail && held(r) ? PlaceStatus.ABOVE_LAYER : PlaceStatus.READY;
     }
+
+    private void markUnbuilt() {
+        Arrays.fill(unbuiltAt, false);
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            if (!table.is(r, PlaceTable.DETAIL | PlaceTable.DOOR) && !hold.deferred[r] && !hold.givenUp[r]) unbuiltAt[table.zone[r] * height + table.y[r] - lowestY] = true;
+        }
+    }
+
+    /**
+     * On a wide site the parts of a room do not wait for the structure of the whole floor: of a giant base's floor, 250 blocks across, 8,500 hoppers,
+     * chests and wires were held so, and ten bots walked 200 steps for each five blocks of its walls (live, December 31).
+     * Nothing of the structure is to come any more in its zone, from the floor it stands on to over the head of who works there. */
+    private boolean roomDone(int r) {
+        int y = table.y[r] - lowestY, zone = table.zone[r] * height;
+        for (int at = Math.max(0, y - ROOM_UNDER); at <= Math.min(height - 1, y + ROOM_OVER); at++) if (unbuiltAt[zone + at]) return false;
+        return true;
+    }
+
+    private static final int ROOM_UNDER = 2, ROOM_OVER = 3;
 
     /** What waits itself holds nothing: else one block low down held a tower layer by layer up to its top. */
     private void unchain() {

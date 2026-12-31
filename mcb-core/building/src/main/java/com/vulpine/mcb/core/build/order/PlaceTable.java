@@ -123,7 +123,9 @@ final class PlaceTable {
                 .forEach(r -> decor.merge(Column.of(cell[r]), new int[] {r}, (rows, one) -> append(rows, one[0])));
         }
         paneDecor = new int[panes.length][];
-        for (int p = 0; p < panes.length; p++) paneDecor[p] = decorRound(cell[panes[p]], decor);
+        // On a wide site bots stand in the rooms behind the glass, and what it does shut out goes in through an opening. There some small thing is always still
+        // open within reach of every pane: 3,500 of a tower's last 10,000 blocks waited for that (live, December 31)
+        for (int p = 0; p < panes.length; p++) paneDecor[p] = board.wide() ? NONE : decorRound(cell[panes[p]], decor);
         if (board.wide()) for (int p = 0; p < panes.length; p++) for (int r : outside(board, cell[panes[p]])) paneDecor[p] = append(paneDecor[p], r);
 
         support = new GivenUp.Support[size];

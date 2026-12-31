@@ -67,6 +67,9 @@ final class StartNode {
         // On the rim of a hopper, with the bowl under the centre: its floor is the stance, a step down.
         Node bowl = new Node(cx, h - HOPPER_RIM, cz);
         if (h == Math.floor(h) && standable(g, bowl)) return bowl;
+        // or the rim of the hopper beside, with the centre over a gap
+        Optional<Node> beside = h == Math.floor(h) ? nearest(pose, g, touched, -HOPPER_RIM) : Optional.empty();
+        if (beside.isPresent()) return beside.get();
         // On a hanging scaffold's bottom plate (2/16 up) the body rests at no floor of any column; the
         // planner stands it in the scaffold's own cell, at the cell's integer height.
         if (h - Math.floor(h) == PLATE) {

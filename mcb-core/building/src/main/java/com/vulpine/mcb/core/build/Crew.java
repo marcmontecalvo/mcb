@@ -722,12 +722,28 @@ final class Crew {
         // a change elsewhere in the watch box (a walk's own dig, a block of the house going in) keeps the object
         if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems) || !leaves.equals(ruledGrown)) {
             walkRules = WalkRules.OPEN.withProtected(built.but(leaves, guarded)).withReserved(items).withOthers(others);
-            if (wide()) walkRules = walkRules.withOnFootFirst();
+            if (wide()) walkRules = walkRules.withOnFootFirst().withKeepShut(shelves());
         }
         ruledVersion = reservedVersion;
         ruledGrown = leaves;
         ruledItems = items;
         return walkRules;
+    }
+
+    private Set<Cell> shelves;
+
+    /** The shut trapdoors at the top of their cells that the drawing makes shelves and tables of: a floor to whoever stands on them. One over a ladder is a hatch. */
+    private Set<Cell> shelves() {
+        if (shelves == null) {
+            Set<Cell> out = new HashSet<>();
+            board.template().cells().forEach((c, state) -> {
+                if (!state.contains("_trapdoor[") || !state.contains("half=top") || !state.contains("open=false")) return;
+                String under = board.template().cells().get(c.offset(0, -1, 0));
+                if (under == null || !under.startsWith("minecraft:ladder")) out.add(c);
+            });
+            shelves = Set.copyOf(out);
+        }
+        return shelves;
     }
 
     /**

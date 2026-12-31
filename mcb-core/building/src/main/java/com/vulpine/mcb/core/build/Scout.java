@@ -54,6 +54,8 @@ final class Scout {
      */
     static final class Round {
         private final Set<Zone> zones = new HashSet<>(), helped = new HashSet<>(), traded = new HashSet<>();
+        /** The walk found to each zone from where the body stands, and what it is worth: it goes on looking from there on its next decision. */
+        private final Map<Zone, Found> found = new HashMap<>();
         private Cell from;
 
         private void at(Cell feet) {
@@ -64,6 +66,7 @@ final class Scout {
         /** The body does something, or has looked at every zone: the next time it begins with the best zone again. */
         void over() {
             zones.clear();
+            found.clear();
             helped.clear();
             traded.clear();
         }
@@ -160,8 +163,8 @@ final class Scout {
         Map<Zone, List<BuildTask>> worth = trips ? new HashMap<>() : Map.of();
         for (Zone z : ranked) {
             if (trips) {
-                List<BuildTask> can = ready.getOrDefault(z, List.of()).stream()
-                    .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
+                // whoever carries a block and is near does it: held to the part each has, bots passed what a teammate was to do for one block 200 steps on
+                List<BuildTask> can = ready.getOrDefault(z, List.of()).stream().filter(t -> LocalOrder.affordable(t, inv)).toList();
                 worth.put(z, can);
                 score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can), crew.supplies.front()));
             } else score.put(z, zoneScore(crew, work, ready.get(z), z, self, feet, own, tick));
@@ -196,6 +199,8 @@ final class Scout {
             Walk through = next.isEmpty() ? null : spot(work, next, crew.zoneOf(next.getFirst()), look);
             if (through != null) return through;
         }
+        // along a front the next one is a step on: to look over all the other work first took ten times as long as the opening
+        if (crew.openings.another(self) && ScaffoldMoves.pane(look, inv, Double.MAX_VALUE)) return new Planned();
         Map<String, Integer> later = look.marooned ? Map.of() : crew.supplies.room(body, assignment);
         if (!later.isEmpty()) return new Store(later);
         if (trips) {
@@ -237,7 +242,7 @@ final class Scout {
                 if (best == null || w.score() > best.score()) best = w;
             }
         }
-        if (best != null) return towerFirst(look, inv, best.walk(), missed);
+        if (best != null) return ScaffoldMoves.pane(look, inv, best.walk().spot().walk()) ? new Planned() : towerFirst(look, inv, best.walk(), missed);
         // A large site has dozens of zones: with three of them looked at a body went back to the chests, its bag full of
         // what the others were waiting for, and again when it came back. In a house they are next door, and the trip comes
         // first: there one bot took 4% longer for this, and three 7%.
@@ -270,7 +275,7 @@ final class Scout {
             if (missed.helped.contains(z) || spare.stream().noneMatch(t -> !t.reachOnly())) continue;
             if (searches++ >= SEARCHES) return new Planned();
             Walk w = spot(work, spare, z, look);
-            if (w != null) return w;
+            if (w != null) return orPane(look, inv, w);
             missed.helped.add(z);
         }
         for (Zone z : ranked) {
@@ -281,7 +286,7 @@ final class Scout {
             if (missed.traded.contains(z) || trade.stream().noneMatch(t -> !t.reachOnly())) continue;
             if (searches++ >= SEARCHES) return new Planned();
             Walk w = spot(work, trade, z, look);
-            if (w != null) return w;
+            if (w != null) return orPane(look, inv, w);
             missed.traded.add(z);
         }
         missed.over(); // all were looked at: with a plan made now, or on its next decision, it looks again
@@ -314,6 +319,17 @@ final class Scout {
     /** The best walk found; {@code more}: none yet, and zones are left to look at. */
     private record Trip(Walk best, boolean more) {}
 
+    private record Found(Walk walk, double worth) {}
+
+    /**
+     * Before a body walks further than this (blocks) it looks at every zone that may be worth more. How far off a place is by the stairs and
+     * doors shows only when a walk to it is looked for: of 98 walks on the nearly finished tower 16, for 25 blocks, took four fifths of the
+     * time, and the other 82 brought 148 in a tenth of it (the live tower in the simulator, December 31).
+     */
+    private static final double FAR = 40;
+    /** Zones it looks at for that, those of three decisions: with 200 of them open ten bots stood and thought for two thirds of the time (live tower, December 31). */
+    private static final int ENOUGH = 3 * SEARCHES;
+
     /** The walk that places most for the time it takes. A zone is looked at only while it may lead to a better one than was found. */
     private static Trip trip(Crew.Work work, List<Zone> ranked, Map<Zone, List<BuildTask>> worth, Map<Zone, Double> score, Search look, Round missed) {
         Walk best = null;
@@ -323,18 +339,22 @@ final class Scout {
             List<BuildTask> mine = worth.get(z);
             if (missed.zones.contains(z) || mine.stream().allMatch(BuildTask::reachOnly)) continue;
             if (best != null && -score.get(z) <= most * Trips.BETTER) break;
-            if (searches++ >= SEARCHES) return new Trip(best, best == null);
-            Ranked found = spotRanked(work, mine, z, look);
-            if (found == null) {
-                missed.zones.add(z);
-                continue;
+            Found known = missed.found.get(z);
+            if (known == null || !mine.containsAll(known.walk().covers())) {
+                if (searches++ >= SEARCHES) return new Trip(best, best == null || best.spot().walk() > FAR && missed.found.size() + missed.zones.size() < ENOUGH);
+                Ranked found = spotRanked(work, mine, z, look);
+                if (found == null) {
+                    missed.zones.add(z);
+                    continue;
+                }
+                WorkReach.Spot spot = found.walk().spot();
+                known = new Found(found.walk(), Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
+                    waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front()))));
+                missed.found.put(z, known);
             }
-            WorkReach.Spot spot = found.walk().spot();
-            double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
-                waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front())));
-            if (best != null && is <= most) continue;
-            best = found.walk();
-            most = is;
+            if (best != null && known.worth() <= most) continue;
+            best = known.walk();
+            most = known.worth();
         }
         return new Trip(best, false);
     }
@@ -343,6 +363,11 @@ final class Scout {
     private static int waiting(Crew.Work work, Zone z, List<BuildTask> ready) {
         Crew.ZoneLeft left = work.zones().get(z);
         return left == null || !left.structureLeft() ? 0 : Math.max(0, left.cells().size() - ready.size());
+    }
+
+    /** The walk, or a block that goes in through an opening nearer by ({@link ScaffoldMoves#pane}). */
+    private static Move orPane(Search look, Inventory inv, Walk far) {
+        return ScaffoldMoves.pane(look, inv, far.spot().walk()) ? new Planned() : far;
     }
 
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
@@ -375,7 +400,7 @@ final class Scout {
         Cell feet = body.pose().cell();
         Set<Cell> wanted = crew.wantedByOthers(self);
         Predicate<Cell> inTheWay = c -> placementAt(crew, work, c) || placementAt(crew, work, c.offset(0, 1, 0))
-            || crew.breakOuts.holds(c.offset(0, -1, 0)) || wanted.contains(c);
+            || crew.breakOuts.holds(c.offset(0, -1, 0)) || crew.openings.opens(c.offset(0, -1, 0)) || wanted.contains(c);
         boolean feetInWay = inTheWay.test(feet);
         // a body in a cell of its own can have its box over the edge of the one beside it: nobody can place there either
         List<Cell> clipped = feetInWay ? List.of()

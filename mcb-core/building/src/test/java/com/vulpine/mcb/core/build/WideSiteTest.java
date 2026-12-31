@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -179,6 +180,25 @@ class WideSiteTest {
         assertTrue(Trips.aside(110, crew.supplies.front()) && !Trips.aside(80, crew.supplies.front()));
         crew.supplies.placed(new Cell(0, 111, 0));
         assertEquals(87, crew.supplies.front());
+    }
+
+    /** Of a storey of 4,800 blocks 850 were left that nobody got to: they held 14,000 panes over them back, with the roof on (live tower, December 31). */
+    @Test
+    void aStoreyWithLittleToComeHoldsNoDetailsBack() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y = 80; y < 84; y++) cells.put(new Cell(x, y, z), STONE);
+        for (int y = 65; y < 120; y++) cells.put(new Cell(0, y, 0), STONE);
+        // 1,200 of its 6,400 are missing
+        cells.forEach((c, state) -> { if (c.y() != 83 || c.x() + c.z() == 0 || c.z() * 40 + c.x() >= 1200) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(20, 84, 35), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        crew.supplies.placed(new Cell(0, 119, 0));
+        assertEquals(87, crew.supplies.front(), "it is still where most of the work is");
+        assertEquals(119 - 2 * Trips.FLOOR, crew.supplies.finished(), "but what is over it is furnished");
     }
 
     /** With its twentieth floor the tower had more cells than the crew's map would take, and each bot searched it for itself again (live, December 30). */
@@ -708,6 +728,94 @@ class WideSiteTest {
         b.run(j -> false, 4000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /**
+     * The ceiling under an overhanging floor, 20 to 80 blocks over anything to stand on: 820 blocks that nobody got to. A block of the floor comes
+     * out, the ceiling's goes in through the hole and the floor goes back, but never under somebody's feet: a bot fell 110 blocks so (the
+     * live tower in the simulator, December 31).
+     */
+    @Test
+    void aCeilingUnderAFloorGoesInFromAboveAndNobodyFalls() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete";
+        List<Cell> missing = new ArrayList<>();
+        for (int x = -42; x <= -32; x++) for (int z = 5; z <= 11; z++) {
+            cells.put(new Cell(x, 100, z), floor);
+            Cell under = new Cell(x, 99, z);
+            cells.put(under, ceiling);
+            if (x > -42) missing.add(under);
+        }
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-37, 100 - k, 12 + k), OBSIDIAN); // the stairs of the rest of the building
+        cells.forEach((c, state) -> { if (!missing.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-40 + 3 * i, 101, 8), Map.of(ceiling, 64, floor, 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        List<String> fell = new ArrayList<>();
+        Map<String, List<Integer>> heights = new LinkedHashMap<>();
+        b.run(j -> {
+            for (var body : b.sim.bodies()) { // down the stairs it takes five ticks a block
+                List<Integer> last = heights.computeIfAbsent(body.id(), k -> new ArrayList<>());
+                last.add(body.feet().y());
+                if (last.size() > 8 && last.get(last.size() - 9) - last.getLast() > 3) fell.add(body.id());
+            }
+            return !fell.isEmpty() || missing.stream().allMatch(c -> ceiling.equals(w.state(c)));
+        }, 12000);
+        assertEquals(List.of(), fell);
+        assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
+    }
+
+    @Test
+    void theFloorUnderATeammateIsNotOpened() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell target = new Cell(-39, 99, 8), over = target.offset(0, 1, 0);
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 11; z++) for (int y = 99; y <= 100; y++) cells.put(new Cell(x, y, z), "minecraft:gray_concrete");
+        cells.forEach((c, state) -> { if (!c.equals(target)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", over.offset(2, 1, 0), Map.of("minecraft:gray_concrete", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        BuildTask below = new BuildTask(BuildTask.Kind.PLACE, target, "minecraft:gray_concrete", null, Map.of("minecraft:gray_concrete", 1), null, false, 0, true, false, false, false);
+        Openings openings = b.job.crew().openings;
+        assertEquals(over, openings.shutters(below, 0).getFirst(), "from above first");
+        b.sim.body("b0").setFeet(over.offset(0, 1, 0));
+        assertTrue(!openings.shutters(below, 0).contains(over));
+    }
+
+    @Test
+    void thePartsOfARoomDoNotWaitForTheWallsAtTheOtherEnd() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell ready = new Cell(-39, 65, 5), early = new Cell(39, 65, 5);
+        for (Cell c : List.of(ready, early)) cells.put(c, "minecraft:lantern[hanging=false,waterlogged=false]");
+        cells.put(early.offset(1, 0, 0), STONE); // a wall of its own room is still to come
+        cells.put(new Cell(-45, 65, 0), STONE);
+        w.set(new Cell(-45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), Map.of(STONE, 8, "minecraft:lantern", 2));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var plan = b.job.crew().work(b.sim.tick()).plan();
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(ready).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.DETAIL_HELD, plan.place(early).status());
+    }
+
+    /**
+     * A shelf of shut trapdoors is a floor: the navigator reads one at the top of its cell as open, for a body on its way through, and two
+     * of the tower's bots stood on such a shelf over nothing at all (live, December 31).
+     */
+    @Test
+    void theShutTrapdoorsOfTheDrawingStayShutUnlessALadderLeadsUpToThem() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell shelf = new Cell(-39, 67, 5), hatch = new Cell(-30, 68, 5), open = new Cell(-20, 67, 5);
+        String door = "minecraft:spruce_trapdoor[facing=north,half=top,open=%s,powered=false,waterlogged=false]";
+        cells.put(shelf, door.formatted("false"));
+        cells.put(hatch, door.formatted("false"));
+        cells.put(open, door.formatted("true"));
+        for (int y = 65; y < 68; y++) cells.put(new Cell(-30, y, 5), "minecraft:ladder[facing=north,waterlogged=false]");
+        assertEquals(Set.of(shelf), job(w, cells).crew().walkRules(0).keepShut());
     }
 
     /** Laid first the inner pane shuts the outer one out for good. */

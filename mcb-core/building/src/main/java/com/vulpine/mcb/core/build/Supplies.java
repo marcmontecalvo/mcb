@@ -137,6 +137,10 @@ final class Supplies {
     /** The work {@link #front} was last worked out from, and the height it found. */
     private Crew.Work frontOf;
     private int front;
+    /** As {@link #front}, but a storey with less than {@link #A_QUARTER} of its structure to come is left with single blocks, however large it is. */
+    private int furnished;
+    private static final int A_QUARTER = 4;
+    private Map<Integer, Integer> storeys;
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -176,19 +180,39 @@ final class Supplies {
             frontOf = work;
             TreeMap<Integer, Integer> left = new TreeMap<>();
             for (PlaceCell p : work.plan().places()) if (p.structure() && !WAITS.contains(p.status())) left.merge(Math.floorDiv(p.cell().y(), Trips.FLOOR), 1, Integer::sum);
-            front = left.entrySet().stream().filter(e -> e.getValue() >= A_FLOOR).findFirst().map(e -> (e.getKey() + 1) * Trips.FLOOR - 1).orElse(Integer.MAX_VALUE);
+            front = lowest(left, A_FLOOR, Map.of());
+            furnished = lowest(left, A_FLOOR, storeys());
         }
         return Math.min(front, highest());
+    }
+
+    /** The top of the lowest storey with {@code much} still to come, and a quarter of what {@code all} says it has. */
+    private static int lowest(TreeMap<Integer, Integer> left, int much, Map<Integer, Integer> all) {
+        return left.entrySet().stream().filter(e -> e.getValue() >= Math.max(much, all.getOrDefault(e.getKey(), 0) / A_QUARTER)).findFirst()
+            .map(e -> (e.getKey() + 1) * Trips.FLOOR - 1).orElse(Integer.MAX_VALUE);
+    }
+
+    /** The blocks of the structure the drawing has on each storey. */
+    private Map<Integer, Integer> storeys() {
+        if (storeys == null) {
+            storeys = new HashMap<>();
+            for (int i = 0; i < crew.board.size(); i++) {
+                if (States.isStructure(crew.board.target(i))) storeys.merge(Math.floorDiv(crew.board.cell(i).y(), Trips.FLOOR), 1, Integer::sum);
+            }
+        }
+        return storeys;
     }
 
     /**
      * The floors under this height are left with single blocks of their structure: they are furnished and glazed while the crew's front is two
      * storeys on. For a house the order of all the structure before any detail is right; the live tower held 46,000 blocks of 34 floors back for
-     * its roof, and ten bots went about for the few that were not (December 30).
+     * its roof, and ten bots went about for the few that were not (December 30). Of 4,800 blocks of one storey 850 were left that nobody got to
+     * or that hung on those: they held 14,000 panes and details over them back in the same way, with the roof on (December 31).
      */
     int finished() {
-        int front = front();
-        return front == Integer.MAX_VALUE || front <= NOTHING ? Integer.MIN_VALUE : front - 2 * Trips.FLOOR;
+        front();
+        int at = Math.min(furnished, highest());
+        return frontOf == null || at <= NOTHING ? Integer.MIN_VALUE : at - 2 * Trips.FLOOR;
     }
 
     private int standing() {

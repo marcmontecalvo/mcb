@@ -39,3 +39,42 @@ def test_nobody_joins_a_build_that_is_over(monkeypatch):
     away = {"B0": 0.0}
     over = {"status": "FAILED", "bodies": []}
     assert live.join_again([_bot("B0")], over, away, 9000) == []
+
+
+def test_a_server_that_misses_an_answer_is_asked_again(monkeypatch):
+    """One long tick made the base's driver bring its bots in anew, and end over it."""
+    live = _driver(monkeypatch)
+    answers = [TimeoutError("late"), {"status": "DONE", "state": {}, "bodies": []}]
+
+    def snapshot():
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    build = SimpleNamespace(
+        args=SimpleNamespace(stop_at=None, kill_at=None),
+        bots=[],
+        snapshot=snapshot,
+        hand_out=lambda: None,
+        back=lambda: (_ for _ in ()).throw(AssertionError("it was not gone")),
+    )
+    monkeypatch.setattr(live.server, "status", lambda: {"state": "running"})
+    monkeypatch.setattr(live.time, "sleep", lambda s: None)
+    assert live.drive(build, {}, lambda *a: None)["status"] == "DONE"
+
+
+def test_a_server_slow_to_come_back_is_asked_again(monkeypatch):
+    live = _driver(monkeypatch)
+    answers = [ConnectionResetError("reset"), {"status": "RUNNING"}]
+
+    def back():
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(live, "start_server", lambda: None)
+    monkeypatch.setattr(live.time, "sleep", lambda s: None)
+    build = SimpleNamespace(bots=[], back=back)
+    assert live.come_back(build)["status"] == "RUNNING"

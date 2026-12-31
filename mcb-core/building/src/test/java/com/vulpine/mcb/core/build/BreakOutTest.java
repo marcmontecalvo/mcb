@@ -217,6 +217,54 @@ class BreakOutTest {
     }
 
     @Test
+    void groundTheDrawingTakesInIsDugOutAndPutBack() {
+        // the giant base's drawing holds the grass its machines stand on: no worker placed it, and two bots shut in
+        // between the chests of one stood on it for good, a room with a way out one block under them
+        Map<Cell, String> walls = ring(BEDROCK, 2);
+        Cell low = new Cell(0, 65, 3);
+        walls.put(low, "minecraft:dirt");
+        walls.put(TOP, "minecraft:grass_block[snowy=false]");
+        Room room = new Room(walls, Set.of(low, TOP)).roofed().start(Map.of(PLANKS, 1, "minecraft:grass_block", 1));
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals(List.of(TOP), room.broken, "the top one is enough to step out over");
+    }
+
+    /** What it reaches from half a block up it does not see from the ground of the same cell: it stood on for good (giant base, December 31). */
+    @Test
+    void aBodyOnASlabBreaksWhatItReachesFromThere() {
+        Cell here = new Cell(1, 65, 1);
+        Map<Cell, String> walls = ring(BEDROCK, 4, 2);
+        List<Cell> door = List.of(new Cell(0, 66, 1), new Cell(0, 67, 1));
+        door.forEach(c -> walls.put(c, PLANKS));
+        Room room = new Room(walls, Set.of());
+        room.begin = here;
+        String slab = "minecraft:stone_brick_slab[type=bottom,waterlogged=false]";
+        room.template.put(here, slab);
+        room.start(Map.of(PLANKS, 1));
+        room.world.set(here, slab);
+        room.build.sim.body("b0").setPose(1.5, 65.5, 1.5);
+        room.build.run(3000);
+        assertEquals(Set.copyOf(door), Set.copyOf(room.broken));
+        room.assertFinished();
+    }
+
+    /** A block with a carpet on it is a hair too high to step up on: a bot of the tower stood between the seats of a sofa for good (live, December 31). */
+    @Test
+    void aBodyAmongCarpetedBlocksTakesACarpetOff() {
+        String carpet = "minecraft:green_carpet";
+        Map<Cell, String> walls = ring("minecraft:green_wool", 1, 2);
+        ring(carpet, 1, 2).keySet().forEach(c -> walls.put(c.offset(0, 1, 0), carpet));
+        Room room = new Room(walls, Set.of());
+        room.begin = new Cell(1, 65, 1);
+        room.start(Map.of(PLANKS, 1));
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals(1, room.broken.size(), room.broken.toString());
+        assertEquals(66, room.broken.getFirst().y());
+    }
+
+    @Test
     void aSecondBodyBehindTheSameWallFollowsTheFirstOut() {
         Room room = new Room(ring(PLANKS, 2), Set.of()).roofed();
         for (int z = 0; z <= 6; z++) room.template.put(new Cell(-8, 65, z), PLANKS);
