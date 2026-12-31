@@ -24,7 +24,7 @@ import java.util.TreeSet;
  * Sets down the full shulker boxes a body carries beside the site, one after the other: from then on they are chests of
  * the crew, whose contents are known without a look, as a player reads them off the box. A box the template itself has a
  * place for stays in the bag. Every box gets a way round it, so the crew can be at all of them at once. DONE when none
- * is left; FAILED {@code no_free_spot} when {@link #TRIES} spots did not work.
+ * is left; FAILED {@code no_free_spot} when {@link #TRIES} spots for one box did not work.
  */
 final class Unpack implements Task {
     /** Blocks between the site and the boxes: a body steps back from a wall, and scaffolds stand close to it. */
@@ -41,6 +41,8 @@ final class Unpack implements Task {
     private final Crew crew;
     private final Body body;
     private final Set<Cell> failed = new TreeSet<>();
+    /** Spots that did not work since the last box went down: of 24 boxes the ones that stand hide the ground behind them again and again. */
+    private int misses;
     private Status status = Status.RUNNING;
     private String reason = "";
     private String key;
@@ -69,7 +71,7 @@ final class Unpack implements Task {
                     break;
                 }
                 key = next.getFirst();
-                Optional<Cell> found = failed.size() < TRIES ? choose(tick) : Optional.empty();
+                Optional<Cell> found = misses < TRIES ? choose(tick) : Optional.empty();
                 if (found.isEmpty()) {
                     status = Status.FAILED;
                     reason = "no_free_spot";
@@ -94,6 +96,7 @@ final class Unpack implements Task {
             action = null;
             if (done.status() == Action.Status.DONE) {
                 if (there) {
+                    misses = 0;
                     crew.ledger().addContainer(spot);
                     crew.ledger().observe(spot, BoxedItems.in(key), tick, body.id());
                     release();
@@ -104,6 +107,7 @@ final class Unpack implements Task {
                 break; // it says nothing of the spot
             } else {
                 failed.add(spot);
+                misses++;
                 release();
             }
         }
@@ -119,6 +123,10 @@ final class Unpack implements Task {
         ReachWorld world = crew.reach().world();
         Set<Cell> bodies = new HashSet<>();
         crew.members().values().forEach(m -> bodies.addAll(Crew.bodyCells(m.pose())));
+        // the site's ground is the lowest layer of the drawing, which for a hall in the ground is the floor of the hole
+        // (a body that has dug itself in goes by the boxes that stand)
+        int stands = crew.ledger().containerCells().stream().filter(c -> !site.contains(c)).mapToInt(Cell::y).max().orElse(feet.y());
+        int high = Math.max(site.groundY() + 1, Math.max(feet.y(), stands)) + LEVELS;
         Cell best = null;
         Comparator<Cell> nearer = Comparator.<Cell>comparingLong(c -> {
             long dx = c.x() - cx, dz = c.z() - cz;
@@ -126,7 +134,7 @@ final class Unpack implements Task {
         }).thenComparing(Comparator.naturalOrder());
         for (int x = even(cx - FAR); x <= cx + FAR; x += 2) {
             for (int z = even(cz - FAR); z <= cz + FAR; z += 2) {
-                for (int y = site.groundY() + 1 + LEVELS; y > site.groundY() - LEVELS; y--) {
+                for (int y = high; y > site.groundY() - LEVELS; y--) {
                     Cell c = new Cell(x, y, z);
                     if (site.contains(c) || best != null && nearer.compare(best, c) < 0) break;
                     if (failed.contains(c) || bodies.contains(c) || crew.guarded().contains(c) || crew.claims().heldByOther(ClaimKey.station(c), body.id(), tick)

@@ -187,7 +187,8 @@ class Build:
             lab = Bridge(self.folder / f"events-lab-{bot.name}-{len(rest)}.sqlite3")
             lab.budget = None
             lab.synchronize()
-            kit(lab, player=bot.name, **rest.pop(0))
+            kit(lab, player=bot.name, **rest[0])
+            rest.pop(0)
             lab.close()
             print(
                 f"{bot.name} is handed its next boxes, {len(rest)} times more",

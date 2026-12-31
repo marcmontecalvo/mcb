@@ -13,13 +13,20 @@ from mclab.schematic import materials_of
 
 SLOTS = 27  # a box
 BOX = "minecraft:shulker_box"
+# a drawing may have the same box, full of the same blocks, in one of its chests: a bot
+# kept 1 to 5 of 24 in its bag for those (live dome, December 31)
+NAME = "Supplies"
 # water goes on by itself from two sources, and the emptied buckets are filled there
 BUCKETS = 8
+FOOD = "minecraft:cooked_beef"
+# ten bots of the base dome had eaten 896 steaks after 62,000 blocks and gave up
+# (simulator, December 31), so there is half as much again
+BLOCKS_A_STEAK = 45
 # what no plan lists: scaffolds to stand on, filler and spare tools
 EXTRAS = {
     "minecraft:scaffolding": 1536,
     "minecraft:dirt": 1024,
-    "minecraft:cooked_beef": 256,
+    FOOD: 256,
     "minecraft:iron_pickaxe": 4,
     "minecraft:iron_shovel": 4,
     "minecraft:iron_axe": 4,
@@ -43,6 +50,8 @@ def bill(build: dict, knowledge, extras: Mapping[str, int] = EXTRAS) -> dict[str
     if "minecraft:water_bucket" in out:
         out["minecraft:water_bucket"] = min(out["minecraft:water_bucket"], BUCKETS)
     out.update(extras)
+    if FOOD in out:
+        out[FOOD] = max(out[FOOD], sum(build["materials"].values()) // BLOCKS_A_STEAK)
     return dict(out)
 
 
@@ -69,7 +78,9 @@ def boxes(items: Mapping[str, int], knowledge, box: str = BOX) -> list[dict]:
             for slot, stack in enumerate(stacks[first : first + SLOTS])
         ]
         data = json.dumps(
-            {"minecraft:container": slots}, separators=(",", ":"), sort_keys=True
+            {"minecraft:container": slots, "minecraft:custom_name": NAME},
+            separators=(",", ":"),
+            sort_keys=True,
         )
         out.append({"item": f"{box}{data}", "count": 1})
     return out
@@ -80,9 +91,19 @@ def shared(rows: list[dict], bots: int) -> list[list[dict]]:
     return [rows[i::bots] for i in range(bots)]
 
 
-def batches(boxes: list[dict], room: int) -> list[list[dict]]:
-    """One bot's boxes by the bagful: it sets those down before it is handed more."""
-    return [boxes[at : at + room] for at in range(0, len(boxes), room)] or [[]]
+def batches(boxes: list[dict], room: int, most: int = 100_000) -> list[list[dict]]:
+    """One bot's boxes by the bagful: it sets those down before it gets more. A box
+    of filled boxes is long to write out, and the server takes ``most`` letters."""
+    out: list[list[dict]] = [[]]
+    size = 0
+    for box in boxes:
+        long = len(json.dumps(box))
+        if out[-1] and (len(out[-1]) == room or size + long > most):
+            out.append([])
+            size = 0
+        out[-1].append(box)
+        size += long
+    return out
 
 
 def round_the_site(low, high, bots: int, off: int = 6) -> list[list[int]]:
