@@ -43,6 +43,9 @@ CARRIED = [
 POLL_S = 0.5
 # A bot the build let go helps again after this long.
 AGAIN_S = 300
+# Questions in a row that a running server may leave without an answer: a long tick,
+# not its end. Its bots work on meanwhile.
+PATIENCE = 12
 # boxes a bot is handed at once: what else it carries takes the other slots
 BAG = 24
 # four dig 6,200 blocks: a tenth of the hole for the base dome is 5,400
@@ -285,6 +288,22 @@ class Build:
         return self.snapshot()
 
 
+def come_back(build) -> dict:
+    """Brings the bots back to a server that was gone; one slow to come up is asked again."""
+    for left in range(4, -1, -1):
+        for bot in build.bots:
+            bot.drop()
+        time.sleep(2)
+        try:
+            start_server()
+            return build.back()
+        except GONE as error:
+            if not left:
+                raise
+            print(f"not back yet: {error}", flush=True)
+            time.sleep(10)
+
+
 def join_again(bots, snap: dict, away: dict, now: float) -> list:
     """The bots the build let go AGAIN_S ago, to help again; ``away`` keeps since when each is out.
 
@@ -351,6 +370,7 @@ def drive(build: Build, plan: dict, record) -> dict:
     ]
     told = 0.0
     away = {}
+    missed = 0
     while True:
         try:
             for bot in build.bots:
@@ -363,13 +383,16 @@ def drive(build: Build, plan: dict, record) -> dict:
                     f"{bot.name} was let go ({snap['state'].get('stall_reason')}) and joins again",
                     flush=True,
                 )
+            missed = 0
         except (*GONE, jobs_client.JobError) as error:
+            missed += 1
+            if missed <= PATIENCE and server.status()["state"] == "running":
+                print(f"no answer ({missed}): {error}", flush=True)
+                time.sleep(5)
+                continue
+            missed = 0
             print(f"the server is gone: {error}", flush=True)
-            for bot in build.bots:
-                bot.drop()
-            time.sleep(2)
-            start_server()
-            snap = build.back()
+            snap = come_back(build)
             record(
                 "went on after the server was gone",
                 snap["status"] == "RUNNING",
