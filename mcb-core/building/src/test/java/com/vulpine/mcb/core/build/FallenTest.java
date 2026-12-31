@@ -91,10 +91,11 @@ class FallenTest {
     void nobodyGoesIntoAHoleInTheFloorForAnItem() {
         Cell hole = new Cell(3, 65, 0);
         fell(hole, scaffolding("inside", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        fallen.notInto(c -> true);
+        assertNull(fallen.claim("a", AT, 1), "no place beside it");
         fallen.notInto(hole::equals);
-        assertNull(fallen.claim("a", AT, 1));
-        fallen.notInto(c -> false);
-        assertEquals("inside", fallen.claim("a", AT, 1).uuid(), "once the floor is back");
+        assertEquals("inside", fallen.claim("a", AT, 1).uuid());
+        assertFalse(fallen.stands(there.getFirst()).contains(hole));
         assertTrue(fallen.goneFor(hole));
         assertFalse(fallen.goneFor(new Cell(9, 65, 0)));
     }

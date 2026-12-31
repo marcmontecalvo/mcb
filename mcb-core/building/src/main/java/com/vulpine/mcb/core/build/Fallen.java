@@ -264,7 +264,8 @@ final class Fallen {
 
     /** Somebody is on the way to an item and may stand in {@code cell} for it. */
     boolean goneFor(Cell cell) {
-        return watch.lying().stream().anyMatch(d -> going.containsKey(d.uuid()) && watch.stands(d).contains(cell));
+        return !going.isEmpty() && watch.lying().stream().anyMatch(d -> going.containsKey(d.uuid()) && Math.abs(d.cell().y() - cell.y()) <= 1
+            && Math.abs(d.cell().x() - cell.x()) <= 1 && Math.abs(d.cell().z() - cell.z()) <= 1);
     }
 
     private Drop claimWhere(String worker, Pose from, long tick, Predicate<Drop> worth) {
@@ -274,7 +275,7 @@ final class Fallen {
     private Drop claimAny(String worker, Pose from, long tick, Predicate<Drop> worth) {
         Drop drop = watch.lying().stream()
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
-            .filter(d -> !beyond.contains(d.uuid()) && !holes.test(d.cell()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d))
+            .filter(d -> !beyond.contains(d.uuid()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d) && !stands(d).isEmpty())
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))
             .orElse(null);
         if (drop != null) going.put(drop.uuid(), worker);
