@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.build.scaffold.Props;
 import com.vulpine.mcb.core.build.scaffold.Towers;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -41,7 +42,7 @@ final class PropWork {
 
     /** No stand anywhere reaches the cell: what it lacks is a face to click, and a body has to put a block there. */
     boolean needed(BuildTask t) {
-        return lacksFace(t) && !waits(t);
+        return fromAbove(t) || lacksFace(t) && !waits(t);
     }
 
     /** As {@link #needed}, also of a cell that one still to come would give its face. */
@@ -49,7 +50,19 @@ final class PropWork {
         return t.kind() == BuildTask.Kind.PLACE && !cells(t).isEmpty();
     }
 
+    /**
+     * A lamp one block under a ceiling, with others round it: what stands below it shows its top only to an eye up in that gap. The other face
+     * that gives it is the underside of a block in the gap, which is put there through the hole and seen from below.
+     */
+    private boolean fromAbove(BuildTask t) {
+        if (t.kind() != BuildTask.Kind.PLACE || !"y".equals(BlockState.property(t.state(), "axis"))) return false;
+        Cell gap = t.cell().offset(0, 1, 0);
+        return !crew.board.template().blocks().contains(gap) && BlockState.isAir(String.valueOf(world.state(gap)))
+            && States.isSolid(world.state(gap.offset(0, 1, 0)), facts) && !crew.scaffolding.tried(t.cell(), List.of(gap));
+    }
+
     private List<Cell> cells(BuildTask t) {
+        if (fromAbove(t)) return List.of(t.cell().offset(0, 1, 0));
         Set<Cell> out = new LinkedHashSet<>(Props.propCells(t.cell(), t.state(), world, facts));
         // with nothing beside it to put a block against, a column from the ground still gives the face
         for (Cell c : Props.spots(t.cell(), t.state(), world, facts)) if (!column(c).isEmpty()) out.add(c);
@@ -86,7 +99,7 @@ final class PropWork {
             return new ScaffoldPlans.Plan(self, target, column, ScaffoldPlans.Kind.PROP, ScaffoldPlans.ITEM);
         }
         // under a ceiling it would be in the way of a cell below it and taken out at once
-        if (crew.board.verdict(c.offset(0, -1, 0)) == Verdict.PLACE) return null;
+        if (!c.offset(0, -1, 0).equals(target) && crew.board.verdict(c.offset(0, -1, 0)) == Verdict.PLACE) return null;
         String spare = spare(inv, plan);
         return spare == null ? null : new ScaffoldPlans.Plan(self, target, List.of(c), ScaffoldPlans.Kind.PROP, spare);
     }

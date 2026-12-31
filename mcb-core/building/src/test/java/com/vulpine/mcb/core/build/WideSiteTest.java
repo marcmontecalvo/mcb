@@ -1052,6 +1052,29 @@ class WideSiteTest {
         assertEquals("minecraft:air", w.state(left));
     }
 
+    /**
+     * Lamps one block under a ceiling, over nothing: the top of what stands below them is seen only from up there, where nobody fits in. They go in
+     * against a block under the ceiling, which is clicked from below and comes out again (seven lamps of the live tower, December 31).
+     */
+    @Test
+    void lampsCloseUnderACeilingGoInAgainstABlockAboveThem() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) cells.put(new Cell(x, 73, z), "minecraft:gray_concrete");
+        for (int y = 65; y <= 72; y++) cells.put(new Cell(-44, y, 4), "minecraft:gray_concrete");
+        for (int x = -43; x <= -37; x++) for (int z = 5; z <= 13; z++) cells.put(new Cell(x, 71, z), "minecraft:ochre_froglight[axis=y]");
+        cells.forEach(w::set);
+        List<Cell> lamps = List.of(new Cell(-40, 71, 8), new Cell(-40, 71, 9));
+        lamps.forEach(c -> w.set(c, "minecraft:air"));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 65, 6), Map.of("minecraft:ochre_froglight", 2, ScaffoldPlans.ITEM, 40, "minecraft:dirt", 8));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        lamps.forEach(c -> assertEquals("minecraft:air", w.state(c.offset(0, 1, 0))));
+    }
+
     /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
     @Test
     void aChainGoesOnAGrindstone() {

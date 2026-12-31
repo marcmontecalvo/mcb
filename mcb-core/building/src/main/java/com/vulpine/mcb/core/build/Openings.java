@@ -34,16 +34,24 @@ import java.util.function.Predicate;
 final class Openings {
     /**
      * The cell it is for and the block that is out, or coming out; {@code lid}: the block on or behind that one, which comes out before it and goes
-     * back after it, or null; {@code filling}: the cell is a container to put items into.
+     * back after it, or null; {@code past}: the missing cell between the block and the target, which goes in after it, or null; {@code filling}: the
+     * cell is a container to put items into.
      */
-    private record Opening(Cell target, Cell block, Cell lid, boolean filling) {
+    private record Opening(Cell target, Cell block, Cell lid, Cell past, boolean filling) {
         List<Cell> blocks() {
             return lid == null ? List.of(block) : List.of(lid, block);
         }
     }
 
-    /** What could come out for a cell: the block, and the one on it or behind it as seen from the cell ({@code lid}), or null. */
-    record Cut(Cell block, Cell lid) {
+    /**
+     * What could come out for a cell: the block, and the one on it or behind it as seen from the cell ({@code lid}), or null. The block is beside the
+     * cell, or beside the missing one next to it ({@code past}).
+     */
+    record Cut(Cell block, Cell lid, Cell past) {
+        Cut(Cell block, Cell lid) {
+            this(block, lid, null);
+        }
+
         Map<Cell, String> out() {
             return lid == null ? Map.of(block, BlockState.AIR) : Map.of(block, BlockState.AIR, lid, BlockState.AIR);
         }
@@ -114,7 +122,10 @@ final class Openings {
     /** The block that is out (or coming out): nobody places it, and it holds up no layer. */
     Set<Cell> held() {
         Set<Cell> out = new HashSet<>();
-        for (Opening o : all) out.addAll(o.blocks());
+        for (Opening o : all) {
+            out.addAll(o.blocks());
+            if (o.past() != null) out.add(o.past()); // set first, it would shut the target in again
+        }
         out.addAll(up);
         return out;
     }
@@ -286,8 +297,9 @@ final class Openings {
 
     private void close(Opening o) {
         all.remove(o);
-        if (o.lid() != null && !standing(o.lid()) && !standing(o.block())) { // back first, the lid would shut out the block under it
-            Opening back = new Opening(o.block(), o.lid(), null, false);
+        boolean past = o.past() != null && standing(o.target()) && !standing(o.past()) && !standing(o.block());
+        if (past || o.lid() != null && !standing(o.lid()) && !standing(o.block())) { // back first, the lid would shut out the block under it
+            Opening back = past ? new Opening(o.past(), o.block(), o.lid(), null, false) : new Opening(o.block(), o.lid(), null, null, false);
             all.add(back);
             doing.replaceAll((who, was) -> was.equals(o) ? back : was);
         }
@@ -355,7 +367,7 @@ final class Openings {
     /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
-        if (!opens || inReach.contains(t.cell()) || !room(t.cell())) return false;
+        if (!opens || inReach.contains(t.cell()) || !room(t.cell()) || heldBack(t.cell(), tick)) return false;
         // on a wide site those on other floors never look for a tower for it
         if (crew.scaffolding.pending(t.cell(), crew.wide() ? Set.of(self) : crew.members().keySet())) return false;
         if (!quietAt(t, tick)) return false;
@@ -365,7 +377,7 @@ final class Openings {
         if (!way.scaffolding().isEmpty()
             && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t, way.scaffolding()), tick)) return false;
         crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
-        all.add(new Opening(t.cell(), way.cut().block(), way.cut().lid(), t.kind() == BuildTask.Kind.FILL));
+        all.add(new Opening(t.cell(), way.cut().block(), way.cut().lid(), way.cut().past(), t.kind() == BuildTask.Kind.FILL));
         version++;
         return true;
     }
@@ -379,9 +391,18 @@ final class Openings {
         return tick < going.getOrDefault(target, 0L);
     }
 
+    /**
+     * It waits for others of the drawing, a torch for the glass round it: with the way open it would still not go in. Two openings for such torches
+     * stayed open for good and kept all others within twelve blocks shut (the live tower in the simulator, December 31).
+     */
+    private boolean heldBack(Cell c, long tick) {
+        PlaceCell p = crew.wide() ? crew.work(tick).plan().place(c) : null;
+        return p != null && p.glazingHeld();
+    }
+
     /** The blocks that could come out for {@code t} as things are, whoever gets to them: asked of the board alone, so it takes next to nothing. */
     List<Cut> shutters(BuildTask t, long tick) {
-        if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || !quietAt(t, tick)) return List.of();
+        if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || heldBack(t.cell(), tick) || !quietAt(t, tick)) return List.of();
         List<Cut> out = new ArrayList<>();
         for (int[] d : FROM_ABOVE) offer(out, new Cut(behind(t.cell(), d), null), t, tick);
         for (int[] d : FROM_ABOVE) {
@@ -406,10 +427,11 @@ final class Openings {
         for (Cell h : hollow) for (int[] d : FROM_ABOVE) {
             Cell block = h.offset(d[0], d[1], d[2]);
             if (hollow.contains(block) || !removable(block)) continue;
-            if (!h.equals(t.cell())) out.add(new Cut(block, null));
+            Cell past = h.equals(t.cell()) ? null : h;
+            if (past != null) out.add(new Cut(block, null, past));
             for (int[] e : FROM_ABOVE) {
                 Cell lid = block.offset(e[0], e[1], e[2]);
-                if (!hollow.contains(lid) && removable(lid) && exposed(lid)) out.add(new Cut(block, lid));
+                if (!hollow.contains(lid) && removable(lid) && exposed(lid)) out.add(new Cut(block, lid, past));
             }
         }
         return List.copyOf(out);
@@ -442,7 +464,7 @@ final class Openings {
         for (Cut cut : cuts) {
             if (!walked(self, feet, t, cut, tick)) continue;
             crew.scaffolding.unsettle(t.cell());
-            Opening o = new Opening(t.cell(), cut.block(), cut.lid(), false);
+            Opening o = new Opening(t.cell(), cut.block(), cut.lid(), cut.past(), false);
             all.add(o);
             doing.put(self, o);
             version++;
