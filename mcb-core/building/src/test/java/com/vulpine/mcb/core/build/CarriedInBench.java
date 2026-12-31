@@ -264,6 +264,7 @@ final class CarriedInBench {
         WorkReach.Spots found = crew.reach().spots(body.feet(), can.stream().filter(t -> !t.reachOnly()).limit(60).toList(), Set.of());
         System.out.println("ASK spots " + found.complete() + " " + found.spots().stream().map(x -> x.stand().text() + " walk " + x.walk() + " covers " + x.covers().size()).toList());
         System.out.println("ASK marooned " + new Egress(crew).shut(body.feet()));
+        System.out.println("ASK way out " + crew.waysOut.from(body.feet(), Map.of()));
         Set<Cell> pocket = new Egress(crew).trap(body.feet());
         System.out.println("ASK pocket " + pocket + (pocket == null ? "" : " break-out " + BreakOut.find(crew, new Egress(crew), body, pocket, false, now)));
         for (int y = 3; y >= -3; y--) for (int z = -4; z <= 4; z++) {

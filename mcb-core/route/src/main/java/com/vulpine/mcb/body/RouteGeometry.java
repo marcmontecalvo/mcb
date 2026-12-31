@@ -736,8 +736,9 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             }
             if (sample == 0) required = cut ? Math.min(2, Math.max(1, supported)) : Math.max(1, supported);
             if (supported == 0 || supported < required && !(onto && rests(x, z, pose.y(), target.y()))) return false;
-            // a jump lifts the feet over what stands between the corners too: a railing of bars is thinner than the body
-            if (jumping) topSupport = Math.max(topSupport, highest(x, z, topSupport, target.y()));
+            // what stands between the corners lifts the feet too, for it may be thinner than the body: a jump takes them over a railing
+            // of bars or the rim of a hopper, a block up, and a step out of its bowl over that rim
+            topSupport = Math.max(topSupport, highest(x, z, topSupport, jumping ? Math.max(target.y(), originY + 1) : originY + .6));
             double bottom = Math.max(pose.y(), topSupport);
             // Jump room is measured from the take-off (RoutePlanner.stepClear).
             if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 1.8 + jumpRoom(target.y() - originY)) : bottom + 1.8, leaving)) return false;

@@ -400,7 +400,14 @@ public final class WalkFlood {
 
     /** A step up from {@code at} onto {@code node}: the jump clears and the new floor is at most a block over the old. */
     static boolean stepsUp(ReachWorld world, Cell at, Cell node) {
-        return rises(world, at, node) && world.floor(node) <= feet(world, at) + 1 + 1e-6 && leaps(world, at, node);
+        return rises(world, at, node) && rim(world, node) <= feet(world, at) + 1 + 1e-6 && leaps(world, at, node);
+    }
+
+    /** What the feet have to get over to stand in {@code node}: its floor, or the rim round it where that is higher (a hopper). */
+    private static double rim(ReachWorld world, Cell node) {
+        double floor = world.floor(node), rim = floor;
+        if (floor > node.y()) for (Box3 b : world.collision(node)) rim = Math.max(rim, node.y() + b.maxY());
+        return rim;
     }
 
     /** On honey a jump lifts the body a quarter of a block: from there it gets up no more than a walk does (RoutePlanner.stepClear). */

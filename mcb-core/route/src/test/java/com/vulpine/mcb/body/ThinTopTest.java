@@ -56,6 +56,17 @@ class ThinTopTest {
         assertEquals(false, geometry.safe(turned(pose, 1.5, 1.5), new RouteMotor.Point(1, 6, 1), 6, .6, false, 3), "not off the other side");
     }
 
+    /** Its rim is a block up and its floor lower: a jump clears it. A bot between two hoppers was held to be boxed in (the dome in the simulator, December 31). */
+    @Test
+    void aBodyHopsIntoAHopperAndOutOfIt() {
+        var world = new TestWorld(0, 5, 0, 5, 0, 0).fill("minecraft:stone", 0, 5, 0, 0, 0, 0).hopper(2, 1, 0);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(1, 1, 0), new RoutePlanner.Node(2, 1.6875, 0)), "in");
+        assertEquals("reached", plan(world, new RoutePlanner.Node(2, 1.6875, 0), new RoutePlanner.Node(4, 1, 0)), "out");
+        assertEquals("reached", plan(world, new RoutePlanner.Node(0, 1, 0), new RoutePlanner.Node(5, 1, 0)), "over");
+        world.hopper(3, 1, 0).hopper(3, 2, 0).fill("minecraft:stone", 4, 5, 1, 2, 0, 0);
+        assertNotEquals("reached", plan(world, new RoutePlanner.Node(0, 1, 0), new RoutePlanner.Node(5, 3, 0)), "from the bowl the rim of the next is higher than a jump");
+    }
+
     /**
      * A wall is half a block higher than its cell. Off the middle of one, with two corners over the floor beside it, a body was held to rest on
      * nothing: it took no step for 25 minutes, and every walk of it failed after eight ticks (live tower, December 30).
