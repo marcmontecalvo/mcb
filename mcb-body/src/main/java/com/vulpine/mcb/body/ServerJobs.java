@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.world.WorldFeed;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,6 +81,10 @@ final class ServerJobs {
     private JobRequest starting;
     private Owner startingOwner;
     private long tick;
+    /** Ticks between two reports of a job that goes on when they are this {@code LONG} (characters); its start, its end and its events are told at once. */
+    private static final int REPORT_EVERY = 20, LONG = 10_000;
+    /** The jobs that ran when reports were last made: one that has just begun to is told of at once. */
+    private final Set<String> reported = new HashSet<>();
     /**
      * Bodies gone (despawned, retired, dead) since the last tick: they leave their job before it ticks again. A death is
      * kept over a plain leave of the same body, so the job hears it as a death.
@@ -431,7 +436,10 @@ final class ServerJobs {
         var finished = hub.finished();
         var queued = queue.entries();
         for (var entry : queued) queue.snapshot((String) entry.get("id")).ifPresent(snap -> published.put((String) entry.get("id"), stamped(snap)));
-        for (String id : running) publish(id);
+        // of a site of 200,000 cells one report takes milliseconds, and nobody reads twenty of them a second
+        for (String id : running) if (tick % REPORT_EVERY == 0 || !reported.contains(id) || published.getOrDefault(id, "").length() < LONG) publish(id);
+        reported.clear();
+        reported.addAll(running);
         for (String id : finished) if (closed.add(id)) publish(id);
         var parked = lasting.index();
         parked.forEach(entry -> publish((String) entry.get("id")));

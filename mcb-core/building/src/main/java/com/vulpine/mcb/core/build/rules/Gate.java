@@ -6,11 +6,14 @@ import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.Set;
 
 /** Can this state be placed here right now, and if not, why not (build_plan._gate). */
 public final class Gate {
     /** North, south, west, east, up, down: only the set matters, the last entry is the cell below. */
     private static final int[][] AROUND = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+
+    private static final Set<String> CLICKED = Set.of("minecraft:grindstone", "minecraft:lever");
 
     private Gate() {}
 
@@ -26,6 +29,8 @@ public final class Gate {
             around[i] = world.state(pos.offset(AROUND[i][0], AROUND[i][1], AROUND[i][2]));
             if (around[i] == null) return GateReason.UNKNOWN;
         }
+        // a carpet lies on anything that is there, thin as it is
+        if (States.parse(state).name().endsWith("_carpet") && ClickRules.ghostHolds(around[5])) return null;
         boolean touchesSolid = false;
         for (String s : around) touchesSolid |= holds(state, s, facts);
         touchesSolid |= ClickRules.isDust(around[5]);
@@ -55,11 +60,15 @@ public final class Gate {
 
     /** Something to click and to stand on: a solid block, or the piece of the same plant that this one goes on from. */
     private static boolean holds(String state, String there, BlockFacts facts) {
-        return States.isSolid(there, facts) || there != null && Tend.column(state, there);
+        return clicked(there, facts) || there != null && Tend.column(state, there);
     }
 
     private static boolean solidAt(WorldView world, BlockFacts facts, Cell pos, int ax, int ay, int az, int bx, int by, int bz) {
-        return States.isSolid(world.state(pos.offset(ax, ay, az)), facts)
-            || States.isSolid(world.state(pos.offset(bx, by, bz)), facts);
+        return clicked(world.state(pos.offset(ax, ay, az)), facts) || clicked(world.state(pos.offset(bx, by, bz)), facts);
+    }
+
+    /** A grindstone and a lever hang on something themselves, and yet they are as good to place against as any block. */
+    private static boolean clicked(String there, BlockFacts facts) {
+        return States.isSolid(there, facts) || there != null && CLICKED.contains(States.parse(there).name());
     }
 }

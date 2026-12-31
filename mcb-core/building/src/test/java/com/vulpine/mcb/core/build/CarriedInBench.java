@@ -124,7 +124,17 @@ final class CarriedInBench {
                     b.sim.body(id).setPose(cell(at).x() + 0.5, cell(at).y() + 0.5, cell(at).z() + 0.5);
                 }
             });
+            // bench.pose=b1:93.5,68.5,127.5;...: exactly where a live body stood
+            for (String one : System.getProperty("bench.pose", "").split(";")) if (!one.isEmpty()) {
+                double[] at = Arrays.stream(one.substring(3).split(",")).mapToDouble(Double::parseDouble).toArray();
+                b.sim.body(one.substring(0, 2)).setPose(at[0], at[1], at[2]);
+            }
             b.job.goOn(from.progress);
+        }
+        String walk = System.getProperty("bench.goto", ""); // b9:83,250,28 : that walk alone, tick by tick
+        if (!walk.isEmpty()) {
+            walked(b, walk.substring(0, 2), Cell.parse(walk.substring(3)));
+            return;
         }
         b.start();
         // a crew that goes on remembers its boxes: unread, ten bots took all loads on trust and went by other rules than live
@@ -206,6 +216,16 @@ final class CarriedInBench {
         System.out.println("END " + b.job.status() + " " + b.job.snapshot().get("stop") + " tick " + b.sim.tick() + " done " + b.job.snapshot().get("done")
             + " of " + b.job.snapshot().get("total"));
         StageBench.left(b.job, world).entrySet().stream().limit(Integer.getInteger("bench.left", 200)).forEach(e -> System.out.println("LEFT " + e.getKey() + " " + e.getValue()));
+    }
+
+    private static void walked(SimBuild b, String id, Cell to) {
+        SimBody body = b.sim.body(id);
+        var walk = body.goTo(com.vulpine.mcb.core.body.Goal.standOn(java.util.Set.of(to)), b.job.crew().walkRules(0));
+        for (int t = 0; t < 400 && walk.status() == com.vulpine.mcb.core.body.Action.Status.RUNNING; t++) {
+            b.sim.step();
+            System.out.println("WALK " + t + " " + body.pose() + " health " + body.vitals().health());
+        }
+        System.out.println("WALK " + walk.status() + " " + walk.reason());
     }
 
     private static Cell at(SimBuild b, String id) {

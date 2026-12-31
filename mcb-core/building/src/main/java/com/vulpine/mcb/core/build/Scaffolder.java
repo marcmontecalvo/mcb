@@ -237,7 +237,7 @@ final class Scaffolder {
         for (Cell node : nodes()) {
             Cell floor = node.offset(0, -1, 0);
             if (!standingNear(byLevel.get(floor.y()), floor) || tries++ >= MAX_BRIDGE_TRIES) continue;
-            List<Cell> cells = Towers.bridgeCells(floor, world, facts, closed);
+            List<Cell> cells = crew.wide() ? Towers.midwayBridge(floor, world, facts, closed) : Towers.bridgeCells(floor, world, facts, closed);
             if (cells.isEmpty()) continue;
             int score = score(node);
             boolean better = score > best.score() || score == best.score() && cells.size() < best.cells().size();

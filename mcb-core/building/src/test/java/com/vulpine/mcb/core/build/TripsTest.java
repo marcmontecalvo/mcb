@@ -100,6 +100,12 @@ class TripsTest {
         assertEquals(List.of(), Trips.parts(List.of(), FEET));
     }
 
+    /** On the giant base every block was the last of some layer, and bots walked a minute for one of them past three next door (December 31). */
+    @Test
+    void threeBlocksNextDoorComeBeforeOneFarOff() {
+        assertTrue(Trips.walk(3, 8, 30, false, 0, false) > 3 * Trips.walk(1, 1, 60, false, 0, false));
+    }
+
     /** Ten bots of the live tower did their 150 scattered blocks each first, while a wall of glass waited for a visit to the boxes (December 30). */
     @Test
     void aWallToFetchForComesBeforeOneBlockFarOff() {

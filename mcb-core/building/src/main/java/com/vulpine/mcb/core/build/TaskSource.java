@@ -56,10 +56,11 @@ public interface TaskSource {
     /**
      * While a tower is still to go up for a structure cell the details wait as they do for any other cell of it, and no
      * cell gets a temporary block to be placed against: the tower's cell may be the block it goes against. On a wide site
-     * there is always one to go up somewhere, and the details of the floors that are done are nothing to it.
+     * there is always one to go up somewhere, and the details of the floors that are done are nothing to it, nor are the columns that the lamps of its
+     * ceilings go in against: forty of them waited to the end for the last towers of the live tower (December 31).
      */
     private static Pool structure(Pool pool, boolean wide) {
-        return new Pool(pool.version(), pool.tasks().stream().filter(t -> (wide || !t.detail()) && !t.door() && !temporary(t)).toList(), pool.needs(), pool.needScaffoldItem());
+        return new Pool(pool.version(), pool.tasks().stream().filter(t -> (wide || !t.detail()) && !t.door() && (wide || !temporary(t))).toList(), pool.needs(), pool.needScaffoldItem());
     }
 
     /**

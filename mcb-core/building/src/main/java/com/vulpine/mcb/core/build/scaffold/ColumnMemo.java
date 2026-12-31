@@ -19,13 +19,15 @@ public final class ColumnMemo implements Columns.Search {
 
     private final WorldView world;
     private final BlockFacts facts;
-    private final Set<Cell> reserved;
+    private final Set<Cell> reserved, drawn;
     private final Map<Column, Map<Ask, Optional<Cell>>> known = new HashMap<>();
 
-    public ColumnMemo(WorldView world, BlockFacts facts, Set<Cell> reserved) {
+    /** {@code reserved}: where no column goes; {@code drawn}: of those the blocks of the drawing alone, without the gaps it closes. */
+    public ColumnMemo(WorldView world, BlockFacts facts, Set<Cell> reserved, Set<Cell> drawn) {
         this.world = world;
         this.facts = facts;
         this.reserved = reserved;
+        this.drawn = drawn;
     }
 
     /** The block in this cell changed. */
@@ -40,8 +42,30 @@ public final class ColumnMemo implements Columns.Search {
 
     @Override
     public Cell scaffoldPos(Cell pos, boolean sideways, boolean level, boolean scaffolding) {
-        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> known.computeIfAbsent(new Column(x, z), k -> new HashMap<>())
+        Cell found = Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> foot(x, z, top, scaffolding));
+        if (found != null || !scaffolding || !alone(pos)) return found;
+        return Columns.scaffoldPos(pos, sideways, level, (x, z, top) -> Columns.columnScaffold(x, z, top, world, facts, reserved, true, HIGH));
+    }
+
+    /** As high as a drawing goes. */
+    private static final int HIGH = 384;
+
+    /** Nothing of the drawing is beside it: no other block will ever carry it, however high it hangs. */
+    private boolean alone(Cell pos) {
+        for (int[] v : Dirs.NEIGHBOURS) if (drawn.contains(Dirs.add(pos, v))) return false;
+        return true;
+    }
+
+    @Override
+    public Cell bridge(Cell pos) {
+        Cell beside = Columns.bridge(pos, world, facts, reserved, (x, z, top) -> foot(x, z, top, true));
+        // a lamp let into a floor over a gap that is closed for good: the column stands in there, and is taken out through the floor
+        return beside != null ? beside : Columns.columnScaffold(pos.x(), pos.z(), pos.y() - 1, world, facts, drawn, true);
+    }
+
+    private Cell foot(int x, int z, int top, boolean scaffolding) {
+        return known.computeIfAbsent(new Column(x, z), k -> new HashMap<>())
             .computeIfAbsent(new Ask(top, scaffolding), k -> Optional.ofNullable(Columns.columnScaffold(x, z, top, world, facts, reserved, scaffolding)))
-            .orElse(null));
+            .orElse(null);
     }
 }

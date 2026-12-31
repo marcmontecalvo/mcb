@@ -193,11 +193,60 @@ final class ScaffoldMoves {
                 return new Scout.Planned();
             }
         }
+        Scout.Walk there = crew.wide() ? toPane(look, inv) : null;
+        if (there != null) return there;
         // the last way: in through a few of its own blocks
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || prop.lacksFace(t) || !LocalOrder.affordable(t, inv) || !crew.openings.quiet(t, tick)) continue;
             Scout.Dig in = crew.digIns.make(self, look.feet, t, tick);
             if (in != null) return in;
+        }
+        return null;
+    }
+
+    /** Blocks up, down and across from a stand to a block that is opened from there. */
+    private static final int ARM = 4;
+
+    /**
+     * Nothing else is left for it, and somewhere on the site a block goes in behind one that comes out: it walks to a place it gets at that one
+     * from, by the ways the crew knows. Each body looked round itself only, and the last fifty blocks of the tower, single ones on forty
+     * floors, had nobody near them (live, December 31).
+     */
+    private static Scout.Walk toPane(Scout.Search look, Inventory inv) {
+        Crew crew = look.crew;
+        List<BuildTask> lost = crew.stanceless(look.tick);
+        lost.removeIf(t -> t.kind() != BuildTask.Kind.PLACE || !LocalOrder.affordable(t, inv) || Trips.way(look.feet, t.cell()) <= FRONT
+            || crew.openings.goneTo(t.cell(), look.tick));
+        lost.sort(Comparator.comparingDouble((BuildTask t) -> Trips.way(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        java.util.Set<Cell> taken = crew.taken(look.self, look.tick);
+        int looks = 0;
+        for (BuildTask t : lost) {
+            List<Openings.Cut> cuts = crew.openings.shutters(t, look.tick);
+            if (cuts.isEmpty()) continue;
+            if (looks++ >= LOOKS) return null;
+            Cell best = null;
+            int least = Integer.MAX_VALUE;
+            boolean through = false;
+            for (int y = t.cell().y() - ARM - 1; y <= t.cell().y() + ARM; y++) for (Cell c : crew.siteWalks.level(y)) {
+                if (Math.abs(c.x() - t.cell().x()) > ARM + 1 || Math.abs(c.z() - t.cell().z()) > ARM + 1 || taken.contains(c)) continue;
+                int walk = crew.siteWalks.walk(look.feet, c);
+                if (walk < 0 || through && walk >= least) continue;
+                boolean front = false, near = false;
+                for (Openings.Cut cut : cuts) {
+                    if (crew.reach().check(c, Openings.breaking(cut.lid() != null ? cut.lid() : cut.block())) != null) continue;
+                    near = true;
+                    front |= crew.reach().with(cut.out()).check(c, t) == null;
+                }
+                if (!near || through && !front) continue;
+                if (front && !through) { // the first one that sees in through the gap: from the others a tower goes up there
+                    through = true;
+                } else if (walk >= least) continue;
+                best = c;
+                least = walk;
+            }
+            crew.openings.goTo(t.cell(), look.tick);
+            if (best == null || best.equals(look.feet)) continue;
+            return new Scout.Walk(Zones.zoneOf(crew.board.template(), best), new WorkReach.Spot(best, least, List.of()), List.of());
         }
         return null;
     }

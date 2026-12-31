@@ -619,10 +619,15 @@ public final class RouteMotor {
         return Math.hypot(x, z) > .45 && x * pose.vx + z * pose.vz > 0;
     }
 
-    /** The forward or back key against the body's own motion; 0 when it moves across its view. */
-    private static double against(Pose pose) {
-        double yaw = Math.toRadians(pose.yaw), along = -Math.sin(yaw) * pose.vx + Math.cos(yaw) * pose.vz;
-        return Math.abs(along) < .5 * Math.hypot(pose.vx, pose.vz) ? 0 : -Math.signum(along);
+    /**
+     * The forward or back key against the body's own motion, whichever takes the lesser turn. It looked across its motion after a step from one column
+     * into the next, held no key and slid out on the far side: eight bots of the two live builds fell to their death so (December 31).
+     */
+    private static Input against(Pose pose, boolean up, boolean sneak) {
+        double back = wrap(Math.toDegrees(Math.atan2(pose.vx, -pose.vz)) - pose.yaw);
+        boolean forward = Math.abs(back) <= 90;
+        double turn = forward ? back : wrap(back - 180), now = Math.max(-45, Math.min(45, turn));
+        return new Input(Math.abs(turn - now) > 45 ? 0 : forward ? 1 : -1, now, up, false, sneak);
     }
 
     /**
@@ -812,10 +817,10 @@ public final class RouteMotor {
             double keep = index == route.size() - 1 ? arrivalRadius : .35;
             if (up || sneak) keep = Math.min(keep, CLIMB_CENTRE);
             boolean off = target.distance(pose) > keep;
-            if (leavesColumn(pose, target)) return new Input(against(pose), 0, up, false, sneak);
+            if (leavesColumn(pose, target)) return against(pose, up, sneak);
             return new Input(off && Math.abs(turn) <= 45 ? .3 : 0, off ? yaw : 0, up, false, sneak);
         }
-        if (inside && leavesColumn(pose, target)) return new Input(against(pose), 0, up, false, sneak);
+        if (inside && leavesColumn(pose, target)) return against(pose, up, sneak);
         // Down into a ladder's column from beside it: the ladder, or the leaf of an open hatch, leaves a hole hardly wider
         // than the body, and at full speed it went to and fro over it for 66 ticks (run 20261225T162601313240Z).
         double push = target.y < source.y && geometry.climbable(target) && pose.y > target.y + .5 ? Math.min(1, Math.max(.2, target.distance(pose))) : 1;

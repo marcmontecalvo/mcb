@@ -49,6 +49,9 @@ final class ServerOrders implements World {
     private final AuthorityFile authority;
     private final OrderDesk desk;
     private final Commands commands;
+    /** The report read last, and what it says; whoever gets it only reads it. */
+    private String read;
+    private JsonObject parsed;
 
     ServerOrders(BodyHub hub) {
         this.hub = hub;
@@ -173,7 +176,13 @@ final class ServerOrders implements World {
 
     @Override public JsonObject job(String id) {
         String snapshot = hub.jobs().snapshotJson(id);
-        return snapshot == null ? null : JsonParser.parseString(snapshot).getAsJsonObject();
+        if (snapshot == null) return null;
+        // ten bots on one build ask for the same report one after the other
+        if (snapshot != read) {
+            parsed = JsonParser.parseString(snapshot).getAsJsonObject();
+            read = snapshot;
+        }
+        return parsed;
     }
 
     @Override public String jobOf(String bot) {

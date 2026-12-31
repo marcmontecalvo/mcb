@@ -36,6 +36,42 @@ class ScaffoldPlanningTest {
                 () -> "level walk through the scaffold corridor: " + result.route());
     }
 
+    /** Down into a cauldron is a step, and out over its rim there is none: two bots of the tower sat in one for good (live, December 31). */
+    @Test
+    void noWayGoesThroughACauldron() {
+        var world = new TestWorld(0, 4, 0, 7, 0, 0).fill("minecraft:stone", 0, 4, 0, 1, 0, 0).clear(2, 2, 1, 1, 0, 0);
+        var cauldron = Map.<String, Object>of("block", "minecraft:cauldron", "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0, 0, 0, 1, .25, 1),
+                List.of(0, .25, 0, .125, 1, 1), List.of(.875, .25, 0, 1, 1, 1), List.of(.125, .25, 0, .875, 1, .125), List.of(.125, .25, .875, .875, 1, 1)));
+        RouteGeometry.Reader cells = (x, y, z) -> x == 2 && y == 1 && z == 0 ? cauldron : world.cell(x, y, z);
+        var result = new RoutePlanner(cells, new RoutePlanner.Node(1, 2, 0), new RoutePlanner.Node(3, 2, 0), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertTrue(result.route().stream().noneMatch(n -> n.x() == 2 && n.y() < 2), () -> String.valueOf(result.route()));
+    }
+
+    /**
+     * On a comparator, two sixteenths up, under a ceiling too low to jump: into the scaffolding beside it is a step on the level, the only one there is.
+     * A bot of the giant base was let go there six times (December 31).
+     */
+    @Test
+    void fromAThinFloorUnderALowCeilingABodyGetsIntoTheScaffoldingBeside() {
+        var world = new TestWorld(0, 4, 0, 8, 0, 3).fill("minecraft:stone", 0, 4, 0, 4, 0, 3).clear(1, 1, 1, 2, 1, 1).clear(2, 2, 1, 4, 1, 1);
+        var comparator = Map.<String, Object>of("block", "minecraft:comparator", "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0, 0, 0, 1, .125, 1)));
+        RouteGeometry.Reader cells = (x, y, z) -> x == 2 && z == 1 && y >= 1 && y <= 4 ? SCAFFOLD : x == 1 && y == 1 && z == 1 ? comparator : world.cell(x, y, z);
+        var result = new RoutePlanner(cells, new RoutePlanner.Node(1, 1.125, 1), new RoutePlanner.Node(4, 5, 1), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertEquals("reached", result.status());
+        assertEquals(new RoutePlanner.Node(2, 1, 1), result.route().get(1), () -> String.valueOf(result.route()));
+    }
+
+    /** From the bowl of a hopper a body steps onto its rim and jumps from there: a full block over the hopper is no wall (giant base, December 31). */
+    @Test
+    void outOfAHopperABodyGetsOntoTheBlockBeside() {
+        var world = new TestWorld(0, 4, 0, 7, 0, 2).fill("minecraft:stone", 0, 4, 0, 2, 0, 2).clear(1, 1, 1, 2, 1, 1).hopper(1, 1, 1);
+        var result = new RoutePlanner(world, new RoutePlanner.Node(1, 1.6875, 1), new RoutePlanner.Node(4, 3, 1), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertEquals("reached", result.status());
+    }
+
     /**
      * In a pit whose only way out is a scaffolding column five bots stood on the shut fence gate beside its foot, a block and a half high, and were held
      * to be nowhere: the planner opens gates, and what it opens has no top (live base, December 31).

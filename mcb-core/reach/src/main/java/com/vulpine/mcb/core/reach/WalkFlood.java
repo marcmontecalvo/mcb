@@ -424,6 +424,7 @@ public final class WalkFlood {
     static boolean room(ReachWorld world, Cell at, Cell node) {
         if (!open(world, at, node) || !overTheRim(world, at, node)) return false;
         double feet = feet(world, at), to = feet(world, node);
+        if (to > node.y() && bowl(name(world, node))) return false; // no route goes into one (RoutePlanner.pit)
         if (to > feet) return node.y() > at.y() || world.clear(at, feet + 1.8, to + 1.8);
         double over = Math.max(to, at.y());
         return !(feet > over) || world.clear(node, over + 1.8, feet + 1.8);
@@ -431,9 +432,12 @@ public final class WalkFlood {
 
     /** Out of a cauldron or a composter a body jumps onto the rim, a block up, and goes down from there: it takes that much room on both sides. */
     private static boolean overTheRim(ReachWorld world, Cell at, Cell node) {
-        String bowl = name(world, at);
-        if (bowl == null || !bowl.endsWith("cauldron") && !bowl.equals("minecraft:composter")) return true;
+        if (!bowl(name(world, at))) return true;
         return world.clear(at, at.y() + 1.8, at.y() + 2.8) && world.clear(node, at.y() + 1, at.y() + 2.8);
+    }
+
+    private static boolean bowl(String name) {
+        return name != null && (name.endsWith("cauldron") || name.equals("minecraft:composter"));
     }
 
     /** No open trapdoor stands upright between the two cells: that is thin enough to leave room to stand on either side of it. */

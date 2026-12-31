@@ -190,6 +190,11 @@ final class CellFacts {
         return footless;
     }
 
+    /** The blocks of the template alone. */
+    Set<Cell> drawn() {
+        return template.blocks();
+    }
+
     private boolean runs(int i) {
         String target = board.target(i);
         return States.FLUIDS.contains(States.parse(target).name()) && !States.isSource(target);

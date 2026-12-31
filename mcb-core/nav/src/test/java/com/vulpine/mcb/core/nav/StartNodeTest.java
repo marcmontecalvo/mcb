@@ -46,6 +46,15 @@ class StartNodeTest {
         assertEquals(new Node(1, 64, 1), start(1.5, 64.5, 1.2));
     }
 
+    /** On the low step of the stairs at the corner, under a cornice, with its middle over nothing: two bots stood there for good (giant base, December 31). */
+    @Test
+    void onALowStepBesideTheMiddleTheStartIsTheFloorHalfABlockDown() {
+        for (int y = 62; y <= 63; y++) world.set(new Cell(1, y, 1), "minecraft:air");
+        world.set(new Cell(2, 64, 2), "minecraft:birch_stairs[facing=south,half=bottom]");
+        world.set(new Cell(2, 66, 2), "minecraft:birch_stairs[facing=south,half=top]");
+        assertEquals(new Node(2, 64, 1), start(1.92, 64.5, 1.77));
+    }
+
     /** On its rim, at the very edge, with the bowl under the centre: every plan from there was "boxed in". */
     @Test
     void onTheRimOfAHopperTheStartIsItsBowl() {

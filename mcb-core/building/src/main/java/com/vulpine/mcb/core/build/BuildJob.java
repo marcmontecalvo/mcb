@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.PlaceCell;
+import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.UseCell;
 import com.vulpine.mcb.core.build.rules.States;
@@ -714,7 +715,9 @@ public final class BuildJob implements Job {
             }
         }
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
-        else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
+        else if (abandoned && !towersUp && !holdsTheEnd()) { // the towers are down: now it ends
+            if (!goOn(plan, tick)) endBlocked(plan, tick);
+        }
         else if (!cooking && stuck(tick) && crew.pourUnfilled(plan)) idleTicks = 0;
         // what only the owner can bring holds up nothing: the build goes on without it, and ends well
         else if (!cooking && stuck(tick) && crew.leaveSpecials(plan)) idleTicks = 0;
@@ -748,9 +751,34 @@ public final class BuildJob implements Job {
                 idleTicks = 0;
                 return;
             }
-            endBlocked(plan, tick);
+            if (!goOn(plan, tick)) endBlocked(plan, tick);
         }
     }
+
+    /**
+     * The job gave its last blocks up, and with its towers down there is one that could go in after all: it goes on, as long as it got further since
+     * it last did. One bot's scaffold had shut the stairs, the others found no way up three times, and the job ended with one block of a floor
+     * missing that everybody could walk to ({@code WideSiteTest}, December 31).
+     */
+    private boolean goOn(Plan plan, long tick) {
+        // what nobody could get may lie there now that the towers are down: the scaffolding they were made of
+        boolean had = gatherFailed != null && !gatherWant.isEmpty() && gatherWant.entrySet().stream()
+            .allMatch(w -> crew.stock().getOrDefault(w.getKey(), 0) + crew.fallen.lyingCounts(tick).getOrDefault(w.getKey(), 0) >= w.getValue());
+        if (!abandoned || (gatherFailed != null ? !had : !crew.wide())) return false;
+        int done = crew.board.count(Verdict.OK);
+        if (done <= gaveUpAt || plan.places().stream().noneMatch(c -> c.status() == PlaceStatus.READY)) return false;
+        gaveUpAt = done;
+        abandoned = false;
+        gatherFailed = null;
+        gatherFailures = 0;
+        crew.abandoned(false);
+        crew.deferrals.raise();
+        idleTicks = 0;
+        return true;
+    }
+
+    /** The blocks that stood when the job last went on after it had given up. */
+    private int gaveUpAt = -1;
 
     /**
      * Nobody has done anything for {@link #BLOCKED_TICKS} and nothing outside the deferrals will change that: no wait on

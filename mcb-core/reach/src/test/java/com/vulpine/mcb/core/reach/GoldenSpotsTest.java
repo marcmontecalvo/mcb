@@ -50,7 +50,9 @@ class GoldenSpotsTest {
         out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 40, 45, 50, 59, 64, 69, 74, 79, 93, 98, 108, 113, 118));
         out.put("none_target_is_air_to_place_and_solid_to_walk", Set.of(6));
         out.put("sound_at_the_reach_limit", Set.of(100));
-        out.put("stands_inside_a_scaffolding_tower", Set.of(123, 124));
+        // the item goes out sideways from inside of a tower too (ScaffoldingBlockItem, a click with the eye in the block)
+        out.put("stands_inside_a_scaffolding_tower", Set.of(18, 19, 20, 125, 126, 129, 130));
+        out.put("same_stands_ranked_by_a_walk_through_a_scaffolding_tower", Set.of(123, 124));
         out.put("stands_inside_a_scaffolding_tower+executor_sight_rule", Set.of(16));
         out.put("stands_more_than_one_above", Set.of(
             36, 38, 39, 42, 46, 48, 49, 69, 70, 72, 73, 74, 76, 85, 87, 88, 90, 93, 95, 105, 108, 109, 111, 112,
@@ -178,6 +180,9 @@ class GoldenSpotsTest {
             var commonJava = new ArrayList<>(got);
             commonJava.retainAll(python);
             // a tower moves the walk costs the ranking is built on, and so does a walk through a block
+            if (!tower && !sight && !common.equals(commonJava) && all.stream().anyMatch(s -> Stands.isScaffolding(plain.state(s)))) {
+                return "same_stands_ranked_by_a_walk_through_a_scaffolding_tower";
+            }
             if (!tower && !walkedThroughBlocks && !common.equals(commonJava)) return null;
             if (!(tower || sight)) return walkedThroughBlocks ? "walk_through_a_block" : null;
             if (!tower && !common.equals(commonJava)) return "walk_through_a_block+executor_sight_rule";

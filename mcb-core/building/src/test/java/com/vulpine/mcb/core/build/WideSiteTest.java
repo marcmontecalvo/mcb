@@ -797,6 +797,52 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /** The last block of a floor high up goes in through the floor, and there is nobody up there: fifty such blocks stayed on the tower (live, December 31). */
+    @Test
+    void aBodyAtTheOtherEndComesForTheLastBlockUnderAFloor() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete";
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 11; z++) {
+            cells.put(new Cell(x, 100, z), floor);
+            cells.put(new Cell(x, 99, z), ceiling);
+        }
+        Cell missing = new Cell(-39, 99, 7);
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-37, 100 - k, 12 + k), OBSIDIAN); // the stairs of the rest of the building
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(40, 65, -8), Map.of(ceiling, 8, floor, 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** Of a front ninety blocks up one pane behind the other is missing, and past it goes a scaffold that stands from the ground: a step out from the middle of it. */
+    @Test
+    void aBridgeGoesOutFromTheMiddleOfATower() {
+        String outer = "minecraft:cyan_stained_glass", inner = "minecraft:black_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -30; x++) for (int y = 65; y <= 104; y++) {
+            cells.put(new Cell(x, y, 5), outer);
+            cells.put(new Cell(x, y, 6), inner);
+            cells.put(new Cell(x, y, 7), OBSIDIAN);
+        }
+        Cell missing = new Cell(-36, 98, 6);
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-33, 65, 2), Map.of(outer, 4, inner, 4, ScaffoldPlans.ITEM, 6));
+        b.start();
+        for (int y = 65; y <= 104; y++) {
+            Cell c = new Cell(-33, y, 4);
+            w.set(c, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+            b.job.board().restoreScaffold(c, w.state(c), "b0");
+        }
+        b.run(j -> inner.equals(w.state(missing)) && outer.equals(w.state(missing.offset(0, 0, -1))), 12_000);
+        assertEquals(inner, w.state(missing), String.valueOf(b.job.snapshot()));
+    }
+
     /** The upper layer of a ceiling two blocks thick is in, the lower is not: the floor and that layer come out, one after the other, and go back so. */
     @Test
     void theLowerLayerOfACeilingGoesInThroughTwoBlocks() {
@@ -819,6 +865,232 @@ class WideSiteTest {
         b.start();
         b.run(j -> STONE.equals(w.state(far)), 8000);
         cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
+    }
+
+    /** Behind the outer glass and the inner glass a third layer lines a shaft that nobody gets into: 60 blocks of the tower (live, December 31). */
+    @Test
+    void aBlockBehindTwoLayersOfGlassGoesInThroughBoth() {
+        String outer = "minecraft:cyan_stained_glass", inner = "minecraft:black_stained_glass", third = "minecraft:white_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -36; x++) for (int y = 65; y <= 69; y++) {
+            cells.put(new Cell(x, y, 5), outer);
+            cells.put(new Cell(x, y, 6), inner);
+            cells.put(new Cell(x, y, 7), third);
+            for (int z = 8; z <= 10; z++) cells.put(new Cell(x, y, z), z == 8 && x == -39 && y < 69 ? "minecraft:air" : OBSIDIAN); // the shaft
+        }
+        Cell missing = new Cell(-39, 66, 7), far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!c.equals(missing) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of(outer, 4, inner, 4, third, 4, STONE, 4));
+        b.start();
+        b.run(j -> STONE.equals(w.state(far)), 4000);
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
+    }
+
+    /** Lamps in a ceiling go in against what is under them. With a scaffold there each of two came out for the other, over and over (live, December 31). */
+    @Test
+    void aBlockThatOnlyAScaffoldHoldsIsNotTakenOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        Cell target = new Cell(-39, 69, 8), beside = target.offset(1, 0, 0);
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 11; z++) cells.put(new Cell(x, 69, z), z == 8 ? lamp : "minecraft:gray_concrete");
+        cells.forEach((c, state) -> { if (!c.equals(target)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 70, 6), Map.of("minecraft:gray_concrete", 8, "minecraft:ochre_froglight", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        for (Cell c : List.of(target, beside)) {
+            Cell under = c.offset(0, -1, 0);
+            w.set(under, "minecraft:scaffolding[bottom=true,distance=1,waterlogged=false]");
+            b.job.board().restoreScaffold(under, w.state(under), "b0");
+        }
+        BuildTask task = new BuildTask(BuildTask.Kind.PLACE, target, lamp, null, Map.of("minecraft:ochre_froglight", 1), null, false, 0, true, false, false, false);
+        List<Cell> out = b.job.crew().openings.shutters(task, 0).stream().map(Openings.Cut::block).toList();
+        assertTrue(!out.contains(beside), out.toString());
+        assertTrue(out.contains(target.offset(0, 0, 1)), "a plain block beside it goes back against the others: " + out);
+    }
+
+    /** No scaffolding stands on half slabs: twenty lamps of the live tower over such a floor had no column under them, and hung on nothing to the end. */
+    @Test
+    void lampsOverAFloorOfHalfSlabsHangOverAColumnBesideIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -38; x++) for (int z = 4; z <= 14; z++) cells.put(new Cell(x, 65, z), "minecraft:polished_deepslate_slab[type=bottom,waterlogged=false]");
+        cells.forEach(w::set);
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        List<Cell> lamps = List.of(new Cell(-40, 71, 8), new Cell(-40, 71, 9), new Cell(-40, 71, 10));
+        lamps.forEach(c -> cells.put(c, lamp));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:ochre_froglight", 3, ScaffoldPlans.ITEM, 40, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        for (Cell c : new com.vulpine.mcb.core.world.Box(new Cell(-50, 65, -2), new Cell(-30, 74, 24))) assertTrue(!w.state(c).contains("scaffolding"), "taken back: " + c.text());
+    }
+
+    /** Lamps let into a floor over a gap that the floor closes: the column under them stands in the gap, and comes out of it through the floor. */
+    @Test
+    void lampsInAFloorOverAClosedGapGoInAndLeaveTheGapEmpty() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        List<Cell> lamps = List.of(new Cell(-40, 67, 8), new Cell(-40, 67, 9), new Cell(-40, 67, 10));
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) {
+            boolean edge = x == -44 || x == -36 || z == 4 || z == 14;
+            cells.put(new Cell(x, 65, z), "minecraft:gray_concrete");
+            cells.put(new Cell(x, 66, z), edge ? "minecraft:gray_concrete" : "minecraft:air");
+            cells.put(new Cell(x, 67, z), "minecraft:gray_concrete");
+        }
+        cells.forEach(w::set);
+        lamps.forEach(c -> { cells.put(c, lamp); w.set(c, "minecraft:air"); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 68, 6), Map.of("minecraft:ochre_froglight", 3, ScaffoldPlans.ITEM, 40, "minecraft:gray_concrete", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** A box that lies on its side with nothing behind it goes in against a block that is taken away again: four stayed out on the tower (live, December 31). */
+    @Test
+    void aBoxOnItsSideGoesInAgainstABlockThatComesOutAgain() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String box = "minecraft:white_shulker_box[facing=east]";
+        Cell target = new Cell(-39, 66, 8);
+        cells.put(target.offset(0, -1, 0), "minecraft:gray_concrete");
+        cells.forEach(w::set);
+        cells.put(target, box);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:white_shulker_box", 1, "minecraft:dirt", 8, ScaffoldPlans.ITEM, 8));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertEquals("minecraft:air", w.state(target.offset(-1, 0, 0)));
+    }
+
+    /** The foot of a wall stands in a floor three blocks thick: it goes in through two blocks of the floor in front of it, round the corner (live tower, December 31). */
+    @Test
+    void theFootOfAWallGoesInThroughTheFloorInFrontOfIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", under = "minecraft:white_concrete", wall = "minecraft:gray_concrete";
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) for (int y = 65; y <= 67; y++) cells.put(new Cell(x, y, z), x == -40 ? wall : y == 67 ? floor : under);
+        for (int y = 68; y <= 72; y++) for (int z = 4; z <= 14; z++) cells.put(new Cell(-40, y, z), wall);
+        Cell missing = new Cell(-40, 66, 9);
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 68, 6), Map.of(floor, 4, under, 4, wall, 4, ScaffoldPlans.ITEM, 16, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** A carpet lies on whatever is there, a sign too, and a chain hangs between two levers: what a click finds is enough (live tower, December 31). */
+    @Test
+    void aCarpetLiesOnASignAndAChainStandsOnALever() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.put(new Cell(-40, 65, 8), "minecraft:oak_sign[rotation=0,waterlogged=false]");
+        cells.put(new Cell(-37, 65, 8), "minecraft:lever[face=floor,facing=north,powered=false]");
+        cells.forEach(w::set);
+        cells.put(new Cell(-40, 66, 8), "minecraft:green_carpet");
+        cells.put(new Cell(-37, 66, 8), "minecraft:iron_chain[axis=y,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:green_carpet", 1, "minecraft:iron_chain", 1));
+        b.start();
+        b.run(3_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** The drawing of the tower has a single block in the air at its top corner, 270 blocks over the ground and near nothing: a player pillars up to it. */
+    @Test
+    void aBlockAloneHighInTheAirGetsATowerFromTheGround() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        Cell alone = new Cell(-40, 65 + 100, 8);
+        cells.put(alone, "minecraft:gray_concrete");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:gray_concrete", 1, ScaffoldPlans.ITEM, 128));
+        b.start();
+        b.run(30_000);
+        assertEquals("minecraft:gray_concrete", w.state(alone), String.valueOf(b.job.snapshot()));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (int y = 65; y < alone.y(); y++) for (int x = -41; x <= -39; x++) for (int z = 7; z <= 9; z++) assertTrue(!w.state(new Cell(x, y, z)).contains("scaffolding"));
+    }
+
+    /** A scaffold left in a shaft keeps the pane of its front from being set, and stands behind the outer glass: that comes out for it (live tower, December 31). */
+    @Test
+    void aScaffoldInAShaftComesOutThroughTheFrontItKeepsOpen() {
+        String outer = "minecraft:cyan_stained_glass", inner = "minecraft:black_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -36; x++) for (int y = 65; y <= 69; y++) {
+            cells.put(new Cell(x, y, 5), outer);
+            cells.put(new Cell(x, y, 6), inner);
+            for (int z = 7; z <= 9; z++) cells.put(new Cell(x, y, z), z == 7 && x == -39 && y < 69 ? "minecraft:air" : OBSIDIAN);
+        }
+        Cell pane = new Cell(-39, 66, 6), left = new Cell(-39, 66, 7), far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!c.equals(pane) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of(outer, 4, inner, 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        for (int y = 65; y <= 66; y++) {
+            w.set(new Cell(-39, y, 7), "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+            b.job.board().restoreScaffold(new Cell(-39, y, 7), w.state(left), "b0");
+        }
+        b.run(j -> inner.equals(w.state(pane)) && outer.equals(w.state(pane.offset(0, 0, -1))), 6_000);
+        assertEquals(inner, w.state(pane), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(left));
+    }
+
+    /**
+     * Lamps one block under a ceiling, over nothing: the top of what stands below them is seen only from up there, where nobody fits in. They go in
+     * against a block under the ceiling, which is clicked from below and comes out again (seven lamps of the live tower, December 31).
+     */
+    @Test
+    void lampsCloseUnderACeilingGoInAgainstABlockAboveThem() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) cells.put(new Cell(x, 73, z), "minecraft:gray_concrete");
+        for (int y = 65; y <= 72; y++) cells.put(new Cell(-44, y, 4), "minecraft:gray_concrete");
+        for (int x = -43; x <= -37; x++) for (int z = 5; z <= 13; z++) cells.put(new Cell(x, 71, z), "minecraft:ochre_froglight[axis=y]");
+        cells.forEach(w::set);
+        List<Cell> lamps = List.of(new Cell(-40, 71, 8), new Cell(-40, 71, 9));
+        lamps.forEach(c -> w.set(c, "minecraft:air"));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 65, 6), Map.of("minecraft:ochre_froglight", 2, ScaffoldPlans.ITEM, 40, "minecraft:dirt", 8));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        lamps.forEach(c -> assertEquals("minecraft:air", w.state(c.offset(0, 1, 0))));
+    }
+
+    /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
+    @Test
+    void aChainGoesOnAGrindstone() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        String chain = "minecraft:iron_chain[axis=y,waterlogged=false]";
+        cells.put(new Cell(-40, 65, 8), "minecraft:grindstone[face=floor,facing=north]");
+        cells.put(new Cell(-40, 66, 8), chain);
+        cells.put(new Cell(-40, 67, 8), "minecraft:ochre_froglight[axis=y]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:ochre_froglight", 1, "minecraft:iron_chain", 1, "minecraft:grindstone", 1, ScaffoldPlans.ITEM, 8));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
     @Test
@@ -979,6 +1251,29 @@ class WideSiteTest {
         b.start();
         b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
         assertEquals(Integer.MAX_VALUE, b.job.crew().supplies.finished());
+    }
+
+    /**
+     * 141 doors of the tower waited for its last 700 blocks, single ones all over it, and the bots climbed past them for an hour (live, December 31). An
+     * iron door nobody opens by hand still goes in last.
+     */
+    @Test
+    void underAFinishedRoofTheDoorsDoNotWait() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y = 80; y < 84; y++) cells.put(new Cell(x, y, z), STONE);
+        Cell oak = new Cell(-30, 65, 5), iron = new Cell(-28, 65, 5);
+        for (Cell c : List.of(oak, iron)) for (int up = 0; up < 2; up++) {
+            cells.put(c.offset(0, up, 0), "minecraft:" + (c == oak ? "oak" : "iron") + "_door[facing=north,half=" + (up == 0 ? "lower" : "upper") + ",hinge=left,open=false,powered=false]");
+        }
+        cells.forEach((c, state) -> { if ((c.y() != 83 || c.x() + c.z() > 5) && !state.contains("door")) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(20, 84, 35), Map.of(STONE, 64, "minecraft:oak_door", 1, "minecraft:iron_door", 1));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var plan = b.job.crew().work(b.sim.tick()).plan();
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(oak).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.DOOR_HELD, plan.place(iron).status());
     }
 
     /** Laid first the inner pane shuts the outer one out for good. */

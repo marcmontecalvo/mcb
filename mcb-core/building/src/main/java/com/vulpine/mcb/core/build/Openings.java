@@ -33,27 +33,37 @@ import java.util.function.Predicate;
  */
 final class Openings {
     /**
-     * The cell it is for and the block that is out, or coming out; {@code lid}: the block on that one, which comes out before it and goes back after
-     * it, or null; {@code filling}: the cell is a container to put items into.
+     * The cell it is for and the block that is out, or coming out; {@code lid}: the block on or behind that one, which comes out before it and goes
+     * back after it, or null; {@code past}: the missing cell between the block and the target, which goes in after it, or null; {@code filling}: the
+     * cell is a container to put items into.
      */
-    private record Opening(Cell target, Cell block, Cell lid, boolean filling) {
+    private record Opening(Cell target, Cell block, Cell lid, Cell past, boolean filling) {
         List<Cell> blocks() {
             return lid == null ? List.of(block) : List.of(lid, block);
         }
     }
 
-    /** What could come out for a cell: the block, and the one on it ({@code lid}) or null. */
-    record Cut(Cell block, Cell lid) {
-        private Map<Cell, String> out() {
+    /**
+     * What could come out for a cell: the block, and the one on it or behind it as seen from the cell ({@code lid}), or null. The block is beside the
+     * cell, or beside the missing one next to it ({@code past}).
+     */
+    record Cut(Cell block, Cell lid, Cell past) {
+        Cut(Cell block, Cell lid) {
+            this(block, lid, null);
+        }
+
+        Map<Cell, String> out() {
             return lid == null ? Map.of(block, BlockState.AIR) : Map.of(block, BlockState.AIR, lid, BlockState.AIR);
         }
     }
 
     /** A way to open a cell: the block, the scaffolding that takes and how far or how much that is. */
-    private record Way(Cell block, List<Cell> scaffolding, double cost) {}
+    private record Way(Cut cut, List<Cell> scaffolding, double cost) {}
 
     /** Any walk is shorter than putting up scaffolding. */
     private static final double SCAFFOLDING = 1000;
+    /** Ways round a corner that one look puts scaffolding up for: each takes a search. */
+    private static final int CORNERS = 8;
     /** A block this close to a target decides what reaches it. */
     private static final int NEAR = 4;
     /** On a wide site what goes on further than this many blocks off is another part's. */
@@ -78,6 +88,9 @@ final class Openings {
     /** Until when a target is passed over: nobody walks to it and to a block of it, and the nearest such ones would be all a body ever looks at. */
     private final Map<Cell, Long> notOnFoot = new HashMap<>();
     private static final long LOOK_AGAIN = 400;
+    /** Until when nobody else sets out for a target from far off: the walk down and up a tower takes a minute or two. */
+    private final Map<Cell, Long> going = new HashMap<>();
+    private static final long ON_THE_WAY = 2400;
     /** One at a time, but on a wide site one in each part of it. */
     private final List<Opening> all = new ArrayList<>();
     /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
@@ -109,7 +122,10 @@ final class Openings {
     /** The block that is out (or coming out): nobody places it, and it holds up no layer. */
     Set<Cell> held() {
         Set<Cell> out = new HashSet<>();
-        for (Opening o : all) out.addAll(o.blocks());
+        for (Opening o : all) {
+            out.addAll(o.blocks());
+            if (o.past() != null) out.add(o.past()); // set first, it would shut the target in again
+        }
         out.addAll(up);
         return out;
     }
@@ -145,6 +161,19 @@ final class Openings {
         List<BuildTask> out = new ArrayList<>();
         for (Opening o : all) if (comesOut(first(o), tick) && o.blocks().stream().noneMatch(c -> stoodOn(c, tick))) out.add(breaking(first(o)));
         for (Cell c : up) if (comesOut(c, tick)) out.add(breaking(c)); // under the feet too: the floor is right under it
+        return out;
+    }
+
+    /**
+     * The scaffolds that a block is out for: they come out now, whatever else the clean-up leaves standing meanwhile. Of three in one gap two
+     * were held back as soon as the floor was open, and it was closed over them.
+     */
+    List<BuildTask> freed(long tick) {
+        List<BuildTask> out = new ArrayList<>();
+        for (Opening o : all) {
+            Cell t = o.target();
+            if (!o.filling() && !standing(first(o)) && crew.board.scaffolds().containsKey(t) && crew.board.verdict(t) == Verdict.BREAK && !crew.deferrals.deferred(t, tick)) out.add(breaking(t));
+        }
         return out;
     }
 
@@ -268,8 +297,9 @@ final class Openings {
 
     private void close(Opening o) {
         all.remove(o);
-        if (o.lid() != null && !standing(o.lid()) && !standing(o.block())) { // back first, the lid would shut out the block under it
-            Opening back = new Opening(o.block(), o.lid(), null, false);
+        boolean past = o.past() != null && standing(o.target()) && !standing(o.past()) && !standing(o.block());
+        if (past || o.lid() != null && !standing(o.lid()) && !standing(o.block())) { // back first, the lid would shut out the block under it
+            Opening back = past ? new Opening(o.past(), o.block(), o.lid(), null, false) : new Opening(o.block(), o.lid(), null, null, false);
             all.add(back);
             doing.replaceAll((who, was) -> was.equals(o) ? back : was);
         }
@@ -337,7 +367,7 @@ final class Openings {
     /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
-        if (!opens || inReach.contains(t.cell()) || !room(t.cell())) return false;
+        if (!opens || inReach.contains(t.cell()) || !room(t.cell()) || heldBack(t.cell(), tick)) return false;
         // on a wide site those on other floors never look for a tower for it
         if (crew.scaffolding.pending(t.cell(), crew.wide() ? Set.of(self) : crew.members().keySet())) return false;
         if (!quietAt(t, tick)) return false;
@@ -347,19 +377,79 @@ final class Openings {
         if (!way.scaffolding().isEmpty()
             && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t, way.scaffolding()), tick)) return false;
         crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
-        all.add(new Opening(t.cell(), way.block(), null, t.kind() == BuildTask.Kind.FILL));
+        all.add(new Opening(t.cell(), way.cut().block(), way.cut().lid(), way.cut().past(), t.kind() == BuildTask.Kind.FILL));
         version++;
         return true;
     }
 
+    void goTo(Cell target, long tick) {
+        going.put(target, tick + ON_THE_WAY);
+    }
+
+    /** Somebody is on the way there, or was and it came to nothing. */
+    boolean goneTo(Cell target, long tick) {
+        return tick < going.getOrDefault(target, 0L);
+    }
+
+    /**
+     * It waits for others of the drawing, a torch for the glass round it: with the way open it would still not go in. Two openings for such torches
+     * stayed open for good and kept all others within twelve blocks shut (the live tower in the simulator, December 31).
+     */
+    private boolean heldBack(Cell c, long tick) {
+        PlaceCell p = crew.wide() ? crew.work(tick).plan().place(c) : null;
+        return p != null && p.glazingHeld();
+    }
+
     /** The blocks that could come out for {@code t} as things are, whoever gets to them: asked of the board alone, so it takes next to nothing. */
     List<Cut> shutters(BuildTask t, long tick) {
-        if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || !quietAt(t, tick)) return List.of();
+        if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || heldBack(t.cell(), tick) || !quietAt(t, tick)) return List.of();
         List<Cut> out = new ArrayList<>();
-        for (int[] d : FROM_ABOVE) offer(out, new Cut(d[1] > 0 ? over(t.cell()) : t.cell().offset(d[0], d[1], d[2]), null), t, tick);
-        Cell over = over(t.cell()), on = over.offset(0, 1, 0);
-        if (removable(on)) offer(out, new Cut(over, on), t, tick);
+        for (int[] d : FROM_ABOVE) offer(out, new Cut(behind(t.cell(), d), null), t, tick);
+        for (int[] d : FROM_ABOVE) {
+            Cell block = behind(t.cell(), d), lid = block.offset(d[0], d[1], d[2]);
+            if (removable(lid)) offer(out, new Cut(block, lid), t, tick);
+        }
+        for (Cut cut : corners(t)) if (!out.contains(cut)) offer(out, cut, t, tick);
         return out;
+    }
+
+    /**
+     * Two blocks out round a corner: the one beside the cell, or beside a missing one next to it, and any that covers that one and is open to the
+     * outside. The foot of a wall inside a floor two blocks thick is got at through the floor in front of it, and through nothing else.
+     */
+    private List<Cut> corners(BuildTask t) {
+        Set<Cell> hollow = new java.util.LinkedHashSet<>(List.of(t.cell()));
+        for (int[] d : FACES) {
+            Cell n = t.cell().offset(d[0], d[1], d[2]);
+            if (crew.board.verdict(n) == Verdict.PLACE && BlockState.isAir(String.valueOf(crew.board.world().state(n)))) hollow.add(n);
+        }
+        Set<Cut> out = new java.util.LinkedHashSet<>();
+        for (Cell h : hollow) for (int[] d : FROM_ABOVE) {
+            Cell block = h.offset(d[0], d[1], d[2]);
+            if (hollow.contains(block) || !removable(block)) continue;
+            Cell past = h.equals(t.cell()) ? null : h;
+            if (past != null) out.add(new Cut(block, null, past));
+            for (int[] e : FROM_ABOVE) {
+                Cell lid = block.offset(e[0], e[1], e[2]);
+                if (!hollow.contains(lid) && removable(lid) && exposed(lid)) out.add(new Cut(block, lid, past));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Somebody could look at a side of it. */
+    private boolean exposed(Cell c) {
+        for (int[] d : FACES) {
+            Cell n = c.offset(d[0], d[1], d[2]);
+            String state = crew.board.world().state(n);
+            if (state != null && (States.isScaffolding(state) || States.REPLACEABLE.contains(States.parse(state).name())) && crew.board.verdict(n) != Verdict.PLACE) return true;
+        }
+        return false;
+    }
+
+    /** The block on that side of the cell. */
+    private Cell behind(Cell c, int[] d) {
+        return d[1] > 0 ? over(c) : c.offset(d[0], d[1], d[2]);
     }
 
     private void offer(List<Cut> out, Cut cut, BuildTask t, long tick) {
@@ -374,7 +464,7 @@ final class Openings {
         for (Cut cut : cuts) {
             if (!walked(self, feet, t, cut, tick)) continue;
             crew.scaffolding.unsettle(t.cell());
-            Opening o = new Opening(t.cell(), cut.block(), cut.lid(), false);
+            Opening o = new Opening(t.cell(), cut.block(), cut.lid(), cut.past(), false);
             all.add(o);
             doing.put(self, o);
             version++;
@@ -414,22 +504,44 @@ final class Openings {
 
     /**
      * Another block stands where the drawing has this cell, or where it has air; scaffolding too, where a block of the drawing goes: a body on its
-     * way in through a wall put one there, and the job ended with it in the closed wall.
+     * way in through a wall put one there, and the job ended with it in the closed wall. So too in a gap that the drawing closes.
      */
     private boolean wrong(BuildTask t) {
         String drawn = crew.board.template().cells().get(t.cell());
-        return t.kind() == BuildTask.Kind.BREAK && drawn != null && (!crew.board.scaffolds().containsKey(t.cell()) || !BlockState.isAir(drawn));
+        return t.kind() == BuildTask.Kind.BREAK && drawn != null
+            && (!crew.board.scaffolds().containsKey(t.cell()) || !BlockState.isAir(drawn) || crew.board.sealedAir().contains(t.cell()));
     }
 
     private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         Way best = null;
-        for (int[] d : FACES) {
-            Cell n = t.cell().offset(d[0], d[1], d[2]);
+        for (Cell n : round(t)) {
             if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(new Cut(n, null), t)) continue;
-            Way w = way(self, feet, t, n, inv, tick);
+            Way w = way(self, feet, t, new Cut(n, null), inv, tick);
+            if (w != null && (best == null || w.cost() < best.cost())) best = w;
+        }
+        if (best != null || !crew.wide() || t.kind() != BuildTask.Kind.PLACE) return best;
+        int looks = 0;
+        for (Cut cut : corners(t)) {
+            if (tried.getOrDefault(t.cell(), Set.of()).contains(cut.block()) || !fits(cut, t)) continue;
+            if (looks++ >= CORNERS) break;
+            Way w = way(self, feet, t, cut, inv, tick);
             if (w != null && (best == null || w.cost() < best.cost())) best = w;
         }
         return best;
+    }
+
+    /**
+     * The blocks that could give way to the cell: those beside it, and for a scaffold in a gap one block high those of the floor over the gap
+     * next to it. The one right over it is what it was put up for (a lamp), and goes in against nothing else.
+     */
+    private List<Cell> round(BuildTask t) {
+        List<Cell> out = new ArrayList<>();
+        for (int[] d : FACES) out.add(t.cell().offset(d[0], d[1], d[2]));
+        if (t.kind() != BuildTask.Kind.BREAK || !crew.board.sealedAir().contains(t.cell())) return out;
+        for (int[] d : FACES) {
+            if (d[1] == 0 && BlockState.isAir(String.valueOf(crew.board.world().state(t.cell().offset(d[0], 0, d[2]))))) out.add(t.cell().offset(d[0], 1, d[2]));
+        }
+        return out;
     }
 
     /** A plain block of the template, as it should be, that comes out whole and can be put back. */
@@ -491,8 +603,8 @@ final class Openings {
         };
         boolean stands = t.kind() == BuildTask.Kind.FILL || BlockState.isAir(in);
         if (!stands && !goesIn(t.cell(), in, out, facts)
-            || !goesIn(n, back, over(out, Map.of(t.cell(), in)), facts)
-            || lid != null && !goesIn(lid, States.placeState(crew.board.template().cells().get(lid)), over(out, Map.of(t.cell(), in, n, back)), facts)) return false;
+            || !goesIn(n, back, bare(over(out, Map.of(t.cell(), in))), facts)
+            || lid != null && !goesIn(lid, States.placeState(crew.board.template().cells().get(lid)), bare(over(out, Map.of(t.cell(), in, n, back))), facts)) return false;
         for (Cell gone : cut.out().keySet()) for (int[] d : FACES) {
             Cell m = gone.offset(d[0], d[1], d[2]);
             String state = world.state(m);
@@ -500,6 +612,17 @@ final class Openings {
             if (Gate.check(m, state, world, facts) == null && Gate.check(m, state, out, facts) != null) return false;
         }
         return true;
+    }
+
+    /**
+     * As if no scaffolding stood there: it comes down before the block goes back. Of two lamps that only go in against something under them each came
+     * out for the other, over and over (the live tower, December 31).
+     */
+    private static WorldView bare(WorldView world) {
+        return c -> {
+            String s = world.state(c);
+            return States.isScaffolding(s) ? BlockState.AIR : s;
+        };
     }
 
     private static boolean goesIn(Cell c, String state, WorldView world, BlockFacts facts) {
@@ -514,20 +637,20 @@ final class Openings {
     }
 
     /** How a body gets at both the block and, once it is out, the cell: on foot, or from scaffolding; null when it does not. */
-    private Way way(String self, Cell feet, BuildTask t, Cell n, Inventory inv, long tick) {
-        Map<Cell, String> out = Map.of(n, BlockState.AIR);
-        WorkReach opened = crew.reach().with(out);
-        BuildTask breaking = breaking(n);
+    private Way way(String self, Cell feet, BuildTask t, Cut cut, Inventory inv, long tick) {
+        WorkReach opened = crew.reach().with(cut.out()), half = cut.lid() == null ? crew.reach() : crew.reach().with(Map.of(cut.lid(), BlockState.AIR));
+        BuildTask breaking = breaking(cut.block()), first = cut.lid() == null ? breaking : breaking(cut.lid());
         Set<Cell> taken = crew.taken(self, tick);
         double walk = Double.MAX_VALUE;
         for (WorkReach.Spot s : opened.spots(feet, List.of(t), taken).spots()) walk = Math.min(walk, s.walk());
         if (walk < Double.MAX_VALUE) {
-            return crew.reach().spots(feet, List.of(breaking), taken).spots().isEmpty() ? null : new Way(n, List.of(), walk);
+            return crew.reach().spots(feet, List.of(first), taken).spots().isEmpty()
+                || cut.lid() != null && half.spots(feet, List.of(breaking), taken).spots().isEmpty() ? null : new Way(cut, List.of(), walk);
         }
-        List<Cell> cells = Scaffolder.cells(crew, t, opened, over(crew.board.world(), out), feet,
-            c -> crew.reach().check(c, breaking) == null, tick);
+        List<Cell> cells = Scaffolder.cells(crew, t, opened, over(crew.board.world(), cut.out()), feet,
+            c -> crew.reach().check(c, first) == null && (cut.lid() == null || half.check(c, breaking) == null), tick);
         if (cells.isEmpty()) return null;
-        if (Scaffolder.obtainable(crew, inv, cells.size())) return new Way(n, cells, SCAFFOLDING + cells.size());
+        if (Scaffolder.obtainable(crew, inv, cells.size())) return new Way(cut, cells, SCAFFOLDING + cells.size());
         Scaffolder.lacks(crew, cells.size());
         return null;
     }

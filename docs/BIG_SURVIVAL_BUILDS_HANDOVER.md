@@ -4,19 +4,20 @@ The work moved off the MacBook to Caine while the tower was in the simulator.
 
 **Read the first section.** The others were written earlier that day; where they differ, the first holds.
 
-## State on the MacBook (December 31, 6:00 AM EST)
+## State on the MacBook (December 31, 5:10 PM EST)
 
-- **The tower is being built live**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 309,000 of 337,464 blocks. What is
-  left is the outer glass (it was left out behind the inner glass; a pane comes out for each block, `Openings.onFoot`), the top floors, and
-  single blocks on forty floors. It crawls (60 to 200 a minute) when the crew has no scaffolding: 3,900 pieces stand all over it, and the boxes
-  held none. The operator hands out more, and spare black glass for the opened panes.
-- **The base dome is being built live**: instance `dome` (game port 25603), job `live-af72e6`, `dome-base-only.build.json` at 100 -31 100. The hole
-  of 54,000 blocks was dug between 2:18 and 5:35 AM; 25,400 of 200,999 blocks stand, 750 a minute.
+- **The tower is nearly done**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 337,240 of 337,464 cells. Of blocks
+  some 100 are missing: 36 halves of iron doors, which go in last, 28 stairs that wait for water, and single blocks inside walls and
+  floors that a bot has to open first (`Openings`: one block, two behind one another, or two round a corner). The other cells are candles to
+  light, boxes to fill and the like, which wait for the last block. After that comes the clean-up of 12,000 scaffolds.
+- **The base dome is being built**: instance `dome` (game port 25603), job `live-af72e6`, 170,000 of 200,999 blocks, about 130 a minute, less
+  while tests run on the same computer.
 - **Going on after a stop:** `MCLAB_INSTANCE=<instance> python scripts/live-build.py --survival --round [--dig] --build … --origin … --bots 10 --check
-  --go-on <job>`. A bot the build lets go joins again after five minutes; a gap in the event log no longer ends the driver.
-- **Copies of both worlds** are made every 20 minutes in `runtime/backups` (`tower-auto-*.tgz`, `dome-auto-*.tgz`).
+  --go-on <job>`. A bot the build lets go joins again after five minutes. `/tick rate` (60 for the tower, 35 for the dome) is lost at a restart.
+- **What was found on the last stretch** is in the parity matrix, rows 403 to 433. The live build's own count is no measure there: a copy of the saved
+  world in the simulator (`CarriedInBench`, `-Dbench.left=30000`) lists each missing cell with the reason.
 - **What was measured and dropped:** bots that keep to their own floors, or to one storey at a time, placed 400 blocks where the crew as it is placed
-  1,100 (the same copy of the tower in the simulator, 10,000 ticks).
+  1,100; looking 45,000 cells ahead helped, at 30 to 50% more CPU.
 - **Next:** both builds to their end and their `--check`.
 
 ## State when it left Caine again (December 30, 10:38 EST)

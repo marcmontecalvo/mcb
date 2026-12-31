@@ -2178,9 +2178,10 @@ public final class RoutePlanner {
                 if (waterBucket) clutch(node, d, out);
             }
             var reached = editReady ? new HashSet<Node>() : null;
-            var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, y + 1) : blockSurfaces(x + d[0], z + d[1], y);
+            var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, takeOff(node) + 1) : blockSurfaces(x + d[0], z + d[1], y);
             for (double ty : possible) {
                 var target = new Node(x + d[0], ty, z + d[1]);
+                if (pit(target)) continue;
                 if (shapes ? stepClear(node, target) : blockStepClear(node, target)) {
                     if (ty < y) addFall(node, target, heightCost(ty - y), out); else out.add(new Move(target, heightCost(ty - y)));
                     if (reached != null) reached.add(target);
@@ -2509,7 +2510,10 @@ public final class RoutePlanner {
     private void ladderMoves(State state, List<Move> out) {
         Node node = state.node;
         int x = node.x, z = node.z; double y = node.y;
-        if (!integral(y)) return;
+        if (!integral(y)) {
+            if (stance(node)) intoColumn(node, out);
+            return;
+        }
         if (climbable(at(x, y, z))) {
             var up = new Node(x, y + 1, z); var down = new Node(x, y - 1, z);
             boolean platform = "minecraft:scaffolding".equals(at(x, y, z).get("block")) && standable(up);
@@ -2541,6 +2545,16 @@ public final class RoutePlanner {
             out.add(new Move(target, heightCost(dy)));
         }
     }
+    /** From a slab, a carpet or a comparator into the ladder or scaffolding beside it, whose cell begins a little under the feet. */
+    private void intoColumn(Node node, List<Move> out) {
+        double low = Math.floor(node.y);
+        for (var d : DIRECTIONS) {
+            var target = new Node(node.x + d[0], low, node.z + d[1]);
+            if (climbable(at(target.x, low, target.z)) && openOrClimb(at(target.x, low + 1, target.z))
+                    && (node.y - low <= .2 || openOrClimb(at(target.x, low + 2, target.z)))) out.add(new Move(target, heightCost(low - node.y)));
+        }
+    }
+
     /** Off the bottom of a climbable: let go and drop to the first stance or water below.
      *  Run 20261117T013535177027Z hung on a vine over a pond: with no way down the
      *  climb, every plan from there was unreachable in 3 nodes. */
@@ -2717,6 +2731,18 @@ public final class RoutePlanner {
             if (under != null && "minecraft:honey_block".equals(under.get("block"))) return true;
         }
         return false;
+    }
+    /** The bowl of a cauldron or a composter: a step down from beside it, and out again only by a jump onto its rim, which is no step. */
+    private boolean pit(Node node) {
+        if (integral(node.y)) return false;
+        var in = cell(node.x, (int) Math.floor(node.y), node.z);
+        return in != null && in.get("block") instanceof String name && (name.endsWith("cauldron") || name.equals("minecraft:composter"));
+    }
+
+    /** How high a body stands as it jumps off: from the bowl of a hopper it steps onto the rim first. */
+    private double takeOff(Node node) {
+        var floor = cell(node.x, (int) Math.floor(node.y), node.z);
+        return floor != null && "minecraft:hopper".equals(floor.get("block")) ? Math.floor(node.y) + 1 : node.y;
     }
     private boolean stepClear(Node source, Node target) {
         if (!standable(source) || !standable(target)) return false;

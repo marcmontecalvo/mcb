@@ -123,8 +123,18 @@ public final class CarpetBodyAdapter {
             for (int dz = -16; dz <= 16; dz += 16) level.getChunk(BlockPos.containing(at.add(dx, 0, dz)));
         }
         var size = EntityTypes.PLAYER.getDimensions();
-        return ComeBack.to(at, spot -> level.noCollision(size.makeBoundingBox(spot).deflate(1e-4)),
+        return ComeBack.to(at, spot -> !pit(level, spot) && level.noCollision(size.makeBoundingBox(spot).deflate(1e-4)),
             spot -> !level.containsAnyLiquid(size.makeBoundingBox(spot)) && !level.noCollision(size.makeBoundingBox(spot.add(0, -.1, 0)).deflate(1e-4)));
+    }
+
+    /** In or over a cauldron or a composter: there is no way out of those for a body. */
+    private static boolean pit(ServerLevel level, Vec3 spot) {
+        var at = BlockPos.containing(spot);
+        for (int down = 0; down <= 3; down++) { // it is looked for up to two blocks over the place, and falls back in from there
+            var block = level.getBlockState(at.below(down)).getBlock();
+            if (block instanceof net.minecraft.world.level.block.AbstractCauldronBlock || block instanceof net.minecraft.world.level.block.ComposterBlock) return true;
+        }
+        return false;
     }
 
     public int spawn(boolean viaCommand) throws Exception {
