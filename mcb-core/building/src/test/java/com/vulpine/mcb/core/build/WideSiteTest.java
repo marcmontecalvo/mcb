@@ -902,6 +902,27 @@ class WideSiteTest {
         climbsOut(2, 2, y -> y == 66, Map.of("minecraft:scaffolding", 8));
     }
 
+    /**
+     * Ten bots of the giant base walked for 70% of the time, some for a minute to place one block: 5,500 blocks where they were waited for something
+     * missing up to four layers under them (live, December 31).
+     */
+    @Test
+    void aMissingBlockHoldsOnlyTheLayerOverIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -40; x <= -36; x++) for (int y = 65; y <= 69; y++) cells.put(new Cell(x, y, 5), STONE);
+        Cell low = new Cell(-38, 66, 5), over = low.offset(0, 1, 0), higher = low.offset(0, 3, 0);
+        cells.forEach((c, state) -> { if (!List.of(low, over, higher).contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(40, 65, 2), Map.of(STONE, 8));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var plan = b.job.crew().work(b.sim.tick()).plan();
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(low).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.ABOVE_LAYER, plan.place(over).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(higher).status());
+    }
+
     /** Twelve hundred pots of the tower stood empty while any scaffold was left to take out, and there always was one (live, December 31). */
     @Test
     void aPotIsPlantedThoughSomethingIsStillToComeOut() {

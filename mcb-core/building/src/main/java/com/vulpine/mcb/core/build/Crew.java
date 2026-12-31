@@ -1243,8 +1243,11 @@ final class Crew {
             || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && scaffolding.pending(t.cell(), members.keySet()));
     }
 
-    /** Layers over a missing block that wait for it on a wide site: what a body on the floor under them reaches. */
-    private static final int LAYERS_HELD = 4;
+    /**
+     * Layers over a missing block that wait for it on a wide site. With four, what a body on the floor under them reaches, bodies walked past
+     * thousands of blocks to single ones far off.
+     */
+    private static final int LAYERS_HELD = 1;
 
     boolean wide() {
         return board.wide();
