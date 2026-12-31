@@ -191,7 +191,7 @@ class WideSiteTest {
         // 1,200 of its 6,400 are missing
         cells.forEach((c, state) -> { if (c.y() != 83 || c.x() + c.z() == 0 || c.z() * 40 + c.x() >= 1200) w.set(c, state); });
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
-        b.add("b0", new Cell(20, 84, 20), Map.of(STONE, 64));
+        b.add("b0", new Cell(20, 84, 35), Map.of(STONE, 64));
         b.start();
         b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
         Crew crew = b.job.crew();
