@@ -1003,6 +1003,29 @@ class WideSiteTest {
         assertEquals(Integer.MAX_VALUE, b.job.crew().supplies.finished());
     }
 
+    /**
+     * 141 doors of the tower waited for its last 700 blocks, single ones all over it, and the bots climbed past them for an hour (live, December 31). An
+     * iron door nobody opens by hand still goes in last.
+     */
+    @Test
+    void underAFinishedRoofTheDoorsDoNotWait() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y = 80; y < 84; y++) cells.put(new Cell(x, y, z), STONE);
+        Cell oak = new Cell(-30, 65, 5), iron = new Cell(-28, 65, 5);
+        for (Cell c : List.of(oak, iron)) for (int up = 0; up < 2; up++) {
+            cells.put(c.offset(0, up, 0), "minecraft:" + (c == oak ? "oak" : "iron") + "_door[facing=north,half=" + (up == 0 ? "lower" : "upper") + ",hinge=left,open=false,powered=false]");
+        }
+        cells.forEach((c, state) -> { if ((c.y() != 83 || c.x() + c.z() > 5) && !state.contains("door")) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(20, 84, 35), Map.of(STONE, 64, "minecraft:oak_door", 1, "minecraft:iron_door", 1));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var plan = b.job.crew().work(b.sim.tick()).plan();
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(oak).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.DOOR_HELD, plan.place(iron).status());
+    }
+
     /** Laid first the inner pane shuts the outer one out for good. */
     @Test
     void theOuterGlassOfAFrontGoesInFirst() {

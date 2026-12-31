@@ -81,8 +81,8 @@ final class ServerJobs {
     private JobRequest starting;
     private Owner startingOwner;
     private long tick;
-    /** Ticks between two reports of a job that goes on; its start, its end and its events are told at once. */
-    private static final int REPORT_EVERY = 5;
+    /** Ticks between two reports of a job that goes on when they are this {@code LONG} (characters); its start, its end and its events are told at once. */
+    private static final int REPORT_EVERY = 20, LONG = 10_000;
     /** The jobs that ran when reports were last made: one that has just begun to is told of at once. */
     private final Set<String> reported = new HashSet<>();
     /**
@@ -436,8 +436,8 @@ final class ServerJobs {
         var finished = hub.finished();
         var queued = queue.entries();
         for (var entry : queued) queue.snapshot((String) entry.get("id")).ifPresent(snap -> published.put((String) entry.get("id"), stamped(snap)));
-        // of a site of 200,000 cells one report takes milliseconds, and nobody reads twenty a second
-        for (String id : running) if (tick % REPORT_EVERY == 0 || !published.containsKey(id) || !reported.contains(id)) publish(id);
+        // of a site of 200,000 cells one report takes milliseconds, and nobody reads twenty of them a second
+        for (String id : running) if (tick % REPORT_EVERY == 0 || !reported.contains(id) || published.getOrDefault(id, "").length() < LONG) publish(id);
         reported.clear();
         reported.addAll(running);
         for (String id : finished) if (closed.add(id)) publish(id);

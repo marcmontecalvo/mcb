@@ -445,13 +445,18 @@ public final class PlaceRules {
         if (shortBelow[table.column[r]] < table.y[r]) return PlaceStatus.SHORT_BELOW;
         // A door placed early shut the body inside (run 20261102T225803126737Z): last, and a deferred cell
         // keeps no door out (run 20261118T070135016043Z).
-        if (othersLeft && table.is(r, PlaceTable.DOOR)) return PlaceStatus.DOOR_HELD;
+        if (othersLeft && table.is(r, PlaceTable.DOOR) && !(table.y[r] < under && byHand(r))) return PlaceStatus.DOOR_HELD;
         boolean detail = table.is(r, PlaceTable.DETAIL);
         if (structureLeft && detail && table.y[r] >= under && !(board.wide() && roomDone(r))) return PlaceStatus.DETAIL_HELD;
         if (sealed[r]) return PlaceStatus.SEALED_BLOCKER;
         if (shortCost[table.cost[r]]) return PlaceStatus.SHORT;
         if (rows.gate[r] != null) return PlaceStatus.GATED;
         return !detail && held(r) ? PlaceStatus.ABOVE_LAYER : PlaceStatus.READY;
+    }
+
+    /** Whoever is behind the door gets out again: on a wide site, under a finished roof, such doors go in on the way past them. */
+    private boolean byHand(int r) {
+        return board.wide() && !board.template().cells().get(table.cell[r]).startsWith("minecraft:iron_door");
     }
 
     private void markUnbuilt() {
