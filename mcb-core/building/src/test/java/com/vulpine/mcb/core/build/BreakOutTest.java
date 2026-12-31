@@ -217,6 +217,20 @@ class BreakOutTest {
     }
 
     @Test
+    void groundTheDrawingTakesInIsDugOutAndPutBack() {
+        // the giant base's drawing holds the grass its machines stand on: no worker placed it, and two bots shut in
+        // between the chests of one stood on it for good, a room with a way out one block under them
+        Map<Cell, String> walls = ring(BEDROCK, 2);
+        Cell low = new Cell(0, 65, 3);
+        walls.put(low, "minecraft:dirt");
+        walls.put(TOP, "minecraft:grass_block[snowy=false]");
+        Room room = new Room(walls, Set.of(low, TOP)).roofed().start(Map.of(PLANKS, 1, "minecraft:grass_block", 1));
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals(List.of(TOP), room.broken, "the top one is enough to step out over");
+    }
+
+    @Test
     void aSecondBodyBehindTheSameWallFollowsTheFirstOut() {
         Room room = new Room(ring(PLANKS, 2), Set.of()).roofed();
         for (int z = 0; z <= 6; z++) room.template.put(new Cell(-8, 65, z), PLANKS);

@@ -185,7 +185,7 @@ final class BreakOuts {
     /** The body may and can break the block, now or once whoever stands on it has made room. */
     private boolean takes(Body body, Cell c, long tick) {
         boolean stoodOn = crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c));
-        return stoodOn ? crew.board.placedByJob(c) && crew.reach().harvests(crew.board.world().state(c), body.inventory().counts().keySet())
+        return stoodOn ? BreakOut.ours(crew.board, c) && crew.reach().harvests(crew.board.world().state(c), body.inventory().counts().keySet())
             : BreakOut.breakable(crew, body, c, tick);
     }
 
