@@ -390,6 +390,7 @@ final class Scout {
         // short of scaffolding itself it takes it from where it is needed no more
         if (crew.board.scaffolds().containsKey(t.cell()) && inv.count(ScaffoldPlans.ITEM) < A_TOWER) return false;
         String drawn = crew.board.template().cells().get(t.cell());
+        if (drawn != null && crew.board.sealedAir().contains(t.cell()) && crew.keepsOpen(t.cell())) return false; // a pane waits for it
         return drawn == null || BlockState.isAir(drawn);
     }
 

@@ -1342,7 +1342,7 @@ final class Crew {
     }
 
     /** A block beside it is still to go in, and would shut it in: it waits for the scaffold to go. */
-    private boolean keepsOpen(Cell c) {
+    boolean keepsOpen(Cell c) {
         for (int[] d : SIX) if (board.verdict(c.offset(d[0], d[1], d[2])) == Verdict.PLACE) return true;
         return false;
     }

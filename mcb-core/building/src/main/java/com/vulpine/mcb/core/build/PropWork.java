@@ -54,7 +54,7 @@ final class PropWork {
      * A lamp one block under a ceiling, with others round it: what stands below it shows its top only to an eye up in that gap. The other face
      * that gives it is the underside of a block in the gap, which is put there through the hole and seen from below.
      */
-    private boolean fromAbove(BuildTask t) {
+    boolean fromAbove(BuildTask t) {
         if (t.kind() != BuildTask.Kind.PLACE || !"y".equals(BlockState.property(t.state(), "axis"))) return false;
         Cell gap = t.cell().offset(0, 1, 0);
         return !crew.board.template().blocks().contains(gap) && BlockState.isAir(String.valueOf(world.state(gap)))
@@ -108,6 +108,7 @@ final class PropWork {
     private List<Cell> column(Cell c) {
         Cell low = States.sturdyUp(world.state(c.offset(0, -1, 0)), facts) ? c
             : Columns.columnScaffold(c.x(), c.z(), c.y() - 1, world, facts, crew.reserved(), true);
+        if (low == null && crew.wide()) return Columns.path(c, world, facts, crew.reserved()); // up beside it, and out under or over it
         if (low == null || c.y() - low.y() >= Towers.MAX_TOWER) return List.of();
         List<Cell> out = new ArrayList<>();
         for (int y = low.y(); y <= c.y(); y++) out.add(new Cell(c.x(), y, c.z()));

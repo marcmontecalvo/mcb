@@ -556,7 +556,12 @@ final class ScaffoldPlans {
         // the world has a block a tick before the board does
         props.removeIf(p -> p.cells().stream().noneMatch(c -> crew.board.scaffolds().containsKey(c) || p.stands(crew.board.world().state(c))));
         for (Plan p : props) {
-            if (crew.board.verdict(p.target()) != Verdict.OK) continue;
+            if (crew.board.verdict(p.target()) != Verdict.OK) {
+                // the target goes in against the block above it, seen from below: a scaffold of an earlier try there is in the way
+                Cell under = p.target().offset(0, -1, 0);
+                if (p.cells().getFirst().equals(p.target().offset(0, 1, 0)) && crew.board.scaffolds().containsKey(under)) out.add(Openings.breaking(under));
+                continue;
+            }
             p.cells().stream().filter(crew.board.scaffolds()::containsKey).findFirst().ifPresent(c ->
                 out.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, 0, false, false, false, false)));
         }
