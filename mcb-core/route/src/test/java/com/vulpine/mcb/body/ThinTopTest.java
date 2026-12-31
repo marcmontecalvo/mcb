@@ -68,6 +68,17 @@ class ThinTopTest {
         assertEquals(true, geometry.safe(turned(pose, 2.5, 2.5), new RouteMotor.Point(2, 4.5, 2), 4.5, .33, false, 3), "back to the middle");
     }
 
+    /** The way down from a parapet leads over the wall beside it: planned 26 times a walk, and refused at each first step (the same evening). */
+    @Test
+    void aBodyStepsDownFromAParapetOntoAWallAndOffIt() {
+        var world = new TestWorld(0, 4, 0, 10, 0, 4).fill("minecraft:stone", 0, 4, 2, 2, 0, 1).fill("minecraft:stone", 0, 4, 2, 4, 3, 3).wall(2, 3, 2);
+        var geometry = new RouteGeometry(world);
+        var up = new RouteMotor.Pose(2.5, 5, 3.26, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(up, 2.5, 2.5), new RouteMotor.Point(2, 4.5, 2), 5, .76, false, 3), "on to the wall");
+        var on = new RouteMotor.Pose(2.5, 4.5, 2.5, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(on, 2.5, 1.5), new RouteMotor.Point(2, 3, 1), 4.5, 1, false, 3), "off it");
+    }
+
     private static RouteMotor.Pose turned(RouteMotor.Pose p, double x, double z) {
         return new RouteMotor.Pose(p.x(), p.y(), p.z(), 0, 0, Math.toDegrees(Math.atan2(-(x - p.x()), z - p.z())), true, 20, false);
     }
