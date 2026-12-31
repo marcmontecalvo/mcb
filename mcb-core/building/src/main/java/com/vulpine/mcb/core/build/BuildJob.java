@@ -281,7 +281,7 @@ public final class BuildJob implements Job {
         boolean wasScaffold = board.scaffolds().containsKey(c);
         board.onChange(c, oldState, newState);
         crew.waysOut.changed(c);
-        crew.siteWalks.changed();
+        crew.siteWalks.changed(c);
         if (!States.isScaffolding(oldState) && !States.isScaffolding(newState)) {
             crew.digIns.changed(c);
             crew.ledges.changed(c);

@@ -127,6 +127,7 @@ final class Crew {
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;
+    final Pace.Common thinking = new Pace.Common();
     final Ledges ledges = new Ledges(this);
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
     private final LastWays lastWays = new LastWays(this);
@@ -292,7 +293,10 @@ final class Crew {
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
         rules.unwaited(this::stuck);
-        if (wide()) for (PlaceRules r : List.of(rules, wholeRules)) r.layersHeld(LAYERS_HELD);
+        if (wide()) for (PlaceRules r : List.of(rules, wholeRules)) {
+            r.layersHeld(LAYERS_HELD);
+            r.detailsUnder(() -> phase == Phase.STRUCTURE ? supplies.finished() : Integer.MIN_VALUE);
+        }
         wholeRules.unwaited(this::stuck); // or no tower would go up for the details, which are held back in there
         this.pulses = new PulseWork(this);
         this.rails = new RailWork(this);
@@ -776,6 +780,11 @@ final class Crew {
         return work != null && workPhase == phase && wide() && tick >= workAt && tick - workAt < LATELY ? work : work(tick);
     }
 
+    /** The work as it was last made out, or null before that. */
+    Work known() {
+        return work;
+    }
+
     Work work(long tick) {
         workAt = tick;
         if (phase == Phase.SITE) {
@@ -1203,12 +1212,9 @@ final class Crew {
 
     /** Layers over a missing block that wait for it on a wide site: what a body on the floor under them reaches. */
     private static final int LAYERS_HELD = 4;
-    /** From this width on a site has parts: what goes on at one end of it is nothing to the other. */
-    private static final int WIDE = 64;
 
     boolean wide() {
-        Box site = board.template().bounds();
-        return Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) >= WIDE;
+        return board.wide();
     }
 
     /**
@@ -1284,12 +1290,13 @@ final class Crew {
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
         boolean wait = scaffoldsWait();
+        BreakCheck breakers = breakers();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
             if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
-                && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || harvestable(t.cell()))) out.add(t);
+                && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
         }
         return out;
     }
@@ -1300,8 +1307,9 @@ final class Crew {
         if (candidates.isEmpty()) return new ArrayList<>();
         Set<Cell> keep = ownInSite();
         List<BuildTask> out = new ArrayList<>();
+        BreakCheck breakers = breakers(); // for each cell anew it read every bag: a second a tick at a hole with 2,000 of them (the dome, simulator)
         for (BuildTask t : site.stancelessBreaks(board.world(), keep, candidates, felling::open)) {
-            if (harvestable(t.cell())) {
+            if (breakers.can(t.cell())) {
                 out.add(t);
             }
         }

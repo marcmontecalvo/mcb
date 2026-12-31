@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.rules.Zone;
@@ -88,5 +89,15 @@ class TripsTest {
         for (int i = 0; i < 60; i++) all.add(block(new Cell(0, 84, 100 + i), true));
         assertTrue(Trips.parts(all, FEET).stream().allMatch(p -> p.stream().anyMatch(t -> !t.reachOnly())), "nobody goes for what is above alone");
         assertEquals(List.of(), Trips.parts(List.of(), FEET));
+    }
+
+    /** Ten bots of the live tower did their 150 scattered blocks each first, while a wall of glass waited for a visit to the boxes (December 30). */
+    @Test
+    void aWallToFetchForComesBeforeOneBlockFarOff() {
+        Tour wall = new Tour(Map.of(), Map.of(FEET, Map.of("minecraft:glass", 256)), 256 / 3600.0);
+        assertTrue(Trips.fetchFirst(wall, 1, 120));
+        assertFalse(Trips.fetchFirst(wall, 3, 3), "what is beside it is done in passing");
+        assertFalse(Trips.fetchFirst(wall, 24, 60), "a walk that brings much too");
+        assertFalse(Trips.fetchFirst(Tour.NONE, 1, 120));
     }
 }

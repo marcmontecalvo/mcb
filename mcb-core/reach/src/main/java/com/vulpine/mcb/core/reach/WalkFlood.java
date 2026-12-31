@@ -46,9 +46,9 @@ public final class WalkFlood {
     private final int maxDrop;
     private int limit;
     private final Predicate<Cell> until;
-    private final Map<Cell, Integer> cost = new HashMap<>();
+    private final Map<Cell, Integer> cost;
     /** The cell each cell was reached from; the start has none. */
-    private final Map<Cell, Cell> parents = new HashMap<>();
+    private final Map<Cell, Cell> parents;
     private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::rank).thenComparing(Node::cell));
     /** At least this many steps are left from a cell; 0 for a flood that goes nowhere in particular. */
     private final ToIntFunction<Cell> left;
@@ -56,7 +56,7 @@ public final class WalkFlood {
     private final Predicate<Cell> known;
     private Map<Cell, Integer> costs;
     /** Cells walked on from: their cost is final. */
-    private final Set<Cell> settled = new HashSet<>();
+    private final Set<Cell> settled;
     private boolean over;
     private boolean limited;
     private Cell found;
@@ -70,8 +70,48 @@ public final class WalkFlood {
         this.maxDrop = maxDrop;
         this.limit = limit;
         this.until = until;
+        this.cost = new HashMap<>();
+        this.parents = new HashMap<>();
+        this.settled = new HashSet<>();
         cost.put(from, 0);
         heap.add(new Node(0, left.applyAsInt(from), from));
+    }
+
+    /** {@code old} in the world as it is {@code now}, going on from the cells round what has changed. */
+    private WalkFlood(WalkFlood old, ReachWorld now, Collection<Cell> changed, int limit) {
+        this.left = old.left;
+        this.known = old.known;
+        this.world = now;
+        this.from = old.from;
+        this.maxDrop = old.maxDrop;
+        this.limit = limit;
+        this.until = old.until;
+        this.cost = old.cost;
+        this.parents = old.parents;
+        this.settled = old.settled;
+        Set<Cell> round = new HashSet<>();
+        for (Cell c : changed) {
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -3; dy <= maxDrop + 2; dy++) {
+                Cell n = c.offset(dx, dy, dz);
+                Integer sofar = cost.get(n);
+                if (sofar != null && round.add(n)) heap.add(new Node(sofar, sofar + left.applyAsInt(n), n));
+            }
+        }
+    }
+
+    /**
+     * This flood with the ways that these changed blocks have opened; {@code this} is not to be asked any more. What they have closed stays in
+     * it. For a map of a whole site, which costs seconds to make: a new floor adds a few cells to it at a time.
+     */
+    public WalkFlood grown(ReachWorld now, Collection<Cell> changed, int limit) {
+        WalkFlood out = new WalkFlood(this, now, changed, limit);
+        out.walk(null);
+        return out;
+    }
+
+    /** How many cells it has come to. */
+    public int size() {
+        return cost.size();
     }
 
     /**

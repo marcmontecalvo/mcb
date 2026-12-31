@@ -35,6 +35,15 @@ class ThinTopTest {
         assertEquals("reached", plan(lane(2, 3), new RoutePlanner.Node(2, 1, 0), new RoutePlanner.Node(0, 1, 0)));
     }
 
+    /** Two bots stood on the end of a ladder still being built and were held to be nowhere (live tower, December 30). */
+    @Test
+    void aBodyOnTheEndOfALadderGetsDownItOrOffToTheSide() {
+        var world = new TestWorld(0, 6, 0, 10, 0, 2).fill("minecraft:stone", 0, 6, 0, 0, 0, 2).ladder(2, 1, 4, 1);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(2, 5, 1), new RoutePlanner.Node(5, 1, 1)), "down");
+        world.fill("minecraft:stone", 3, 6, 4, 4, 0, 2);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(2, 5, 1), new RoutePlanner.Node(5, 5, 1)), "to the side");
+    }
+
     /** All four corners of a body on a pane hang over nothing; it was held to be nowhere, and no step off it was allowed. */
     @Test
     void aBodyOffTheMiddleOfAPaneMayStepBackAndAway() {
@@ -45,6 +54,29 @@ class ThinTopTest {
         assertEquals(true, geometry.safe(turned(pose, 2.5, 1.5), new RouteMotor.Point(2, 6, 1), 6, .33, false, 3), "back to the middle");
         assertEquals(true, geometry.safe(turned(pose, 3.5, 1.5), new RouteMotor.Point(3, 6, 1), 6, .3, false, 3), "on to the ledge");
         assertEquals(false, geometry.safe(turned(pose, 1.5, 1.5), new RouteMotor.Point(1, 6, 1), 6, .6, false, 3), "not off the other side");
+    }
+
+    /**
+     * A wall is half a block higher than its cell. Off the middle of one, with two corners over the floor beside it, a body was held to rest on
+     * nothing: it took no step for 25 minutes, and every walk of it failed after eight ticks (live tower, December 30).
+     */
+    @Test
+    void aBodyOffTheMiddleOfAWallMayStepBack() {
+        var world = new TestWorld(0, 4, 0, 10, 0, 4).fill("minecraft:stone", 0, 4, 3, 3, 3, 4).wall(2, 3, 2);
+        var geometry = new RouteGeometry(world);
+        var pose = new RouteMotor.Pose(2.36, 4.5, 2.8, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(pose, 2.5, 2.5), new RouteMotor.Point(2, 4.5, 2), 4.5, .33, false, 3), "back to the middle");
+    }
+
+    /** The way down from a parapet leads over the wall beside it: planned 26 times a walk, and refused at each first step (the same evening). */
+    @Test
+    void aBodyStepsDownFromAParapetOntoAWallAndOffIt() {
+        var world = new TestWorld(0, 4, 0, 10, 0, 4).fill("minecraft:stone", 0, 4, 2, 2, 0, 1).fill("minecraft:stone", 0, 4, 2, 4, 3, 3).wall(2, 3, 2);
+        var geometry = new RouteGeometry(world);
+        var up = new RouteMotor.Pose(2.5, 5, 3.26, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(up, 2.5, 2.5), new RouteMotor.Point(2, 4.5, 2), 5, .76, false, 3), "on to the wall");
+        var on = new RouteMotor.Pose(2.5, 4.5, 2.5, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(on, 2.5, 1.5), new RouteMotor.Point(2, 3, 1), 4.5, 1, false, 3), "off it");
     }
 
     private static RouteMotor.Pose turned(RouteMotor.Pose p, double x, double z) {

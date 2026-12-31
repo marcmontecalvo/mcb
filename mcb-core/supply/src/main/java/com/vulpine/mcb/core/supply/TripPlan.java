@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
@@ -105,11 +106,46 @@ final class TripPlan {
     }
 
     /**
+     * What the body holds beyond the target, in whole stacks, of the items it is to carry, where the rest of the target has no room else; empty
+     * when it has. {@link SupplyRules#makeRoom} puts away only what the target does not name at all: with 675 blocks of a kind in the bag and 8
+     * of them to place, a body stood at a full bag and set out for its load 182 times (the live tower in the simulator, December 31).
+     */
+    static Map<String, Integer> over(Map<String, Integer> target, Inventory inv, Collection<String> keep, int freeSlots, ItemFacts facts) {
+        int needs = freeSlots - inv.freeSlots();
+        for (Map.Entry<String, Integer> e : target.entrySet()) {
+            int has = inv.count(e.getKey()), size = facts.stackSize(e.getKey());
+            needs += Math.max(0, Math.ceilDiv(e.getValue(), size) - Math.ceilDiv(has, size));
+        }
+        Map<String, Integer> most = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> e : new TreeMap<>(inv.counts()).entrySet()) {
+            if (Items.essential(e.getKey(), facts) || keep.contains(e.getKey())) continue;
+            int size = facts.stackSize(e.getKey()), stacks = Math.ceilDiv(e.getValue(), size);
+            Integer goal = target.get(e.getKey());
+            if (goal == null) needs -= stacks; // that goes first
+            else if (stacks > Math.ceilDiv(goal, size)) most.put(e.getKey(), stacks - Math.ceilDiv(goal, size));
+        }
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (String item : most.keySet().stream().sorted(Comparator.comparingInt((String i) -> -most.get(i))).toList()) {
+            if (needs <= 0) break;
+            int gone = Math.min(needs, most.get(item)), size = facts.stackSize(item), has = inv.count(item);
+            out.put(item, has - (Math.ceilDiv(has, size) - gone) * size);
+            needs -= gone;
+        }
+        return out;
+    }
+
+    /**
      * The nearest chest with room for the whole deposit; else the roomiest, given only what fits
      * there (the next plan sends the rest to another chest); null when no known chest has a free
      * slot. Python's fallback, the emptiest chest by item count, asked a chest for more than it
      * could hold: 36 slots of one junk item never fit in a 27-slot chest and nothing moved.
      */
+    static Step putAway(Map<String, Integer> items, ToDoubleFunction<Cell> far, List<Container> boxes, Set<Cell> noDeposit, ItemFacts facts, ToIntFunction<Container> room) {
+        List<Container> known = boxes.stream().filter(Container::known)
+            .sorted(Comparator.comparingDouble((Container c) -> far.applyAsDouble(c.cell())).thenComparing(Container::cell)).toList();
+        return items.isEmpty() ? null : depositStep(known, noDeposit, items, facts, room);
+    }
+
     private static Step depositStep(List<Container> known, Set<Cell> noDeposit, Map<String, Integer> deposit,
                                     ItemFacts facts, ToIntFunction<Container> room) {
         int needed = facts.slots(deposit);

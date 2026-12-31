@@ -56,8 +56,18 @@ final class Smelting {
         return crew.ledger().furnaces();
     }
 
+    /**
+     * Nobody goes down a tower to the furnace while its structure goes up: two bots at a time climbed 200 blocks down for it after each
+     * restart, and one fell on the way (live tower, December 30). Who is down there for boxes does it, or the crew once the structure is done.
+     */
+    private boolean tooFarDown(Cell feet, long tick) {
+        return crew.haul.up(tick) && furnaces().cells().stream().allMatch(c -> Trips.far(feet, c))
+            && crew.ledger().containerCells().stream().mapToInt(Cell::y).min().orElse(feet.y()) < feet.y() - Trips.FLOOR;
+    }
+
     /** What {@code body} does at the furnaces now: collect what cooked, else start what the house will need; or nothing. */
     Optional<Task> next(Body body, long tick) {
+        if (tooFarDown(body.pose().cell(), tick)) return Optional.empty();
         Optional<Batch> cooked = furnaces().ready(body.id(), tick).or(() -> furnaces().ready(null, tick));
         if (cooked.isPresent()) {
             collecting.put(body.id(), cooked.get().cell);

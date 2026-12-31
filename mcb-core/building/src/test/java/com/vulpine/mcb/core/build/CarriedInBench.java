@@ -1,7 +1,10 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.order.PlaceCell;
+import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.testing.Facts;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -80,7 +83,7 @@ final class CarriedInBench {
         int bodies = Integer.parseInt(args[1]);
         long limit = Long.parseLong(args[2]);
         Template template = args.length > 3 && !args[3].isBlank() ? piece(whole, args[3]) : whole;
-        SimWorld world = new SimWorld();
+        SimWorld world = new SimWorld().drops(Boolean.getBoolean("bench.direct") ? SimWorld.DropMode.DIRECT : SimWorld.DropMode.ENTITIES);
         world.rest(c -> c.y() < FLOOR - 1 ? "minecraft:dirt" : c.y() == FLOOR - 1 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Saved from = System.getProperty("bench.from") == null ? null : Saved.read(Path.of(System.getProperty("bench.from")));
         String[] give = System.getProperty("bench.give", "").split("=");
@@ -102,8 +105,11 @@ final class CarriedInBench {
             b.job.goOn(from.progress);
         }
         b.start();
+        // a crew that goes on remembers its boxes: unread, ten bots took all loads on trust and went by other rules than live
+        if (from != null) for (Cell c : boxes) b.job.crew().ledger().stock().observe(c, b.sim.world().container(c).orElseThrow().snapshot().counts(), 0, "b0");
         Set<String> traced = Set.of(System.getProperty("bench.trace", "").split(","));
         Map<String, String> was = new HashMap<>();
+        Map<String, Map<String, Integer>> bags = new HashMap<>();
         Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
         if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
         System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
@@ -125,6 +131,16 @@ final class CarriedInBench {
                     if (!traced.contains(id)) return;
                     String now = st.state + " " + st.task;
                     if (!now.equals(was.put(id, now))) System.out.println("TR " + b.sim.tick() + " " + id + " at " + at(b, id) + " " + now + " " + st.failed);
+                    if (st.state.equals("fetching") && b.sim.body(id) != null) {
+                        Map<String, Integer> bag = new TreeMap<>(b.sim.body(id).inventory().counts());
+                        Map<String, Integer> before = bags.put(id, bag);
+                        if (before != null && !bag.equals(before)) {
+                            Map<String, Integer> diff = new TreeMap<>(bag);
+                            before.forEach((item, k) -> diff.merge(item, -k, Integer::sum));
+                            diff.values().removeIf(k -> k == 0);
+                            System.out.println("BAG " + b.sim.tick() + " " + id + " at " + at(b, id).text() + " " + diff);
+                        }
+                    } else bags.remove(id);
                 });
             }
             for (String id : System.getProperty("bench.path", "").split(",")) {
@@ -152,6 +168,8 @@ final class CarriedInBench {
             if (t % 5000 == 0 || t - moved >= 2000) {
                 ((Map<?, ?>) now.get("bodies")).forEach((id, body) -> System.out.println("   " + id + " at " + at(b, id.toString()) + " " + body));
                 System.out.println("   deferred " + ((List<?>) now.get("deferred")).stream().limit(12).toList());
+                List<Cell> dig = b.job.board().cells(Verdict.BREAK);
+                System.out.println("   to break " + dig.size() + " " + dig.stream().limit(2000).map(Cell::text).toList());
             }
             if (t - moved >= 12_000) {
                 System.out.println("STILL for 12,000 ticks");
@@ -264,6 +282,31 @@ final class CarriedInBench {
         System.out.println("ASK pours " + pours + " scoops " + work.plan().scoops() + " buckets " + crew.stock().entrySet().stream().filter(e -> e.getKey().contains("bucket")).toList()
             + " short " + work.plan().shortfall());
         work.plan().pours().stream().filter(c -> !c.status().toString().startsWith("WAIT")).limit(12).forEach(c -> System.out.println("ASK pour " + c));
+        // where the open work lies together, who is to do it, how it gets the block, and whether a stand is known
+        Map<Cell, List<BuildTask>> parts = new HashMap<>();
+        open.stream().filter(t -> LocalOrder.layerOk(work, t)).forEach(t -> parts.computeIfAbsent(new Cell(t.cell().x() >> 4, t.cell().y() >> 4, t.cell().z() >> 4), k -> new ArrayList<>()).add(t));
+        System.out.println("ASK parts " + parts.size() + " with " + parts.values().stream().mapToInt(List::size).sum());
+        parts.entrySet().stream().sorted(java.util.Comparator.comparingInt(e -> -e.getValue().size())).limit(30).forEach(e -> {
+            Map<String, Integer> who = new TreeMap<>(), what = new TreeMap<>();
+            e.getValue().forEach(t -> who.merge(a.due(t.cell()) == null ? "nobody" : a.due(t.cell()).body() + " " + a.due(t.cell()).how(), 1, Integer::sum));
+            e.getValue().forEach(t -> what.merge(String.valueOf(t.item()), 1, Integer::sum));
+            WorkReach.Spots s = crew.reach().spots(e.getValue().getFirst().cell(), e.getValue().stream().limit(40).toList(), Set.of());
+            System.out.println("ASK part " + e.getKey().x() * 16 + "," + e.getKey().y() * 16 + "," + e.getKey().z() * 16 + " " + e.getValue().size() + " " + who + " " + what);
+        });
+        // zones by what waits above their layer, and what of the layer is still to come
+        Map<Object, List<PlaceCell>> zones = new HashMap<>();
+        work.plan().places().forEach(c -> { if (c.structure()) zones.computeIfAbsent(c.zone(), k -> new ArrayList<>()).add(c); });
+        zones.entrySet().stream().sorted(java.util.Comparator.comparingLong((Map.Entry<Object, List<PlaceCell>> e) ->
+            -e.getValue().stream().filter(c -> c.status() == PlaceStatus.ABOVE_LAYER).count())).limit(24).forEach(e -> {
+                List<PlaceCell> of = e.getValue();
+                Map<String, Integer> how = new TreeMap<>();
+                of.forEach(c -> how.merge(c.status() + (c.gate() == null ? "" : "/" + c.gate()), 1, Integer::sum));
+                List<PlaceCell> low = of.stream().filter(c -> c.status() != PlaceStatus.ABOVE_LAYER && !c.status().toString().endsWith("HELD"))
+                    .sorted(java.util.Comparator.comparingInt((PlaceCell c) -> c.cell().y()).thenComparing(PlaceCell::cell)).limit(3).toList();
+                int above = of.stream().filter(c -> c.status() == PlaceStatus.ABOVE_LAYER).mapToInt(c -> c.cell().y()).min().orElse(0);
+                System.out.println("ASK zone " + e.getKey() + " " + how + " above from y" + above + " low " + low.stream().map(c -> c.cell().text() + " " + c.status() + (crew.deferrals.deferred(c.cell(), now) ? " deferred" : "")
+                    + (crew.claims().owner(Scout.cover(c.cell()), now).map(o -> " walked to by " + o).orElse("")) + " due " + a.due(c.cell())).toList());
+            });
         work.pool().tasks().stream().collect(java.util.stream.Collectors.groupingBy(t -> t.kind() + (crew.deferrals.deferred(t.cell(), now) ? " deferred" : ""), java.util.stream.Collectors.counting()))
             .forEach((k, n) -> System.out.println("ASK pool " + k + " " + n));
     }

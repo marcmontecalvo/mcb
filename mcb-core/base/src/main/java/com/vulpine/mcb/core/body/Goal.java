@@ -47,12 +47,13 @@ public sealed interface Goal {
     }
 
     /**
+     * USE_ABOVE is for a shovel or a hoe, which do nothing to a block clicked on from underneath: the eye is over the foot of the block.
      * USE_FRONT and USE_BACK are for a block that has two sides, a sign: used by a body standing on that side of it.
      * HANG is for what is no block, in the target cell: the block behind it is clicked, on the side the goal's {@code state}
      * names ("west": the block to the east, on its west side).
      * FILL is for the slots of a container that its {@code state} names ("0,1,4"): of a shelf's front each of them has to be seen.
      */
-    enum Purpose { BREAK, PLACE, USE, USE_FRONT, USE_BACK, HANG, FILL }
+    enum Purpose { BREAK, PLACE, USE, USE_ABOVE, USE_FRONT, USE_BACK, HANG, FILL }
 
     /**
      * Stand anywhere from which {@code target} can be broken, placed against or used. The

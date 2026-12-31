@@ -22,6 +22,9 @@ public record Work(Cell cell, Goal.Purpose purpose, String state) {
 
     public static Work use(Cell c) { return new Work(c, Goal.Purpose.USE, null); }
 
+    /** With a shovel or a hoe. */
+    public static Work till(Cell c) { return new Work(c, Goal.Purpose.USE_ABOVE, null); }
+
     /** A sign's front or back, from that side of it. */
     public static Work useSide(Cell c, boolean front) { return new Work(c, front ? Goal.Purpose.USE_FRONT : Goal.Purpose.USE_BACK, null); }
 

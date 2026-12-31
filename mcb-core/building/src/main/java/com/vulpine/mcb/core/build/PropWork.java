@@ -120,6 +120,14 @@ final class PropWork {
      * on a log on a plank). Cells that only need each other never come in that way.
      */
     private boolean waits(BuildTask t) {
+        if (never == null) never = never();
+        return !never.contains(t.cell());
+    }
+
+    /** The cells that never come in that way: found once for all that one look for towers asks about, there are 20,000 places on a large site. */
+    private Set<Cell> never;
+
+    private Set<Cell> never() {
         Map<Cell, String> coming = new HashMap<>();
         Map<Cell, String> stuck = new HashMap<>();
         for (PlaceCell p : crew.whole().places()) {
@@ -129,16 +137,36 @@ final class PropWork {
             else if (crew.scaffolding.pending(p.cell(), crew.members().keySet())) coming.put(p.cell(), p.state());
         }
         WorldView with = c -> coming.getOrDefault(c, world.state(c));
-        boolean more = true;
-        while (more && stuck.containsKey(t.cell())) {
+        // a cell comes in once one near it is in: ring after ring of a floor that is laid from its edge. Asking all of them for every ring took
+        // a tenth of what the crew of the tower thought; all are asked again only when no ring goes on
+        List<Cell> asked = List.copyOf(stuck.keySet());
+        boolean all = true;
+        while (true) {
             Map<Cell, String> fresh = new HashMap<>();
-            stuck.forEach((c, s) -> {
+            for (Cell c : asked) {
+                String s = stuck.get(c);
                 if (Gate.check(c, s, with, facts) == null && !Props.faceless(c, s, with, facts)) fresh.put(c, s);
-            });
+            }
+            if (fresh.isEmpty() && all) break;
             fresh.keySet().forEach(stuck::remove);
             coming.putAll(fresh);
-            more = !fresh.isEmpty();
+            all = fresh.isEmpty();
+            asked = all ? List.copyOf(stuck.keySet()) : near(fresh.keySet(), stuck.keySet());
         }
-        return !stuck.containsKey(t.cell());
+        return stuck.keySet();
+    }
+
+    private static final int NEAR = 2;
+
+    /** Those of {@code among} beside one of {@code cells}. */
+    private static List<Cell> near(Set<Cell> cells, Set<Cell> among) {
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Cell c : cells) {
+            for (int x = -NEAR; x <= NEAR; x++) for (int y = -NEAR; y <= NEAR; y++) for (int z = -NEAR; z <= NEAR; z++) {
+                Cell n = c.offset(x, y, z);
+                if (among.contains(n)) out.add(n);
+            }
+        }
+        return List.copyOf(out);
     }
 }

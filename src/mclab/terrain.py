@@ -28,6 +28,9 @@ _SOIL = {
 _FALLS = {"sand", "red_sand", "gravel"}
 # grows on a soil of its own only: grass in its place would not hold it
 _PICKY = {"chorus_plant", "chorus_flower", "cactus", "nether_wart"}
+# keeps monsters out of a cave, or grew there: a cave with no more in it than this is
+# still only a cave
+_LIGHT = {"torch", "wall_torch", "glow_lichen", "pumpkin"}
 # grew in a cave when it is below the surface: the pond or the roof it needs is gone
 _CAVE = {"sugar_cane", "pointed_dripstone"}
 _COVER = {
@@ -60,9 +63,11 @@ def _kind(state: str) -> str:
         return "p"
     if name in _CAVE:
         return "v"
+    if name in _LIGHT:
+        return "i"
     if name in _FALLS:
         return "f"
-    if name in _ROCK or name.endswith("_ore"):
+    if name in _ROCK or name.endswith("_ore") or name.startswith("infested_"):
         return "g"
     if name.endswith(("_log", "_leaves")) and not name.startswith("stripped_"):
         return "l"
@@ -88,7 +93,7 @@ class _Box:
         self.steps = (1, self.row, self.layer)
 
     def where(self, *kinds) -> int:
-        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbpvot"})
+        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbpviot"})
         return int(self.text.translate(table), 2)
 
     def grow(self, cells: int) -> int:
@@ -170,7 +175,8 @@ def left_out(schem) -> tuple[str, int] | None:
     """
     box = _Box(schem.size, schem.cells, [_kind(s) for s in schem.palette])
     rock, rim = box.where("g", "f", "s"), box.where("o")
-    built, wood = box.where("b", "p"), box.where("l")
+    light, wood = box.where("i"), box.where("l")
+    built = box.where("b", "p") | light
     # cells with something of their own in them (a named chest) are never ground
     core = box.shrink(rock | rim)
     core = box.flood(rim, core | rim) & rock
@@ -197,15 +203,21 @@ def left_out(schem) -> tuple[str, int] | None:
             out |= pond
         left &= ~pond
 
-    close = built
+    # lights far from the rest go with the cave or the valley they stand in
+    close = built & ~light
     for _ in range(NEAR):
         close = box.grow(close)
-    air = box.where("a", "c") & ~close
+    air = (box.where("a", "c") | light) & ~close
     outside = box.flood(rim | box.where("t"), air | rim | box.where("t"))
     out |= outside & air & box.below(surface + 1)
-    # a cave nothing was built in or beside would be dug free only to be shut again
-    hollow = box.where("a", "c")
-    out |= hollow & ~box.flood(beside, hollow) & box.below(surface + 1)
+    # a cave nothing was built in or beside would be dug free only to be shut again, and
+    # so would what is left of a hollow; somebody lit it to keep monsters away, and
+    # nobody is ever to see the lights
+    hollow = (box.where("a", "c") | light) & ~out
+    seen = box.grow(built & ~light) | box.where("t")
+    shut = hollow & ~box.flood(seen, hollow | box.where("t"))
+    out |= shut & box.below(surface + 1)
+    built &= ~out
     # the skin of a slope saved with nothing under it is no thicker than a wall: below
     # the surface nobody sees it, above it soil that nothing built touches is a scrap
     kept = box.where("a", "c", "w") & ~out
@@ -224,6 +236,9 @@ def left_out(schem) -> tuple[str, int] | None:
     cover = box.where("c")
     for _ in range(2):  # tall grass is two high
         out |= cover & box.up(out)
+    # a scrap that is shut in, with nothing built in it, could only be tunnelled to
+    kept = box.below(box.sy + 1) & ~out & ~rim
+    out |= kept & ~box.flood(built | box.where("t"), kept | box.where("t")) & low
     return box.flags(out), surface
 
 

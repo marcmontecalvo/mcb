@@ -101,6 +101,9 @@ final class Worker implements Route {
     private Restocked restocked;
     /** An animal it brings to a finished build ({@link com.vulpine.mcb.core.build.herd.Herd}). */
     private Task chore;
+    /** When it may next throw away what nobody needs: a throw that does not work is not tried on and on. */
+    private long emptiesAt;
+    private static final int EMPTIES_AGAIN = 600;
     /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
     private Task smelt;
     private Stow stow;
@@ -140,7 +143,7 @@ final class Worker implements Route {
     private boolean idleShareDone;
     /** The last decision found nothing to do and waits: drops anywhere on the site are worth the walk. */
     private boolean outOfWork;
-    private final Pace pace = new Pace();
+    private final Pace pace;
     /** What it last decided may no longer hold, and it may not think again yet ({@link Pace}). */
     private boolean owesThought;
     /** The last tick on which what it does, or that it does nothing, rested on what there was to know. */
@@ -171,6 +174,7 @@ final class Worker implements Route {
         crew.shares.track(id, stats);
         this.wayOut = new WayOut(crew);
         this.shutIn = new ShutIn(crew, body);
+        this.pace = new Pace(crew.thinking);
         this.meals = new Consumables(body, crew.ledger().facts(), List.<FoodSource>of(
             (b, t) -> crew.ledger().fetchFood(b),
             crew.teammateFood()));
@@ -519,7 +523,7 @@ final class Worker implements Route {
         if (stow != null) {
             if (stow.tick(tick) == Task.Status.RUNNING) return WorkerStats.Use.FETCH;
             boolean moved = !stow.stowed().isEmpty();
-            crew.supplies.end(id, errand, moved);
+            crew.supplies.end(id, errand, moved, tick);
             stow = null;
             if (moved) stall.progress(tick, body.pose());
         }
@@ -669,6 +673,13 @@ final class Worker implements Route {
      * until the walk was over (live 2-bot house-large, tick 12557: 150 ticks).
      */
     private WorkerStats.Use decideOrPickUp(long tick) {
+        if (tick >= emptiesAt && crew.wide() && body.inventory().freeSlots() < Supplies.SPARE_SLOTS && !crew.supplies.surplus(body).isEmpty()) {
+            emptiesAt = tick + EMPTIES_AGAIN;
+            chore = new ThrowAway(crew, body);
+            stats.state = "working";
+            stats.task = "throw away what is not needed";
+            return WorkerStats.Use.ACT;
+        }
         WorkerStats.Use use = decide(tick);
         if (!outOfWork || pickUp != null || stopReason != null) return use;
         if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
@@ -1278,11 +1289,11 @@ final class Worker implements Route {
     private WorkerStats.Use load(Scout.Load l, long tick) {
         holdZone(l.zone(), tick);
         errand = l.want();
-        crew.supplies.begin(id, errand);
+        crew.supplies.begin(id, errand, l.from());
         fetch = (l.spareOnly()
             ? crew.ledger().fetch(body, Map.of()).spare(now -> l.want())
             : crew.ledger().fetch(body, l.want()).spare(now -> crew.supplies.footholds(body, l.want(), now))
-        ).foodAlong().keep(Unpack.boxes(crew, body)).freeSlots(Supplies.SPARE_SLOTS);
+        ).only(l.from().keySet(), l.want().keySet()).foodAlong().keep(Unpack.boxes(crew, body)).freeSlots(Supplies.SPARE_SLOTS);
         stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";
@@ -1504,7 +1515,7 @@ final class Worker implements Route {
         Fetch f = fetch;
         fetch = null;
         boolean gained = !f.result().got().isEmpty();
-        crew.supplies.end(id, errand, gained);
+        crew.supplies.end(id, errand, gained, tick);
         if (!gained) stats.emptyFetches++;
         // a chest whose only way crosses another job's cells is waited for, not given up on
         boolean waiting = !f.othersCells().isEmpty() && crew.supplies.waitOnOthers(id, f.othersCells());

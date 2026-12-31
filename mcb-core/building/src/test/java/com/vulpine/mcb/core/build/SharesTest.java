@@ -270,4 +270,19 @@ class SharesTest {
         Assignment settled = assign(wall(39), purses(held[0], held[1], held[2]));
         for (String id : ids) assertNull(plan(id, settled, SLOW), id + " would still take from the others");
     }
+
+    /** On the tower a bot with a full bag read it once for every block it did not take: a fifth of all the crew thought (December 30). */
+    @Test
+    void whatFitsIsFoundInAFewLooks() {
+        java.util.List<Assignment.Want> wants = new java.util.ArrayList<>();
+        for (int x = 0; x < 500; x++) wants.add(new Assignment.Want(new Cell(x, 65, 0), Map.of(PLANK, 1), false));
+        for (int room : new int[] {0, 1, 37, 499, 500}) {
+            int[] looks = {0};
+            assertEquals(wants.subList(0, room), Shares.mostThatFit(wants, items -> {
+                looks[0]++;
+                return items.getOrDefault(PLANK, 0) <= room;
+            }));
+            assertTrue(looks[0] <= 10, "looks: " + looks[0]);
+        }
+    }
 }

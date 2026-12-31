@@ -631,7 +631,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         double radius = .3 - 1e-6, top = low;
         for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
             for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
-                for (int cy = (int) Math.floor(low); cy < high; cy++) {
+                for (int cy = (int) Math.floor(low) - 1; cy < high; cy++) { // a wall or a fence stands half a block out of the cell below
                     var cell = cell(cx, cy, cz);
                     if (!admitted(cell) || scaffolding(cell)) continue;
                     for (var entry : boxes(cell)) {

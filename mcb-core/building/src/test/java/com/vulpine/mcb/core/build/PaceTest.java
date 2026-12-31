@@ -43,6 +43,23 @@ class PaceTest {
     }
 
     /**
+     * Of ten bots on the live tower one laid a ceiling, two or three blocks from each step, and looked at two million cells for the next step. It
+     * stood still for 80 ticks after each 16 of work to pay for that, while the crew used a tenth of what it may read (December 30).
+     */
+    @Test
+    void whatTheOthersDoNotReadIsForTheOneThatWorks() {
+        Pace.Common crew = new Pace.Common();
+        Pace hard = new Pace(crew), light = new Pace(crew);
+        hard.spent(9 * Pace.READS_PER_TICK, 10, 0);
+        assertFalse(hard.free(false, 8), "nobody has paid for it yet");
+        assertTrue(hard.free(false, 9));
+        assertFalse(hard.free(true, 9), "one that only waits has its own share");
+        assertTrue(light.free(false, 1), "and the others have theirs");
+        for (int t = 9; t < 200; t++) light.spent(Pace.READS_PER_TICK, 10, t);
+        assertFalse(hard.free(false, 45), "nothing is left over");
+    }
+
+    /**
      * Three bodies, every search as hard as the hardest seen, and the tops of the posts out of everybody's reach: what
      * can be built is built, and the job ends as it does where searches cost nothing.
      */

@@ -46,17 +46,54 @@ final class DigIns {
     /** The walk in for {@code t}; null when it was tried, somebody digs close by, or there is nowhere in there to do it from. */
     Scout.Dig make(String self, Cell feet, BuildTask t, long tick) {
         Cell target = t.cell();
+        if (crew.phase() == Phase.SITE) {
+            if (!crew.wide() || t.kind() != BuildTask.Kind.BREAK || tried.getOrDefault(target, 0) >= TRIES || others(self, target, ROUND)) return null;
+            tried.merge(target, 1, Integer::sum);
+            return go(self, target, beside(t), tick);
+        }
         if (!Egress.room(crew).contains(feet)) return null; // from out there the way in is not found: it comes for something else first
-        if (!crew.wide() || t.kind() != BuildTask.Kind.PLACE && !t.bucket() || tried.getOrDefault(target, 0) >= TRIES) return null;
-        byBody.keySet().retainAll(crew.members().keySet());
-        if (byBody.entrySet().stream().anyMatch(e -> !e.getKey().equals(self) && near(e.getValue().target(), target, APART))) return null;
+        boolean left = t.kind() == BuildTask.Kind.BREAK && crew.board.scaffolds().containsKey(target); // a piece of a way out, down in the ground
+        if (!crew.wide() || t.kind() != BuildTask.Kind.PLACE && !t.bucket() && !left || tried.getOrDefault(target, 0) >= TRIES) return null;
+        if (others(self, target, APART)) return null;
         Set<Cell> stands = stands(t);
         stands.retainAll(open(target, stands));
         tried.merge(target, 1, Integer::sum);
+        return go(self, target, stands.isEmpty() ? beside(t) : stands, tick);
+    }
+
+    /** A teammate digs for a cell this near. */
+    private boolean others(String self, Cell target, int apart) {
+        byBody.keySet().retainAll(crew.members().keySet());
+        return byBody.entrySet().stream().anyMatch(e -> !e.getKey().equals(self) && near(e.getValue().target(), target, apart));
+    }
+
+    private Scout.Dig go(String self, Cell target, Set<Cell> stands, long tick) {
         if (stands.isEmpty()) return null;
         byBody.put(self, new Dig(target, stands));
         crew.ctx.hub().emit(crew.jobId, "job_dig_in", Map.of("body", self, "for", target.text(), "stands", stands.size()));
         return new Scout.Dig(target, Goal.standOn(stands), rules(target, tick));
+    }
+
+    /**
+     * Where a body has a cell deep in the ground before its feet or its eyes, such as the foot of a shaft one block wide or the end of a crawl
+     * space: the way there goes through the ground beside it, which is nobody's and is filled again in the clean-up ({@link Restores}).
+     */
+    private Set<Cell> beside(BuildTask t) {
+        Cell target = t.cell();
+        Set<Cell> out = new TreeSet<>();
+        for (int down = 0; down <= 1; down++) {
+            Cell level = target.offset(0, -down, 0);
+            if (t.kind() == BuildTask.Kind.BREAK) out.add(level); // through it
+            for (int[] d : Openings.FACES) if (d[1] == 0) out.add(level.offset(d[0], 0, d[2]));
+        }
+        out.removeIf(c -> !ground(c) || !ground(c.offset(0, 1, 0)));
+        return out;
+    }
+
+    /** Open, still to be dug, or ground that is nobody's. */
+    private boolean ground(Cell c) {
+        if (crew.board.template().cells().get(c) != null) return open(c) || crew.phase() == Phase.SITE && crew.board.verdict(c) != Verdict.OK;
+        return open(c) || crew.board.template().cells().asIs(c) && !crew.board.scaffolds().containsKey(c);
     }
 
     /** The body is where it was to dig to: the cell it came for; null otherwise. */

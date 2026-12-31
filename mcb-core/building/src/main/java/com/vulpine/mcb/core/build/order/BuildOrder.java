@@ -25,6 +25,14 @@ public final class BuildOrder {
     private BuildOrder() {}
 
     public static Pool pool(Plan plan) {
+        return pool(plan, false);
+    }
+
+    /**
+     * {@code wide}: ground to be tilled or trodden holds back what goes on top of it only. The base dome has 2,754 blocks of
+     * garden path: with the places behind them one bot had a shovel and nine stood by (simulator, December 30).
+     */
+    public static Pool pool(Plan plan, boolean wide) {
         List<BuildTask> tasks = new ArrayList<>();
         LinkedHashMap<String, Integer> needs = new LinkedHashMap<>();
         for (int r = 0; r < plan.breaks().size(); r++) {
@@ -32,6 +40,7 @@ public final class BuildOrder {
             tasks.add(new BuildTask(Kind.BREAK, b.cell(), null, null, Map.of(), null, false, r, false, false, false, false));
         }
         List<UseCell> prep = plan.uses().stream().filter(u -> !u.toggle()).toList();
+        Set<Cell> under = new HashSet<>();
         if (plan.breaks().isEmpty() && !prep.isEmpty()) {
             for (int r = 0; r < prep.size(); r++) {
                 UseCell u = prep.get(r);
@@ -42,7 +51,8 @@ public final class BuildOrder {
                 Map<String, Integer> cost = u.item() == null ? Map.of() : Map.of(u.item(), 1);
                 tasks.add(new BuildTask(Kind.USE, u.cell(), null, u.item(), cost, null, false, r, false, false, false, false));
             }
-            return new Pool(plan.version(), tasks, needs, false);
+            if (!wide) return new Pool(plan.version(), tasks, needs, false);
+            for (UseCell u : prep) under.add(u.cell());
         }
         // a foothold the build has closed in keeps no door from being set: nobody may ever get it out
         if (plan.breaks().stream().allMatch(BreakCell::sealedFoothold)) {
@@ -58,6 +68,7 @@ public final class BuildOrder {
         for (int n = 0; n < places.openCount(); n++) {
             int r = places.openRank(n);
             PlaceCell c = places.get(r);
+            if (!under.isEmpty() && under.contains(c.cell().offset(0, -1, 0))) continue;
             tasks.add(new BuildTask(Kind.PLACE, c.cell(), c.state(), c.item().item(), c.cost(), c.zone(),
                 c.status() == PlaceStatus.ABOVE_LAYER, r, c.structure(), c.detail(), c.door(), false));
         }

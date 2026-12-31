@@ -3,7 +3,9 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What a walk on a wide site is worth: the blocks it leads to against the ticks it takes, so that a body does not cross
@@ -71,6 +73,11 @@ final class Trips {
         return y < front - 2 * FLOOR;
     }
 
+    /** It is not on the floors the crew is at: left over below them, or a column that has run ahead of them, which opens nothing up there yet. */
+    static boolean aside(int y, int front) {
+        return leftOver(y, front) || y > front + 2 * FLOOR;
+    }
+
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
     static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front) {
         double way = Double.MAX_VALUE;
@@ -81,7 +88,7 @@ final class Trips {
             way = w;
             next = t.cell();
         }
-        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, leftOver(next.y(), front));
+        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, aside(next.y(), front));
     }
 
     /**
@@ -93,6 +100,18 @@ final class Trips {
         int n = Math.min(blocks, MOST);
         double opens = leftOver ? 0 : Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
         return (held ? 0.5 : 1) * (BLOCK * (n + opens) + (leftOver ? 0 : LAYER)) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
+    }
+
+    /** A round of the boxes comes first when it brings this much more a tick than the walk. */
+    private static final double MUCH_MORE = 2;
+
+    /**
+     * The boxes come before a walk of {@code way} for the {@code blocks} the body carries for a zone. It did all it carried something for first,
+     * and ten bots with 150 such blocks each, one here and one there, a hundred steps apart, placed 20 a minute while walls of glass waited for
+     * one visit to the boxes (live tower, December 30).
+     */
+    static boolean fetchFirst(Tour round, int blocks, double way) {
+        return round.rate() > MUCH_MORE * blocks / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * blocks + SET_OFF);
     }
 
     /** Blocks to walk to {@code to}, the stairs with it. */

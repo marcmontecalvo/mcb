@@ -426,7 +426,7 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
         whole = schematic.from_build_json(json.load(f))
     used = Counter(schem.palette[i] for i in schem.cells)
     # some of them are soil that a tree is to grow on
-    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 206312
+    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 205653
     assert schem.data == whole.data
     # the hill's own animals stay with the hill: the greenhouse's bees and the like come
     alive = Counter(e["type"] for e in schem.entities if e.get("alive"))

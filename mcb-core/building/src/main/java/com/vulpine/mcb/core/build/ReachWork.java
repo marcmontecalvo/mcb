@@ -136,7 +136,7 @@ public final class ReachWork implements WorkReach {
         return switch (t.kind()) {
             case BREAK -> Work.breakAt(t.cell());
             case USE -> t.strikes() ? Work.place(t.cell(), "minecraft:fire[age=0]") : t.bucket() && world.blocks().replaceable(world.state(t.cell()))
-                ? Work.place(t.cell(), t.leaves()) : Work.use(t.cell());
+                ? Work.place(t.cell(), t.leaves()) : t.tills() ? Work.till(t.cell()) : Work.use(t.cell());
             case PLACE, SCAFFOLD -> Work.place(t.cell(), t.state());
             // a shelf's slot is filled by a click on its own part of the front; words go on the side they are for; what a sign says is read from either
             case FILL -> t.fixture() != null ? hang(world, t.fixture()) : !t.slots().isEmpty() ? Work.fill(t.cell(), t.slots().stream().map(SlotItem::slot).toList())

@@ -93,8 +93,11 @@ final class Scout {
 
     record Edit(BuildTask task) implements Move {}
 
-    record Load(Zone zone, Map<String, Integer> want, boolean spareOnly) implements Move {
+    /** {@code from}: what to take out of which box ({@link Tour}); empty: wherever it is. */
+    record Load(Zone zone, Map<String, Integer> want, boolean spareOnly, Map<Cell, Map<String, Integer>> from) implements Move {
         Load(Zone zone, Map<String, Integer> want) { this(zone, want, false); }
+        Load(Zone zone, Map<String, Integer> want, boolean spareOnly) { this(zone, want, spareOnly, Map.of()); }
+        Load(Zone zone, Tour round) { this(zone, round.want(), false, round.from()); }
     }
 
     record Store(Map<String, Integer> give) implements Move {}
@@ -146,6 +149,8 @@ final class Scout {
             // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it
             if (LocalOrder.layerOk(work, t)) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
         }
+        Set<Cell> now = new HashSet<>();
+        if (crew.wide()) ready.values().forEach(there -> there.forEach(t -> now.add(t.cell())));
         Set<Zone> zones = new LinkedHashSet<>(work.zones().keySet());
         zones.addAll(ready.keySet());
         List<Zone> ranked = new ArrayList<>(zones);
@@ -191,10 +196,12 @@ final class Scout {
             Trip trip = trip(work, ranked, worth, score, look, missed);
             if (trip.more()) return new Planned();
             if (trip.best() != null) {
-                // the boxes have work for the floors that are going up: that comes before a few blocks left over far below
-                if (!look.marooned && Trips.leftOver(trip.best().spot().stand().y(), crew.supplies.front()) && assignment.fetchesBeside(self)) {
-                    Map<String, Integer> stock = crew.supplies.load(body, assignment, false, tick);
-                    if (!stock.isEmpty()) return new Load(loadZone(crew, ranked, feet), stock);
+                // a round of the boxes comes before a few blocks far off
+                WorkReach.Spot to = trip.best().spot();
+                if (!look.marooned) {
+                    Tour round = crew.supplies.round(body, assignment, now, tick);
+                    int there = Math.min(2 * trip.best().covers().size(), worth.getOrDefault(trip.best().zone(), List.of()).size()); // it and one like it
+                    if (!round.none() && Trips.fetchFirst(round, there, to.walk())) return new Load(loadZone(crew, ranked, feet), round);
                 }
                 if (!look.marooned && crew.lifts.plan(body, trip.best().spot().stand(), tick)) {
                     missed.over();
@@ -234,6 +241,8 @@ final class Scout {
             }
         }
         Zone loadZone = loadZone(crew, ranked, feet);
+        Tour round = crew.supplies.round(body, assignment, now, tick);
+        if (!round.none()) return new Load(loadZone, round);
         Map<String, Integer> want = crew.supplies.load(body, assignment, false, tick);
         if (!want.isEmpty()) return new Load(loadZone, want);
         if (!look.marooned) {
@@ -311,7 +320,7 @@ final class Scout {
             }
             WorkReach.Spot spot = found.walk().spot();
             double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
-                waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.leftOver(t.cell().y(), look.crew.supplies.front())));
+                waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front())));
             if (best != null && is <= most) continue;
             best = found.walk();
             most = is;
@@ -326,7 +335,7 @@ final class Scout {
     }
 
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
-        Move out = ScaffoldMoves.ledge(look, inv, far.spot().walk());
+        Move out = ScaffoldMoves.ledge(look, inv, far.spot().walk(), far.covers().size());
         if (out != null) return out;
         Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
         if (tower == null) return far;

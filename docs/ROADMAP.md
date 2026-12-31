@@ -20,7 +20,7 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 
 | Next | Issue |
 |---|---|
-| Large-house speed: on the 26.4 site three bots take 53 to 55% of the one-bot time (512 and 527 s against 966 s). The goal is a third, which needs three bots that together walk no further than one and never wait; they walk half as far again and wait an eighth of their time. The numbers and what was tried are in [DECISIONS.md](DECISIONS.md) (December 29). Open: whether to go on with this goal | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
+| Large-house speed: on the 26.4 site three bots take 53 to 57% of the one-bot time (521 s against 914 s on December 30; #58 is closed with that). The goal is a third, which needs three bots that together walk no further than one and never wait; they walk half as far again and wait an eighth of their time. The numbers and what was tried are in [DECISIONS.md](DECISIONS.md) (December 29). Open: whether to go on with this goal | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
 | Single decisions of a build crew still take up to half a second in the simulator (up to eight zones, each with its stands and their sight lines). They no longer follow each other every tick ([IMPLEMENTED.md](IMPLEMENTED.md), December 29), so a tick is late now and then | |
 | The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in, and once with another order of the zones; a meal or a fight could do the same | |
 | The last of the walls of a wide site goes slowly: thousands of roof blocks wait for a few dozen cells far apart, and bots cross the site for single ones, now and then two for the same. A body should leave a far cell to a teammate that is nearer to it | |
@@ -49,7 +49,7 @@ In order:
    ([#104](https://github.com/marcmontecalvo/mcb/issues/104)). All three start a job in 512 MB.
 4. The runs, creative with up to ten bodies (the mansion is done: ten bodies, 19:13, every block right) and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
    The dome is built without its hill (Marc, December 23: the base is the goal, plain terrain is not worth the time):
-   `dome-base-only.build.json`, 206,312 blocks, origin 14 below the top ground block, on ground at least 15 deep.
+   `dome-base-only.build.json`, 205,653 blocks, origin 14 below the top ground block, on ground at least 15 deep.
    `dome-base.build.json` still has the hill, for matching or for building it too.
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
    ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); ~~portals, fire and candles

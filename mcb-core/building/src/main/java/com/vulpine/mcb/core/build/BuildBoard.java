@@ -320,6 +320,14 @@ public final class BuildBoard implements WorldChanges {
         return cells.state(index);
     }
 
+    /** From this width on a site has parts: what goes on at one end of it is nothing to the other. */
+    private static final int WIDE = 64;
+
+    public boolean wide() {
+        Box site = template().bounds();
+        return Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) >= WIDE;
+    }
+
     /** The live verdict of a template cell; null for any other cell. */
     public Verdict verdict(Cell c) {
         int i = cells.index(c);

@@ -2097,6 +2097,9 @@ less often: on a small site now only from the eighth time on (never at all sent 
 | Three bots | 7,393 | 7,904 | 7,222 |
 | Three of one | 59% | 50% | 56% |
 
+Live the same evening, once each, all 1,227 blocks right: one bot 914 s of building, three 521 s, 57% (December 29: 966 and 527 s, 55%). #58 is closed with
+that. The details are what three bots gain least on: 235 s against 259 s.
+
 ## A full raid (December 29, #82)
 
 - **A totem comes up at low health instead of being held all the time.** The off hand has one place, and the shield is worth more while

@@ -133,4 +133,22 @@ public final class BuildRig {
         return Template.of("test", new Cell(x0, y0, z0), new Cell(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1),
             new LinkedHashMap<>(cells), data);
     }
+
+    /** The template of a build file that leaves every cell that is not among {@code cells} as it is, as one does that was cut out of its hill. */
+    public static Template sunk(Map<Cell, String> cells) {
+        Cell low = cells.keySet().stream().reduce((a, b) -> new Cell(Math.min(a.x(), b.x()), Math.min(a.y(), b.y()), Math.min(a.z(), b.z()))).orElseThrow();
+        Cell high = cells.keySet().stream().reduce((a, b) -> new Cell(Math.max(a.x(), b.x()), Math.max(a.y(), b.y()), Math.max(a.z(), b.z()))).orElseThrow();
+        int sx = high.x() - low.x() + 1, sy = high.y() - low.y() + 1, sz = high.z() - low.z() + 1;
+        java.util.List<String> palette = new java.util.ArrayList<>(java.util.List.of("minecraft:air", Template.AS_IS));
+        java.nio.ByteBuffer raw = java.nio.ByteBuffer.allocate(2 * sx * sy * sz).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int y = 0; y < sy; y++) for (int z = 0; z < sz; z++) for (int x = 0; x < sx; x++) {
+            String state = cells.getOrDefault(low.offset(x, y, z), Template.AS_IS);
+            if (!palette.contains(state)) palette.add(state);
+            raw.putShort((short) palette.indexOf(state));
+        }
+        String names = palette.stream().map(n -> "\"" + n + "\"").collect(java.util.stream.Collectors.joining(","));
+        String file = "{\"schema\":1,\"name\":\"sunk\",\"size\":[" + sx + "," + sy + "," + sz + "],\"palette\":[" + names + "],\"blocks\":\""
+            + java.util.Base64.getEncoder().encodeToString(raw.array()) + "\"}";
+        return Template.parse(file.getBytes(java.nio.charset.StandardCharsets.UTF_8), low);
+    }
 }

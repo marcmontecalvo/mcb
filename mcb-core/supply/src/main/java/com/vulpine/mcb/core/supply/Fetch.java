@@ -3,12 +3,14 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -47,6 +49,9 @@ public final class Fetch implements Task {
     /** Chests this fetch gave up on; the next fetch starts fresh (the world may have changed). */
     private final Set<Cell> skipped = new TreeSet<>();
     private final Set<Cell> noDeposit = new TreeSet<>();
+    /** The containers {@link #onlyItems} come out of. */
+    private final Set<Cell> only = new TreeSet<>();
+    private final Set<String> onlyItems = new TreeSet<>();
     private final Map<Cell, String> blocked = new TreeMap<>();
     /** The chests it could not use that hold, or may hold, what it lacked. */
     private final Set<Cell> unreachable = new TreeSet<>();
@@ -102,6 +107,20 @@ public final class Fetch implements Task {
     public Fetch avoid(Collection<Cell> cells) {
         skipped.addAll(cells);
         return this;
+    }
+
+    /** Takes {@code items} out of these containers alone, where any are named: the others are not worth the way. Things that ride along come from any. */
+    public Fetch only(Collection<Cell> cells, Collection<String> items) {
+        if (!cells.isEmpty()) {
+            only.addAll(cells);
+            onlyItems.addAll(items);
+            craftOff = true; // another box has it when these have run out
+        }
+        return this;
+    }
+
+    private int available(Cell cell, String item, long tick) {
+        return onlyItems.contains(item) && !only.contains(cell) ? 0 : ledger.available(cell, item, body.id(), tick);
     }
 
     /** Items the body needs right now: loaded before the rest. */
@@ -240,9 +259,11 @@ public final class Fetch implements Task {
             return false;
         }
         if (foodAlong && lacks) ledger.foodTopup(body).forEach((item, n) -> carry.merge(item, n, Math::max));
-        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(carry, body.inventory(), c -> ledger.ways().far(body.pose(), c),
-            ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,
-            first, keep, freeSlots, ledger.facts(), ledger::room, (cell, item) -> ledger.available(cell, item, body.id(), tick));
+        List<CrewStock.Container> boxes = ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList();
+        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : only.isEmpty() ? null
+            : TripPlan.putAway(TripPlan.over(carry, body.inventory(), keep, freeSlots, ledger.facts()), c -> ledger.ways().far(body.pose(), c), boxes, noDeposit, ledger.facts(), ledger::room);
+        if (step == null) step = TripPlan.next(carry, body.inventory(), c -> ledger.ways().far(body.pose(), c), boxes, noDeposit,
+            first, keep, freeSlots, ledger.facts(), ledger::room, (cell, item) -> available(cell, item, tick));
         if (step.end()) return endShort(target, tick);
         ops++;
         cell = step.cell();

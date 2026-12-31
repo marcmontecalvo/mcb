@@ -89,9 +89,17 @@ final class ScaffoldMoves {
 
     /** A walk shorter than this comes before a step out over the edge of a floor. */
     private static final double SHORT_WALK = 10;
+    /** A walk for no more blocks than this comes after a step out near by that lets twice as many in. */
+    private static final int FEW = 3;
 
     /** On a wide site the step out over an edge nearer than the other work, {@code walk} steps away; null when there is none. */
-    static Scout.Move ledge(Scout.Search look, Inventory inv, double walk) {
+    static Scout.Move ledge(Scout.Search look, Inventory inv, double walk, int blocks) {
+        // from under a floor two storeys high a body gets one block of it in, from its edge a row
+        if (blocks <= FEW && look.crew.wide() && !look.marooned && !look.crew.abandoned()) {
+            List<BuildTask> near = look.crew.work(look.tick).pool().tasks().stream().filter(t -> Scout.flat(look.feet, t.cell()) <= SHORT_WALK).toList();
+            Scout.Move out = look.crew.ledges.make(look.self, look.feet, near, inv, SHORT_WALK, 2 * FEW, look.tick);
+            if (out != null) return out;
+        }
         if (!look.crew.wide() || look.marooned || look.crew.abandoned() || walk < SHORT_WALK) return null;
         return look.crew.ledges.make(look.self, look.feet, look.crew.stanceless(look.tick), inv, walk / 2, look.tick);
     }
@@ -102,7 +110,10 @@ final class ScaffoldMoves {
         long tick = look.tick;
         if (crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
-        if (early) lost.removeIf(t -> crew.members().values().stream().noneMatch(b -> LocalOrder.affordable(t, b.inventory())));
+        if (early) {
+            List<Inventory> bags = crew.members().values().stream().map(b -> b.inventory()).toList(); // read once: there may be thousands of cells
+            lost.removeIf(t -> bags.stream().noneMatch(bag -> LocalOrder.affordable(t, bag)));
+        }
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         if (crew.wide()) lost.removeIf(t -> !comesFor(crew, self, look.feet, t.cell()));
         // a job that gave the house up raises only what takes its own temporary blocks down
@@ -124,7 +135,12 @@ final class ScaffoldMoves {
                 waiting.add(t);
                 continue;
             }
-            if (crew.wide() && looks++ >= LOOKS) return early ? null : new Scout.Planned();
+            if (crew.wide() && looks++ >= LOOKS) {
+                if (early) return null;
+                // each block a teammate sets makes all of them a new question: with hundreds there is no end to it, and what else there is to do has its turn too
+                if (!look.marooned && crew.scaffolding.lookOn(self)) return new Scout.Planned();
+                break;
+            }
             crew.scaffolding.look(t.cell());
             boolean made = lacksFace ? prop.plan(self, t, inv, mine, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
             if (made) return new Scout.Planned();
@@ -132,7 +148,14 @@ final class ScaffoldMoves {
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, begins(look, t), tick)) return new Scout.Planned(); // none of those came
         if (!early && !look.marooned && forTheProp(look, inv)) return new Scout.Planned();
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
-        if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
+        if (early || look.marooned || crew.abandoned()) return null; // an opening is a block put back: not for a house given up
+        if (crew.phase() == Phase.SITE) {
+            for (BuildTask t : lost) {
+                Scout.Dig in = crew.scaffolding.served(t.cell()) ? null : crew.digIns.make(self, look.feet, t, tick);
+                if (in != null) return in;
+            }
+            return null;
+        }
         // a tower came down for the one it wants: it picks the pieces up, and does not open a wall or go for a teammate's blocks instead
         if (crew.wide() && !lost.isEmpty() && crew.fallen.scaffoldsRound(look.feet, tick)) return new Scout.Idle("waiting_for_scaffolds");
         // what nothing can be put up for may be shut in by what is already built

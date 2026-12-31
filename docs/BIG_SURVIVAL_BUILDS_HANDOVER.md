@@ -4,22 +4,24 @@ The work moved off the MacBook to Caine while the tower was in the simulator.
 
 **Read the first section.** The others were written earlier that day; where they differ, the first holds.
 
-## State on the MacBook (December 30, 8:10 PM EST)
+## State on the MacBook (December 30, 11:35 PM EST)
 
-- **The tower is being built live on the MacBook**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 241,600 of 337,464
-  blocks, the front between y 120 and 137. The `--go-on` line below still holds. The world as it came from Caine is kept in
-  `runtime/backups/tower-live-3f7a64-world.zip`, the one from before the last restart in `tower-live-latest.tgz`.
-- **On main:** PR 220, 228, 233 and 234. On the branch after that: parity rows 341 to 346 (way over the stairs, whole stacks from far down,
-  the step out over the edge of a floor, two rules for wide sites kept off small ones).
-- **Pace.** 1,400 blocks a minute on lower floors, 300 to 600 now. It fell to 80 in the open halls from y 107 on until `Ledges`.
+- **The tower is being built live on the MacBook**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 264,350 of 337,464
+  blocks. The `--go-on` line below still holds. The world as it came from Caine is kept in `runtime/backups/tower-live-3f7a64-world.zip`,
+  the one from before the last restart in `tower-live-latest.tgz`; `tower-auto-0` to `-2` are copies of the last hour.
+- **What is missing there:** about 46,000 blocks of windows and trim on all floors, held back to the end on purpose, and 27,000 of structure,
+  most of it from y 148 up.
+- **On main:** PR 220, 228, 233, 234 and 235. After that: parity rows 347 to 362.
+- **Pace.** 1,400 blocks a minute on lower floors, 100 to 500 since the open halls at y 107. When it falls, look for bots that do nothing before
+  anything else: by 11:25 PM six of ten were stuck and it was down to 3 (rows 357 to 359).
 - **A restart costs some minutes of walking**, since every bot chooses its work and its trips anew: collect changes before one.
-- **What the operator replaced:** 16 deaths took some 11,000 blocks and 700 scaffolds. Full shulker boxes and scaffolding were given for them.
-- **The MacBook has to stay on power.** Its battery ran out at 7:20 PM and everything stood still for 20 minutes. `caffeinate -i -s -w <pid of the driver>`
-  keeps it awake with the lid shut.
-- **The dome in the simulator:** the hole takes 61,000 blocks of digging, so four diamond shovels a bot (an iron one is worn out after 250 blocks).
-  A live world for it needs ground at least 15 deep; the flat worlds here have 4.
-- **Next:** the rest of the tower and its `--check`; the dome in the simulator, then live on an instance of its own; one live check of issue 58's
-  large house, whose numbers are in [DECISIONS.md](DECISIONS.md).
+- **What the operator replaced:** 16 deaths took some 11,000 blocks and 700 scaffolds. Full shulker boxes, scaffolding and food were given for them.
+- **The MacBook has to stay on power.** Its battery ran out at 7:20 PM and everything stood still for 20 minutes. `caffeinate -i -s -t 43200`
+  keeps it awake with the lid shut. Not tied to the driver (`-w`): it slept again at 9:54 PM in the minute of a restart.
+- **The dome in the simulator:** the hole of some 54,000 blocks is dug to the last cell, and the base is being built, 400 blocks per 1,000 ticks. Four
+  diamond shovels a bot for the hole (an iron one is worn out after 250 blocks). A live world for it needs ground at least 15 deep; the flat
+  worlds here have 4. Lit caves of its hill are left as ground (row 354).
+- **Next:** the rest of the tower and its `--check`; the dome in the simulator to its end, then live on an instance of its own.
 
 ## State when it left Caine again (December 30, 10:38 EST)
 
@@ -97,7 +99,7 @@ The simulator's saves (`D:\mcb-wt\bb-scratch\sv2`, about 161 MB) are not needed:
 4. **Climbing.** First look, 25 to 30 blocks up: about 45% of the walking ticks go into walks that change floors (`wk.py`).
    Portals: travel is on main (PR 217). Building one belongs to the thread "Teach bots Nether travel and combat". Its calculation, not tried live: the two overworld portals at
    least 20 blocks apart sideways, two portals about 17 apart in the Nether, some 20 seconds a trip at any height, up to four portals and 40 obsidian.
-5. Finish the tower in the simulator, then the dome: simulator first, with the corrected drawing (206,312 blocks, 415 boxes, more
+5. Finish the tower in the simulator, then the dome: simulator first, with the corrected drawing (205,653 blocks, 415 boxes, more
    shovels than three a bot, ground at least 15 deep), then live.
 6. Large house: time one and three bots again, fix what is worth it, check once live, close issue 58 with the numbers. Known in the
    simulator: three bots take 54% of the time of one; 95% of the waiting is for a teammate with the last blocks of a small layer.
