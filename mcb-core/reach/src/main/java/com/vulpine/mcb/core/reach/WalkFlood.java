@@ -422,8 +422,9 @@ public final class WalkFlood {
      * from; down, over where it goes, which it gets to with its head still as high as it was.
      */
     static boolean room(ReachWorld world, Cell at, Cell node) {
-        if (bowl(name(world, node)) || !open(world, at, node) || !overTheRim(world, at, node)) return false; // no route goes into one (RoutePlanner.pit)
+        if (!open(world, at, node) || !overTheRim(world, at, node)) return false;
         double feet = feet(world, at), to = feet(world, node);
+        if (to > node.y() && bowl(name(world, node))) return false; // no route goes into one (RoutePlanner.pit)
         if (to > feet) return node.y() > at.y() || world.clear(at, feet + 1.8, to + 1.8);
         double over = Math.max(to, at.y());
         return !(feet > over) || world.clear(node, over + 1.8, feet + 1.8);

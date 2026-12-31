@@ -2510,7 +2510,10 @@ public final class RoutePlanner {
     private void ladderMoves(State state, List<Move> out) {
         Node node = state.node;
         int x = node.x, z = node.z; double y = node.y;
-        if (!integral(y)) return;
+        if (!integral(y)) {
+            if (stance(node)) intoColumn(node, out);
+            return;
+        }
         if (climbable(at(x, y, z))) {
             var up = new Node(x, y + 1, z); var down = new Node(x, y - 1, z);
             boolean platform = "minecraft:scaffolding".equals(at(x, y, z).get("block")) && standable(up);
@@ -2542,6 +2545,16 @@ public final class RoutePlanner {
             out.add(new Move(target, heightCost(dy)));
         }
     }
+    /** From a slab, a carpet or a comparator into the ladder or scaffolding beside it, whose cell begins a little under the feet. */
+    private void intoColumn(Node node, List<Move> out) {
+        double low = Math.floor(node.y);
+        for (var d : DIRECTIONS) {
+            var target = new Node(node.x + d[0], low, node.z + d[1]);
+            if (climbable(at(target.x, low, target.z)) && openOrClimb(at(target.x, low + 1, target.z))
+                    && (node.y - low <= .2 || openOrClimb(at(target.x, low + 2, target.z)))) out.add(new Move(target, heightCost(low - node.y)));
+        }
+    }
+
     /** Off the bottom of a climbable: let go and drop to the first stance or water below.
      *  Run 20261117T013535177027Z hung on a vine over a pond: with no way down the
      *  climb, every plan from there was unreachable in 3 nodes. */

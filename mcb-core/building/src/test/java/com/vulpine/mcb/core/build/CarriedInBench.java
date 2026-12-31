@@ -131,6 +131,11 @@ final class CarriedInBench {
             }
             b.job.goOn(from.progress);
         }
+        String walk = System.getProperty("bench.goto", ""); // b9:83,250,28 : that walk alone, tick by tick
+        if (!walk.isEmpty()) {
+            walked(b, walk.substring(0, 2), Cell.parse(walk.substring(3)));
+            return;
+        }
         b.start();
         // a crew that goes on remembers its boxes: unread, ten bots took all loads on trust and went by other rules than live
         if (from != null) for (Cell c : boxes) b.job.crew().ledger().stock().observe(c, b.sim.world().container(c).orElseThrow().snapshot().counts(), 0, "b0");
@@ -211,6 +216,16 @@ final class CarriedInBench {
         System.out.println("END " + b.job.status() + " " + b.job.snapshot().get("stop") + " tick " + b.sim.tick() + " done " + b.job.snapshot().get("done")
             + " of " + b.job.snapshot().get("total"));
         StageBench.left(b.job, world).entrySet().stream().limit(Integer.getInteger("bench.left", 200)).forEach(e -> System.out.println("LEFT " + e.getKey() + " " + e.getValue()));
+    }
+
+    private static void walked(SimBuild b, String id, Cell to) {
+        SimBody body = b.sim.body(id);
+        var walk = body.goTo(com.vulpine.mcb.core.body.Goal.standOn(java.util.Set.of(to)), b.job.crew().walkRules(0));
+        for (int t = 0; t < 400 && walk.status() == com.vulpine.mcb.core.body.Action.Status.RUNNING; t++) {
+            b.sim.step();
+            System.out.println("WALK " + t + " " + body.pose() + " health " + body.vitals().health());
+        }
+        System.out.println("WALK " + walk.status() + " " + walk.reason());
     }
 
     private static Cell at(SimBuild b, String id) {
