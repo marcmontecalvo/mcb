@@ -4,18 +4,22 @@ The work moved off the MacBook to Caine while the tower was in the simulator.
 
 **Read the first section.** The others were written earlier that day; where they differ, the first holds.
 
-## State on the MacBook (December 30, 14:20 EST)
+## State on the MacBook (December 30, 8:10 PM EST)
 
-- **The tower is being built live on the MacBook**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 135,800 of 337,464
-  blocks. The `--go-on` line below still holds. The world as it came from Caine is kept in `runtime/backups/tower-live-3f7a64-world.zip`.
-- **What the branch had is on main** (PR 220). The helper scripts of `scripts/bigbuild-caine/` were dropped.
-- **Pace.** 184 blocks a minute from 13:37 to 13:52, about 410 from 14:00 to 14:17. Each floor starts fast and ends slowly. What was in the way: bags full
-  of blocks for later floors (`Supplies.worthTheWay`), trips to the ground for food and rare blocks (`Haul`), and decisions that held the server for
-  up to 44 seconds (`ScaffoldMoves.LOOKS`).
-- **Five bots fell to their death between 12:36 and 13:30,** in three ways, each fixed with a test: `ClimbEndTest`, `ThinTopTest` and
-  `StepDriverTest.leansOutFromAScaffoldingColumnWithoutRunningOverItsRim`. None since 13:35. A bot that dies comes back to its crew now.
-- **The way up is decided:** scaffolding and boxes, no portals and no bubble column ([DECISIONS.md](DECISIONS.md)).
-- **Next:** the rest of the tower and its `--check`; the dome in the simulator, then live on an instance of its own; issue 58's large house.
+- **The tower is being built live on the MacBook**: instance `tower` (game port 25596), job `live-3f7a64`, ten survival bots, 241,600 of 337,464
+  blocks, the front between y 120 and 137. The `--go-on` line below still holds. The world as it came from Caine is kept in
+  `runtime/backups/tower-live-3f7a64-world.zip`, the one from before the last restart in `tower-live-latest.tgz`.
+- **On main:** PR 220, 228, 233 and 234. On the branch after that: parity rows 341 to 346 (way over the stairs, whole stacks from far down,
+  the step out over the edge of a floor, two rules for wide sites kept off small ones).
+- **Pace.** 1,400 blocks a minute on lower floors, 300 to 600 now. It fell to 80 in the open halls from y 107 on until `Ledges`.
+- **A restart costs some minutes of walking**, since every bot chooses its work and its trips anew: collect changes before one.
+- **What the operator replaced:** 16 deaths took some 11,000 blocks and 700 scaffolds. Full shulker boxes and scaffolding were given for them.
+- **The MacBook has to stay on power.** Its battery ran out at 7:20 PM and everything stood still for 20 minutes. `caffeinate -i -s -w <pid of the driver>`
+  keeps it awake with the lid shut.
+- **The dome in the simulator:** the hole takes 61,000 blocks of digging, so four diamond shovels a bot (an iron one is worn out after 250 blocks).
+  A live world for it needs ground at least 15 deep; the flat worlds here have 4.
+- **Next:** the rest of the tower and its `--check`; the dome in the simulator, then live on an instance of its own; one live check of issue 58's
+  large house, whose numbers are in [DECISIONS.md](DECISIONS.md).
 
 ## State when it left Caine again (December 30, 10:38 EST)
 
