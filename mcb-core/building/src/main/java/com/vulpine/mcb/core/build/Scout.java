@@ -327,6 +327,8 @@ final class Scout {
      * time, and the other 82 brought 148 in a tenth of it (the live tower in the simulator, December 31).
      */
     private static final double FAR = 40;
+    /** Zones it looks at for that, those of three decisions: with 200 of them open ten bots stood and thought for two thirds of the time (live tower, December 31). */
+    private static final int ENOUGH = 3 * SEARCHES;
 
     /** The walk that places most for the time it takes. A zone is looked at only while it may lead to a better one than was found. */
     private static Trip trip(Crew.Work work, List<Zone> ranked, Map<Zone, List<BuildTask>> worth, Map<Zone, Double> score, Search look, Round missed) {
@@ -339,7 +341,7 @@ final class Scout {
             if (best != null && -score.get(z) <= most * Trips.BETTER) break;
             Found known = missed.found.get(z);
             if (known == null || !mine.containsAll(known.walk().covers())) {
-                if (searches++ >= SEARCHES) return new Trip(best, best == null || best.spot().walk() > FAR);
+                if (searches++ >= SEARCHES) return new Trip(best, best == null || best.spot().walk() > FAR && missed.found.size() + missed.zones.size() < ENOUGH);
                 Ranked found = spotRanked(work, mine, z, look);
                 if (found == null) {
                     missed.zones.add(z);
