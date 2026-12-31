@@ -41,6 +41,8 @@ CARRIED = [
     {"item": "minecraft:shears", "count": 1},
 ]
 POLL_S = 0.5
+# A bot the build let go helps again after this long.
+AGAIN_S = 300
 # boxes a bot is handed at once: what else it carries takes the other slots
 BAG = 24
 # four dig 6,200 blocks: a tenth of the hole for the base dome is 5,400
@@ -98,7 +100,7 @@ class Bot:
         bridge = Bridge(self.folder / f"events-{self.name}-{self.launch}.sqlite3")
         bridge.budget = None
         bridge.synchronize()
-        bridge.lab, bridge.scoped = False, True
+        bridge.lab, bridge.scoped, bridge.gapless = False, True, False
         self.bridge = bridge
         return bridge
 
@@ -283,6 +285,27 @@ class Build:
         return self.snapshot()
 
 
+def join_again(bots, snap: dict, away: dict, now: float) -> list:
+    """The bots the build let go AGAIN_S ago, to help again; ``away`` keeps since when each is out.
+
+    A build of hours goes on round a bot that was shut in: what it stood behind is another place by then. Two of the
+    tower's ten stood idle until the next restart (December 31).
+    """
+    here = snap.get("bodies") or []
+    if snap["status"] != "RUNNING" or not here:
+        away.clear()
+        return []
+    for bot in bots:
+        if bot.bridge.body_id in here:
+            away.pop(bot.name, None)
+        else:
+            away.setdefault(bot.name, now)
+    due = [bot for bot in bots if now - away.get(bot.name, now) >= AGAIN_S]
+    for bot in due:
+        away[bot.name] = now
+    return due
+
+
 def share(snap: dict) -> float:
     state = snap["state"]
     return (state.get("done") or 0) / max(1, state.get("total") or 1)
@@ -327,12 +350,19 @@ def drive(build: Build, plan: dict, record) -> dict:
         t for t in ((args.stop_at, "stop"), (args.kill_at, "kill")) if t[0] is not None
     ]
     told = 0.0
+    away = {}
     while True:
         try:
             for bot in build.bots:
                 bot.beat()
             snap = build.snapshot()
             build.hand_out()
+            for bot in join_again(build.bots, snap, away, time.monotonic()):
+                jobs_client.join_job(bot.bridge, build.job, bot.bridge.body_id)
+                print(
+                    f"{bot.name} was let go ({snap['state'].get('stall_reason')}) and joins again",
+                    flush=True,
+                )
         except (*GONE, jobs_client.JobError) as error:
             print(f"the server is gone: {error}", flush=True)
             for bot in build.bots:

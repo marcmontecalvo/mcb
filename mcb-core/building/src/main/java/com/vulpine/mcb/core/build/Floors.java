@@ -57,9 +57,11 @@ final class Floors {
      *
      * @param at    the bodies and where they stand
      * @param ready how much can be done at each height
+     * @param all   how much is left there, what waits for something else too: by this the floors are shared out at first, or one body went up
+     *              to the floors under the roof, where a block put in lets the next one in, and nine went about below for the last ones
      * @param every ticks from one look for bodies with little left to the next
      */
-    boolean update(Map<String, Cell> at, NavigableMap<Integer, Integer> ready, long tick, long every) {
+    boolean update(Map<String, Cell> at, NavigableMap<Integer, Integer> ready, NavigableMap<Integer, Integer> all, long tick, long every) {
         int total = ready.values().stream().mapToInt(Integer::intValue).sum();
         double floors = at.isEmpty() || total < WORTH * at.size() ? 0 : middle(ready, total) / (double) STOREY / at.size();
         if (floors < (shared() ? TO : FROM)) {
@@ -68,7 +70,7 @@ final class Floors {
             return was;
         }
         if (!shared()) {
-            NavigableMap<Integer, String> cut = cut(at, ready, total);
+            NavigableMap<Integer, String> cut = cut(at, all, all.values().stream().mapToInt(Integer::intValue).sum());
             since = tick;
             if (cut.equals(from)) return false;
             from = cut;

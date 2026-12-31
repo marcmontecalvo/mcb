@@ -204,6 +204,23 @@ final class Supplies {
         return floors.shared() ? id.equals(floors.owner(c.y())) : !Trips.leftOver(c.y(), front());
     }
 
+    /** Until when a body does what it can on the floors of the others: on its own there was nothing left for it. */
+    private final Map<String, Long> abroad = new HashMap<>();
+    private static final int ABROAD = 400;
+
+    boolean home(String id, Cell c) {
+        return id.equals(floors.owner(c.y()));
+    }
+
+    /** The body keeps to its own floors, where some of these cells are. */
+    boolean atHome(String id, Set<Cell> ready) {
+        return floors.shared() && !abroad.containsKey(id) && ready.stream().anyMatch(c -> home(id, c));
+    }
+
+    void abroad(String id, long tick) {
+        abroad.put(id, tick + ABROAD);
+    }
+
     /** Whose part the cell is in, or null. */
     String owner(Cell c) {
         return crew.parts.owner(c, floors.shared() ? floors.owner(c.y()) : regions.owner(Column.of(c)), live);
@@ -254,7 +271,7 @@ final class Supplies {
     }
 
     private Crew.Work readyOf;
-    private NavigableMap<Integer, Integer> ready = new TreeMap<>();
+    private NavigableMap<Integer, Integer> ready = new TreeMap<>(), all = new TreeMap<>();
 
     /** How much can go in now at each height. */
     private NavigableMap<Integer, Integer> ready(Crew.Work work) {
@@ -262,11 +279,14 @@ final class Supplies {
         readyOf = work;
         ready = new TreeMap<>();
         for (BuildTask t : work.pool().tasks()) if (!t.reachOnly()) ready.merge(t.cell().y(), 1, Integer::sum);
+        all = new TreeMap<>();
+        for (PlaceCell p : work.plan().places()) all.merge(p.cell().y(), 1, Integer::sum);
         return ready;
     }
 
     /** Who pays for which cell, worked out again when anything it depends on changed. */
     Assignment assignment(Crew.Work work, long tick) {
+        abroad.values().removeIf(until -> until <= tick);
         Map<String, Cell> at = new LinkedHashMap<>();
         Map<String, Map<String, Integer>> purses = new LinkedHashMap<>();
         crew.members().forEach((id, b) -> {
@@ -276,7 +296,7 @@ final class Supplies {
         });
         boolean cut = crew.wide() && crew.phase() == Phase.STRUCTURE ? regions.update(at, now(work), crew.phase(), tick, CUT_AGAIN)
             : regions.update(at, work.left(), crew.phase(), tick);
-        if (crew.wide()) cut |= floors.update(at, crew.phase() == Phase.STRUCTURE || crew.phase() == Phase.DETAILS ? ready(work) : new TreeMap<>(), tick, CUT_AGAIN);
+        if (crew.wide()) cut |= floors.update(at, crew.phase() == Phase.STRUCTURE || crew.phase() == Phase.DETAILS ? ready(work) : new TreeMap<>(), all, tick, CUT_AGAIN);
         Map<String, Integer> stored = crew.ledger().stored();
         if (work != assigned || !crew.parts.wishes().equals(wishes)) {
             wishes = crew.parts.wishes();

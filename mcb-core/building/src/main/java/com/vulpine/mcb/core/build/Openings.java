@@ -91,7 +91,13 @@ final class Openings {
 
     /** Nothing goes on near the cell that this would disturb, and nothing else is left to do there. */
     boolean quiet(BuildTask t, long tick) {
-        return room(t.cell()) && quiet(crew.work(tick).pool(), crew.board, t.structure(), c -> !crew.wide() || near(c, t.cell()));
+        return room(t.cell()) && quietAt(t, tick);
+    }
+
+    /** On a wide site there is always something else near by: what counts is that nothing changes at the cell itself, such as a neighbour still to come. */
+    private boolean quietAt(BuildTask t, long tick) {
+        return quiet(crew.work(tick).pool(), crew.board, t.structure(),
+            c -> !crew.wide() || c.distanceSquared(t.cell()) <= 1 && !c.equals(t.cell()) && !crew.deferrals.stanceless(c, tick));
     }
 
     /** The task to take it out; none once it is out. */
@@ -198,8 +204,9 @@ final class Openings {
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
         if (!opens || inReach.contains(t.cell()) || !room(t.cell())) return false;
-        if (crew.scaffolding.pending(t.cell(), crew.members().keySet())) return false;
-        if (!quiet(crew.work(tick).pool(), crew.board, t.structure(), c -> !crew.wide() || near(c, t.cell()))) return false;
+        // on a wide site those on other floors never look for a tower for it
+        if (crew.scaffolding.pending(t.cell(), crew.wide() ? Set.of(self) : crew.members().keySet())) return false;
+        if (!quietAt(t, tick)) return false;
         if (!asked.computeIfAbsent(t.cell(), k -> new HashSet<>()).add(self)) return false;
         Way way = way(self, feet, t, inv, tick);
         if (way == null) return false;
@@ -233,12 +240,21 @@ final class Openings {
         if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
-        if (!States.isStructure(state) || States.isGlazing(state) || States.FLUIDS.contains(s.name())
+        boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state);
+        if (!plain || States.FLUIDS.contains(s.name())
             || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
         if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block
         if (crew.ledger().containers().stream().anyMatch(c -> c.cell().equals(n))) return false;
         Map<String, Integer> cost = Materials.cost(state, facts);
         return cost.size() == 1 && cost.values().iterator().next() == 1 && returned(s.name(), cost.keySet().iterator().next());
+    }
+
+    /**
+     * Glass that is a whole block, no pane: broken it is gone, so there has to be more of it than the build takes ({@link #returned}). Three
+     * thousand blocks of a tower's outer glass were left behind the inner ones, where nothing else leads to them (live, December 31).
+     */
+    private static boolean block(String name) {
+        return name.endsWith("glass");
     }
 
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */

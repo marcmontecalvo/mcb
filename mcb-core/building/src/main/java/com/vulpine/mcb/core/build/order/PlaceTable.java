@@ -6,6 +6,8 @@ import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.tend.RailBed;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -122,6 +124,7 @@ final class PlaceTable {
         }
         paneDecor = new int[panes.length][];
         for (int p = 0; p < panes.length; p++) paneDecor[p] = decorRound(cell[panes[p]], decor);
+        if (board.wide()) for (int p = 0; p < panes.length; p++) for (int r : outside(board, cell[panes[p]])) paneDecor[p] = append(paneDecor[p], r);
 
         support = new GivenUp.Support[size];
         first = new int[size];
@@ -210,6 +213,30 @@ final class PlaceTable {
     }
 
     /** The rows of the details beside a pane, ascending. */
+    /**
+     * The rows of what stands before the pane on the outside of the build, nothing but air after it: once the pane is in nobody gets to that any
+     * more. The live tower had 3,000 blocks of its outer glass left out so, each worth a pane taken out again (December 31).
+     */
+    private int[] outside(BuildBoard board, Cell pane) {
+        Map<Cell, String> cells = board.template().cells();
+        Box all = board.template().bounds();
+        int[] out = NONE;
+        for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            Cell before = pane.offset(d[0], 0, d[1]), behind = pane.offset(-d[0], 0, -d[1]);
+            if (solid(cells, behind) || !solid(cells, before)) continue;
+            boolean open = true;
+            for (Cell c = before.offset(d[0], 0, d[1]); open && all.contains(c); c = c.offset(d[0], 0, d[1])) open = !solid(cells, c);
+            int row = open ? row(board, before) : -1;
+            if (row >= 0) out = append(out, row);
+        }
+        return out;
+    }
+
+    private static boolean solid(Map<Cell, String> cells, Cell c) {
+        String s = cells.get(c);
+        return s != null && !BlockState.isAir(s);
+    }
+
     private int[] decorRound(Cell pane, Map<Column, int[]> decor) {
         int far = (int) Zones.WORK_REACH;
         IntStream.Builder out = IntStream.builder();
