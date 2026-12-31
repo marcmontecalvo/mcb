@@ -50,10 +50,12 @@ final class Openings {
     }
 
     /** A way to open a cell: the block, the scaffolding that takes and how far or how much that is. */
-    private record Way(Cell block, List<Cell> scaffolding, double cost) {}
+    private record Way(Cut cut, List<Cell> scaffolding, double cost) {}
 
     /** Any walk is shorter than putting up scaffolding. */
     private static final double SCAFFOLDING = 1000;
+    /** Ways round a corner that one look puts scaffolding up for: each takes a search. */
+    private static final int CORNERS = 8;
     /** A block this close to a target decides what reaches it. */
     private static final int NEAR = 4;
     /** On a wide site what goes on further than this many blocks off is another part's. */
@@ -363,7 +365,7 @@ final class Openings {
         if (!way.scaffolding().isEmpty()
             && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t, way.scaffolding()), tick)) return false;
         crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
-        all.add(new Opening(t.cell(), way.block(), null, t.kind() == BuildTask.Kind.FILL));
+        all.add(new Opening(t.cell(), way.cut().block(), way.cut().lid(), t.kind() == BuildTask.Kind.FILL));
         version++;
         return true;
     }
@@ -386,7 +388,41 @@ final class Openings {
             Cell block = behind(t.cell(), d), lid = block.offset(d[0], d[1], d[2]);
             if (removable(lid)) offer(out, new Cut(block, lid), t, tick);
         }
+        for (Cut cut : corners(t)) if (!out.contains(cut)) offer(out, cut, t, tick);
         return out;
+    }
+
+    /**
+     * Two blocks out round a corner: the one beside the cell, or beside a missing one next to it, and any that covers that one and is open to the
+     * outside. The foot of a wall inside a floor two blocks thick is got at through the floor in front of it, and through nothing else.
+     */
+    private List<Cut> corners(BuildTask t) {
+        Set<Cell> hollow = new java.util.LinkedHashSet<>(List.of(t.cell()));
+        for (int[] d : FACES) {
+            Cell n = t.cell().offset(d[0], d[1], d[2]);
+            if (crew.board.verdict(n) == Verdict.PLACE && BlockState.isAir(String.valueOf(crew.board.world().state(n)))) hollow.add(n);
+        }
+        Set<Cut> out = new java.util.LinkedHashSet<>();
+        for (Cell h : hollow) for (int[] d : FROM_ABOVE) {
+            Cell block = h.offset(d[0], d[1], d[2]);
+            if (hollow.contains(block) || !removable(block)) continue;
+            if (!h.equals(t.cell())) out.add(new Cut(block, null));
+            for (int[] e : FROM_ABOVE) {
+                Cell lid = block.offset(e[0], e[1], e[2]);
+                if (!hollow.contains(lid) && removable(lid) && exposed(lid)) out.add(new Cut(block, lid));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Somebody could look at a side of it. */
+    private boolean exposed(Cell c) {
+        for (int[] d : FACES) {
+            Cell n = c.offset(d[0], d[1], d[2]);
+            String state = crew.board.world().state(n);
+            if (state != null && (States.isScaffolding(state) || States.REPLACEABLE.contains(States.parse(state).name())) && crew.board.verdict(n) != Verdict.PLACE) return true;
+        }
+        return false;
     }
 
     /** The block on that side of the cell. */
@@ -458,7 +494,15 @@ final class Openings {
         Way best = null;
         for (Cell n : round(t)) {
             if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(new Cut(n, null), t)) continue;
-            Way w = way(self, feet, t, n, inv, tick);
+            Way w = way(self, feet, t, new Cut(n, null), inv, tick);
+            if (w != null && (best == null || w.cost() < best.cost())) best = w;
+        }
+        if (best != null || !crew.wide() || t.kind() != BuildTask.Kind.PLACE) return best;
+        int looks = 0;
+        for (Cut cut : corners(t)) {
+            if (tried.getOrDefault(t.cell(), Set.of()).contains(cut.block()) || !fits(cut, t)) continue;
+            if (looks++ >= CORNERS) break;
+            Way w = way(self, feet, t, cut, inv, tick);
             if (w != null && (best == null || w.cost() < best.cost())) best = w;
         }
         return best;
@@ -571,20 +615,20 @@ final class Openings {
     }
 
     /** How a body gets at both the block and, once it is out, the cell: on foot, or from scaffolding; null when it does not. */
-    private Way way(String self, Cell feet, BuildTask t, Cell n, Inventory inv, long tick) {
-        Map<Cell, String> out = Map.of(n, BlockState.AIR);
-        WorkReach opened = crew.reach().with(out);
-        BuildTask breaking = breaking(n);
+    private Way way(String self, Cell feet, BuildTask t, Cut cut, Inventory inv, long tick) {
+        WorkReach opened = crew.reach().with(cut.out()), half = cut.lid() == null ? crew.reach() : crew.reach().with(Map.of(cut.lid(), BlockState.AIR));
+        BuildTask breaking = breaking(cut.block()), first = cut.lid() == null ? breaking : breaking(cut.lid());
         Set<Cell> taken = crew.taken(self, tick);
         double walk = Double.MAX_VALUE;
         for (WorkReach.Spot s : opened.spots(feet, List.of(t), taken).spots()) walk = Math.min(walk, s.walk());
         if (walk < Double.MAX_VALUE) {
-            return crew.reach().spots(feet, List.of(breaking), taken).spots().isEmpty() ? null : new Way(n, List.of(), walk);
+            return crew.reach().spots(feet, List.of(first), taken).spots().isEmpty()
+                || cut.lid() != null && half.spots(feet, List.of(breaking), taken).spots().isEmpty() ? null : new Way(cut, List.of(), walk);
         }
-        List<Cell> cells = Scaffolder.cells(crew, t, opened, over(crew.board.world(), out), feet,
-            c -> crew.reach().check(c, breaking) == null, tick);
+        List<Cell> cells = Scaffolder.cells(crew, t, opened, over(crew.board.world(), cut.out()), feet,
+            c -> crew.reach().check(c, first) == null && (cut.lid() == null || half.check(c, breaking) == null), tick);
         if (cells.isEmpty()) return null;
-        if (Scaffolder.obtainable(crew, inv, cells.size())) return new Way(n, cells, SCAFFOLDING + cells.size());
+        if (Scaffolder.obtainable(crew, inv, cells.size())) return new Way(cut, cells, SCAFFOLDING + cells.size());
         Scaffolder.lacks(crew, cells.size());
         return null;
     }

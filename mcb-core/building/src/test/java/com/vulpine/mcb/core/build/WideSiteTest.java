@@ -954,6 +954,43 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /** A box that lies on its side with nothing behind it goes in against a block that is taken away again: four stayed out on the tower (live, December 31). */
+    @Test
+    void aBoxOnItsSideGoesInAgainstABlockThatComesOutAgain() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String box = "minecraft:white_shulker_box[facing=east]";
+        Cell target = new Cell(-39, 66, 8);
+        cells.put(target.offset(0, -1, 0), "minecraft:gray_concrete");
+        cells.forEach(w::set);
+        cells.put(target, box);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-36, 65, 6), Map.of("minecraft:white_shulker_box", 1, "minecraft:dirt", 8, ScaffoldPlans.ITEM, 8));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertEquals("minecraft:air", w.state(target.offset(-1, 0, 0)));
+    }
+
+    /** The foot of a wall stands in a floor three blocks thick: it goes in through two blocks of the floor in front of it, round the corner (live tower, December 31). */
+    @Test
+    void theFootOfAWallGoesInThroughTheFloorInFrontOfIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", under = "minecraft:white_concrete", wall = "minecraft:gray_concrete";
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) for (int y = 65; y <= 67; y++) cells.put(new Cell(x, y, z), x == -40 ? wall : y == 67 ? floor : under);
+        for (int y = 68; y <= 72; y++) for (int z = 4; z <= 14; z++) cells.put(new Cell(-40, y, z), wall);
+        Cell missing = new Cell(-40, 66, 9);
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 68, 6), Map.of(floor, 4, under, 4, wall, 4, ScaffoldPlans.ITEM, 16, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
     @Test
     void aChainGoesOnAGrindstone() {

@@ -53,6 +53,9 @@ public final class ClickFace {
             String facing = s.property("facing");
             String made = faceAxis.equals("y") ? "down" : OPPOSITE.get(face);
             if (facing != null && !facing.equals(made)) return false;
+        } else if (name.endsWith("shulker_box") || name.equals("end_rod") || name.endsWith("lightning_rod")) {
+            String facing = s.property("facing"); // it points away from the block it is clicked on
+            if (facing != null && !facing.equals(face)) return false;
         }
         String axis = s.property("axis");
         return !("x".equals(axis) || "y".equals(axis) || "z".equals(axis)) || faceAxis.equals(axis);
