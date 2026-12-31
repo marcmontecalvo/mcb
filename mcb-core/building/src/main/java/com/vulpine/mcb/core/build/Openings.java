@@ -33,8 +33,8 @@ import java.util.function.Predicate;
  */
 final class Openings {
     /**
-     * The cell it is for and the block that is out, or coming out; {@code lid}: the block on that one, which comes out before it and goes back after
-     * it, or null; {@code filling}: the cell is a container to put items into.
+     * The cell it is for and the block that is out, or coming out; {@code lid}: the block on or behind that one, which comes out before it and goes
+     * back after it, or null; {@code filling}: the cell is a container to put items into.
      */
     private record Opening(Cell target, Cell block, Cell lid, boolean filling) {
         List<Cell> blocks() {
@@ -42,7 +42,7 @@ final class Openings {
         }
     }
 
-    /** What could come out for a cell: the block, and the one on it ({@code lid}) or null. */
+    /** What could come out for a cell: the block, and the one on it or behind it as seen from the cell ({@code lid}), or null. */
     record Cut(Cell block, Cell lid) {
         private Map<Cell, String> out() {
             return lid == null ? Map.of(block, BlockState.AIR) : Map.of(block, BlockState.AIR, lid, BlockState.AIR);
@@ -356,10 +356,17 @@ final class Openings {
     List<Cut> shutters(BuildTask t, long tick) {
         if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || !quietAt(t, tick)) return List.of();
         List<Cut> out = new ArrayList<>();
-        for (int[] d : FROM_ABOVE) offer(out, new Cut(d[1] > 0 ? over(t.cell()) : t.cell().offset(d[0], d[1], d[2]), null), t, tick);
-        Cell over = over(t.cell()), on = over.offset(0, 1, 0);
-        if (removable(on)) offer(out, new Cut(over, on), t, tick);
+        for (int[] d : FROM_ABOVE) offer(out, new Cut(behind(t.cell(), d), null), t, tick);
+        for (int[] d : FROM_ABOVE) {
+            Cell block = behind(t.cell(), d), lid = block.offset(d[0], d[1], d[2]);
+            if (removable(lid)) offer(out, new Cut(block, lid), t, tick);
+        }
         return out;
+    }
+
+    /** The block on that side of the cell. */
+    private Cell behind(Cell c, int[] d) {
+        return d[1] > 0 ? over(c) : c.offset(d[0], d[1], d[2]);
     }
 
     private void offer(List<Cut> out, Cut cut, BuildTask t, long tick) {

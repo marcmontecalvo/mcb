@@ -821,6 +821,28 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
     }
 
+    /** Behind the outer glass and the inner glass a third layer lines a shaft that nobody gets into: 60 blocks of the tower (live, December 31). */
+    @Test
+    void aBlockBehindTwoLayersOfGlassGoesInThroughBoth() {
+        String outer = "minecraft:cyan_stained_glass", inner = "minecraft:black_stained_glass", third = "minecraft:white_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -36; x++) for (int y = 65; y <= 69; y++) {
+            cells.put(new Cell(x, y, 5), outer);
+            cells.put(new Cell(x, y, 6), inner);
+            cells.put(new Cell(x, y, 7), third);
+            for (int z = 8; z <= 10; z++) cells.put(new Cell(x, y, z), z == 8 && x == -39 && y < 69 ? "minecraft:air" : OBSIDIAN); // the shaft
+        }
+        Cell missing = new Cell(-39, 66, 7), far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!c.equals(missing) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of(outer, 4, inner, 4, third, 4, STONE, 4));
+        b.start();
+        b.run(j -> STONE.equals(w.state(far)), 4000);
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
+    }
+
     @Test
     void theFloorUnderATeammateIsNotOpened() {
         SimWorld w = field(70);
