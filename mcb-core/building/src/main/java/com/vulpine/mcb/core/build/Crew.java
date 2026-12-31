@@ -325,7 +325,7 @@ final class Crew {
         if (wide()) ctx.ledger().ways(new BoxWays(this));
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
-            .stream().filter(i -> uses.contains(i) || PulseWork.gives(i)).toList());
+            .stream().filter(i -> (uses.contains(i) || PulseWork.gives(i)) && !plenty(i)).toList());
         fallen.onItsFloor(() -> wide() && phase == Phase.STRUCTURE);
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
@@ -642,6 +642,23 @@ final class Crew {
     /** Another running job owns the cell. */
     boolean ownedByOther(Cell c) {
         return others.test(c);
+    }
+
+    /** Blocks dug until it is counted again whether there is ground enough: the count goes over all that is still to be built. */
+    private static final int COUNTED = 400;
+    /** Of each kind so many a body are over what the drawing takes: it climbs on them, and fills with them what it had to dig besides. */
+    private static final int OVER = 128;
+    private final Map<String, Boolean> plenty = new HashMap<>();
+    private int asked;
+
+    /**
+     * Ground dug on a wide site that the crew has enough of without: it stays where it falls. Of the 54,000 blocks of the hole for the base dome
+     * the build needs 10,000 dirt, which its boxes hold; ten bots went after each piece, and dug for a quarter of their time (live, December 31).
+     */
+    private boolean plenty(String item) {
+        if (!wide() || !SiteRules.FILLERS.contains(item)) return false;
+        if (++asked % COUNTED == 0) plenty.clear();
+        return plenty.computeIfAbsent(item, i -> spare(i) >= OVER * members.size());
     }
 
     /** How many of the item the job has beyond what it still has to place. */

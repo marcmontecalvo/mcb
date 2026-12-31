@@ -98,4 +98,17 @@ class FallenTest {
         assertFalse(fallen.scaffoldsRound(new Cell(50, 80, 0), 1), "two floors down");
         assertTrue(fallen.scaffoldsRound(new Cell(40, 66, 0), 1));
     }
+
+    /** Ten bots of the live dome went for a piece of each block of dirt that turned green in the hole they dug (December 31). */
+    @Test
+    void grassThatSpreadsIsNoBrokenBlock() {
+        Drop dirt = new Drop("dirt", "minecraft:dirt", 1, 1.5, 65, 0.5, true, Drop.UNKNOWN_LIFETIME);
+        Fallen all = new Fallen((x, y, z, r) -> List.of(dirt), null, state -> List.of("minecraft:dirt"));
+        all.changed(new Cell(1, 64, 0), "minecraft:dirt", "minecraft:grass_block[snowy=false]", 0);
+        all.look(0);
+        assertNull(all.claim("a", AT, 1));
+        all.changed(new Cell(1, 64, 0), "minecraft:grass_block[snowy=false]", BlockState.AIR, 1);
+        all.look(1);
+        assertEquals("dirt", all.claim("a", AT, 2).uuid(), "broken it gives one");
+    }
 }

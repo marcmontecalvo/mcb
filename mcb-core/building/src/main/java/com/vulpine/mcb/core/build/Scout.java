@@ -581,11 +581,21 @@ final class Scout {
         return null;
     }
 
+    /** Stands of a wide site's zone looked for at first. */
+    private static final int FIRST = 1;
+
     private static Ranked spotOfAll(Crew.Work work, List<BuildTask> tasks, Zone z, Search look) {
         Crew crew = look.crew;
         String self = look.self;
         Cell feet = look.feet;
         long tick = look.tick;
+        if (crew.wide()) {
+            // it walks to one of them: ten bots of the tower waited a third of their time for thoughts of a million reads each, four fifths of
+            // that for the stands after the first (December 31). Only where none of these will do are all of them looked for
+            WorkReach.Spots first = crew.reach().spots(feet, tasks, crew.taken(self, tick), FIRST);
+            Ranked best = leavable(ranked(work, first, z, look, new HashSet<>(), new HashSet<>()), look);
+            if (best != null) return best;
+        }
         Set<Cell> reached = new HashSet<>();
         Set<Cell> taken = new HashSet<>(crew.taken(self, tick));
         Set<Cell> failed = new HashSet<>();

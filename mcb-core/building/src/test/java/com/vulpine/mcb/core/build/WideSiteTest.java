@@ -509,6 +509,34 @@ class WideSiteTest {
     }
 
     /**
+     * Ten bots went after each piece of dirt of a hole of 54,000 blocks, of which the build needs 10,000 that its boxes hold: they dug for a
+     * quarter of their time (live dome, December 31).
+     */
+    @Test
+    void dugGroundOfWhichThereIsPlentyIsLeftLying() {
+        assertTrue(goesForDirt(2), "the build needs more than there is");
+        assertTrue(!goesForDirt(640));
+    }
+
+    /** Whether the piece of a block of dirt dug out of a hole is gone for while the box holds so much dirt. */
+    private static boolean goesForDirt(int stored) {
+        SimWorld w = new SimWorld().drops(SimWorld.DropMode.ENTITIES);
+        w.rest(c -> c.y() > 64 ? "minecraft:air" : c.y() > 40 ? "minecraft:dirt" : STONE);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 12; x++) for (int z = 0; z < 12; z++) for (int y = 62; y <= 64; y++) cells.put(new Cell(x, y, z), "minecraft:air");
+        for (int x = 0; x < 9; x++) cells.put(new Cell(x, 65, -4), "minecraft:dirt");
+        Cell box = new Cell(-6, 65, -6);
+        w.putContainer(box, "minecraft:chest", Map.of(STONE, 2, "minecraft:dirt", stored));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        b.add("digs", new Cell(-3, 65, 0), Map.of("minecraft:diamond_shovel", 1));
+        b.start();
+        b.run(60);
+        b.job.crew().ledger().stock().observe(box, w.container(box).orElseThrow().snapshot().counts(), 60, "digs");
+        w.set(new Cell(11, 64, 11), "minecraft:air");
+        return b.job.crew().fallen.open(b.job.now());
+    }
+
+    /**
      * A room high up without a door, its walls too hard for it: through the floor it is seven blocks down, which costs a body two hearts, and on a
      * wide site only a walk counted (two bots of the live tower stood in such a room for half an hour, December 31).
      */

@@ -78,6 +78,19 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
+    public Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int most) {
+        long t0 = System.nanoTime();
+        floods++;
+        var extra = real.world();
+        for (int i = 0; i < burden; i++) extra.state(from);
+        try {
+            return real.spots(from, tasks, taken, most);
+        } finally {
+            floodNanos += System.nanoTime() - t0;
+        }
+    }
+
+    @Override
     public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
         long t0 = System.nanoTime();
         ways++;

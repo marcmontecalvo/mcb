@@ -83,6 +83,14 @@ public interface WorkReach {
     Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken);
 
     /**
+     * The first {@code most} of them: each further stand is looked for on the world with the work of those before it done, all over again. Not
+     * complete while work is left that these do not do.
+     */
+    default Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int most) {
+        return spots(from, tasks, taken);
+    }
+
+    /**
      * A walk from {@code from} to some cell {@code out} accepts, with the {@code blocked} cells taken as
      * solid: the feet cells from {@code from} to the first such cell, or null when there is none. The
      * worker asks it before a place, so a body on a wall top does not build in the way it came up.
