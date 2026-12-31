@@ -498,8 +498,8 @@ final class Openings {
         };
         boolean stands = t.kind() == BuildTask.Kind.FILL || BlockState.isAir(in);
         if (!stands && !goesIn(t.cell(), in, out, facts)
-            || !goesIn(n, back, over(out, Map.of(t.cell(), in)), facts)
-            || lid != null && !goesIn(lid, States.placeState(crew.board.template().cells().get(lid)), over(out, Map.of(t.cell(), in, n, back)), facts)) return false;
+            || !goesIn(n, back, bare(over(out, Map.of(t.cell(), in))), facts)
+            || lid != null && !goesIn(lid, States.placeState(crew.board.template().cells().get(lid)), bare(over(out, Map.of(t.cell(), in, n, back))), facts)) return false;
         for (Cell gone : cut.out().keySet()) for (int[] d : FACES) {
             Cell m = gone.offset(d[0], d[1], d[2]);
             String state = world.state(m);
@@ -507,6 +507,17 @@ final class Openings {
             if (Gate.check(m, state, world, facts) == null && Gate.check(m, state, out, facts) != null) return false;
         }
         return true;
+    }
+
+    /**
+     * As if no scaffolding stood there: it comes down before the block goes back. Of two lamps that only go in against something under them each came
+     * out for the other, over and over (the live tower, December 31).
+     */
+    private static WorldView bare(WorldView world) {
+        return c -> {
+            String s = world.state(c);
+            return States.isScaffolding(s) ? BlockState.AIR : s;
+        };
     }
 
     private static boolean goesIn(Cell c, String state, WorldView world, BlockFacts facts) {

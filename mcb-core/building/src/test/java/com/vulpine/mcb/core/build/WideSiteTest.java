@@ -843,6 +843,29 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
     }
 
+    /** Lamps in a ceiling go in against what is under them. With a scaffold there each of two came out for the other, over and over (live, December 31). */
+    @Test
+    void aBlockThatOnlyAScaffoldHoldsIsNotTakenOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        Cell target = new Cell(-39, 69, 8), beside = target.offset(1, 0, 0);
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 11; z++) cells.put(new Cell(x, 69, z), z == 8 ? lamp : "minecraft:gray_concrete");
+        cells.forEach((c, state) -> { if (!c.equals(target)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 70, 6), Map.of("minecraft:gray_concrete", 8, "minecraft:ochre_froglight", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        for (Cell c : List.of(target, beside)) {
+            Cell under = c.offset(0, -1, 0);
+            w.set(under, "minecraft:scaffolding[bottom=true,distance=1,waterlogged=false]");
+            b.job.board().restoreScaffold(under, w.state(under), "b0");
+        }
+        BuildTask task = new BuildTask(BuildTask.Kind.PLACE, target, lamp, null, Map.of("minecraft:ochre_froglight", 1), null, false, 0, true, false, false, false);
+        List<Cell> out = b.job.crew().openings.shutters(task, 0).stream().map(Openings.Cut::block).toList();
+        assertTrue(!out.contains(beside), out.toString());
+        assertTrue(out.contains(target.offset(0, 0, 1)), "a plain block beside it goes back against the others: " + out);
+    }
+
     @Test
     void theFloorUnderATeammateIsNotOpened() {
         SimWorld w = field(70);
