@@ -239,6 +239,12 @@ final class BreakOut {
     /** The first cell of the way, out from behind the blocks, that still leads out with the blocks back. */
     private Cell exit(Way w) {
         Set<Cell> behind = BreakOuts.behind(pocket, w.blocks());
+        if (knownWays) {
+            // the way the crew knows of ends at the edge of the site, too far off to put the blocks back from: the first cell that is out will do
+            Set<Cell> shut = Set.copyOf(crew.waysOut.pockets());
+            return crew.reach().beyond(pocket, air(w.blocks()), Set.of(), LOOKED_AT * 10,
+                c -> !behind.contains(c) && !shut.contains(c) && way(Map.of(), c) != null);
+        }
         for (Cell c : w.route()) {
             if (!behind.contains(c) && way(Map.of(), c) != null) return c;
         }

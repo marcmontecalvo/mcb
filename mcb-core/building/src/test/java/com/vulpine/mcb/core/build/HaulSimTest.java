@@ -78,6 +78,82 @@ class HaulSimTest {
         assertEquals(List.of(box), crew.haul.choose(b.sim.body("a"), b.sim.tick()), String.valueOf(b.job.snapshot()));
     }
 
+    /** The stairs up to the floor that is built were in a box that was to be set down on that floor, and nobody got there (live tower, December 30). */
+    @Test
+    void aBoxIsSetDownWhereWhatIsInItIsWaitedFor() {
+        String gold = "minecraft:gold_block";
+        build();
+        Cell step = new Cell(LONG + FLOOR - GROUND - 1 - 9, GROUND + 10, 4);
+        assertTrue(cells.containsKey(step));
+        cells.put(step, gold);
+        w.set(step, "minecraft:air");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(gold, 3), facts), 1));
+        b.add("b", new Cell(LONG + 26, GROUND + 1, 8), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(BRICKS, 64), facts), 1, BRICKS, 5));
+        b.start().run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        assertTrue(crew.haul.up(b.sim.tick()));
+        assertTrue(crew.haul.here(b.sim.body("a"), b.sim.tick()), "nobody has any of it out of a box");
+        assertTrue(!crew.haul.here(b.sim.body("b"), b.sim.tick()), "bricks go in up there");
+    }
+
+    /** The floor it was on was laid with slabs, half of them still missing: no spot within twelve blocks, tried again and again (live tower, December 30). */
+    @Test
+    void whereTheFloorHasNoSpotForTwelveBlocksItLooksFurtherOff() {
+        String slab = "minecraft:birch_slab[type=bottom,waterlogged=false]";
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, s) -> {
+            if (!s.equals(BRICKS)) all.put(c, s);
+        });
+        for (int x = 0; x < 50; x++) for (int z = 0; z < DEEP; z++) all.put(new Cell(x, FLOOR + 1, z), slab);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(20, FLOOR + 1, 4), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(slab.substring(0, slab.indexOf('[')), 450), facts), 1));
+        b.start().run(j -> heights().contains(FLOOR + 1), 1_500);
+        assertTrue(heights().contains(FLOOR + 1), String.valueOf(b.job.snapshot()));
+    }
+
+    /** The whole floor was to be laid with slabs and lay half done, a finished block here and there (live tower, December 30). */
+    @Test
+    void onAFloorHalfLaidABoxStandsOnAFinishedBlock() {
+        String slab = "minecraft:birch_slab[type=bottom,waterlogged=false]", tile = "minecraft:cyan_terracotta";
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, s) -> {
+            if (!s.equals(BRICKS)) all.put(c, s);
+        });
+        for (int x = 0; x < LONG; x++) for (int z = 0; z < DEEP; z++) all.put(new Cell(x, FLOOR + 1, z), x % 6 == 0 && z == 4 ? tile : slab);
+        all.forEach((c, s) -> {
+            if (s.equals(tile)) w.set(c, s);
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(20, FLOOR + 1, 4), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of("minecraft:birch_slab", 640), facts), 1));
+        b.start().run(j -> heights().contains(FLOOR + 2), 1_500);
+        assertTrue(heights().contains(FLOOR + 2), String.valueOf(b.job.snapshot()));
+    }
+
+    /** On a ledge outside the wall a body tried for the spots inside, again and again, and never saw to it that it got in (live tower, December 30). */
+    @Test
+    void whoIsShutInGetsOutBeforeItSetsItsBoxDown() {
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, s) -> {
+            if (!s.equals(BRICKS)) all.put(c, s);
+        });
+        for (int y = 1; y <= 4; y++) for (int x = 0; x < LONG; x++) for (int z : new int[] {1, 7}) all.put(new Cell(x, FLOOR + y, z), STONE);
+        all.forEach(w::set);
+        for (int x = 0; x < LONG; x++) all.put(new Cell(x, FLOOR + 5, 4), BRICKS);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(20, FLOOR + 1, 0), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(BRICKS, 128), facts), 1, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 64));
+        b.start().run(j -> b.sim.body("a").feet().z() > 1 && b.sim.body("a").feet().z() < 7, 3_000);
+        int z = b.sim.body("a").feet().z();
+        assertTrue(z > 1 && z < 7, "still outside at " + b.sim.body("a").feet() + b.job.snapshot());
+    }
+
     private TreeSet<Integer> heights() {
         TreeSet<Integer> out = new TreeSet<>();
         for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {

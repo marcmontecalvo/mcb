@@ -27,6 +27,8 @@ import java.util.Set;
 final class Smelting {
     /** A smelt that could not be started is looked at again after this long, unless something it rests on changed. */
     static final long RETRY_TICKS = 200;
+    /** Ticks until a crew on a wide site that found nothing to smelt looks again: there something changes on every tick. */
+    static final long LOOK_AGAIN_TICKS = 100;
     /** The structure cells a job that ends with its structure has still to place for a smelt to be worth starting. */
     static final int STRUCTURE_AHEAD = 100;
     static final String COOKING = "furnace_cooking";
@@ -36,6 +38,8 @@ final class Smelting {
     private String starting;
     /** No smelt is started before this tick: the last one failed. */
     private long retryAt;
+    /** A crew on a wide site that found nothing to smelt does not look again before this tick. */
+    private long lookAt;
     /** What the last plan for each body found nothing to smelt on: it is made again when that changes. */
     private final Map<String, List<Object>> nothing = new HashMap<>();
     /** The batch each body is collecting, and why the last try at a batch failed (until it is collected). */
@@ -59,13 +63,14 @@ final class Smelting {
             collecting.put(body.id(), cooked.get().cell);
             return Optional.of(new FinishSmelt(crew.ledger(), body, cooked.get()));
         }
-        if (starting != null || tick < retryAt || crew.supplies.unopened() || !worthStarting(tick)) return Optional.empty();
+        if (starting != null || tick < retryAt || tick < lookAt || crew.supplies.unopened() || !worthStarting(tick)) return Optional.empty();
         Map<String, Integer> unbuilt = crew.work(tick).plan().unbuilt();
         List<Object> key = List.of(unbuilt, crew.ledger().stored(), furnaces().pendingOutput(), furnaces().free(tick).size());
         if (key.equals(nothing.get(body.id()))) return Optional.empty();
         Optional<SmeltPlan.Order> order = SmeltPlan.plan(crew.ledger(), body.id(), unbuilt, tick);
         if (order.isEmpty()) {
             nothing.put(body.id(), key);
+            if (crew.wide()) lookAt = tick + LOOK_AGAIN_TICKS;
             return Optional.empty();
         }
         nothing.clear();

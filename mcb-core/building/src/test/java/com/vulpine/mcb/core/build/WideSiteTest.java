@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.reach.WalkFlood;
+import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
@@ -56,6 +57,59 @@ class WideSiteTest {
             crew.waysOut.changed(c);
         }
         assertTrue(crew.waysOut.from(new Cell(0, 65, 0), Map.of()).stream().noneMatch(way.get(20)::equals));
+    }
+
+    /**
+     * From the top of a tower the only way out is at the foot of its stairs. A search that only knew the way to the side of the site looked
+     * at every floor on the way down. With the eighteenth floor in it came to its limit, no bot had a way out any more, and the server
+     * stood still for a minute over it and shut down (live tower, December 30).
+     */
+    @Test
+    void theWayOutOfATowerIsFoundFromItsTopFloor() {
+        SimWorld w = field(110);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        int floors = 14, top = 64 + 5 * floors;
+        for (int y = 69; y <= top; y += 5) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 35 || z != 35) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= top + 2; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        for (Cell from : List.of(new Cell(5, 70, 5), new Cell(36, 75, 36), new Cell(5, top + 1, 5), new Cell(60, top + 1, 40), new Cell(36, 70, 36))) {
+            List<Cell> way = crew.waysOut.from(from, Map.of());
+            assertNotNull(way, from.text());
+        }
+    }
+
+    /**
+     * Shut in on a top floor, a body asks of each block round it whether a way out opens there. Each answer looked at the whole tower again, and
+     * a decision is paid for before the next one: a bot that had walled itself in stood thinking for good (live tower, December 30).
+     */
+    @Test
+    void whichBlockToBreakHighUpInATowerIsKnownForLittle() {
+        SimWorld w = field(110);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        int floors = 10, top = 64 + 5 * floors;
+        for (int y = 69; y <= top; y += 5) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 35 || z != 35) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= top + 2; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
+        Cell feet = new Cell(10, top + 1, 10);
+        Map<Cell, String> walls = new LinkedHashMap<>();
+        for (int y = 1; y <= 4; y++) for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) walls.put(new Cell(10 + d[0], top + y, 10 + d[1]), STONE);
+        cells.putAll(walls);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        walls.forEach((c, state) -> {
+            crew.board.expect(c, state, "b0", 0);
+            w.set(c, state);
+        });
+        SimBody body = b.add("b0", feet, Map.of(STONE, 64, "minecraft:iron_pickaxe", 1));
+        b.start();
+        Egress egress = new Egress(crew);
+        long before = crew.reach().effort().reads();
+        BreakOut.Found found = BreakOut.find(crew, egress, body, egress.trap(feet), false, 0);
+        long reads = crew.reach().effort().reads() - before;
+        assertNotNull(found, "cells read: " + reads);
+        assertTrue(found.exit().distanceSquared(feet) <= 9, found.exit().text());
+        assertTrue(reads < 1_500_000, "cells read: " + reads);
     }
 
     @Test

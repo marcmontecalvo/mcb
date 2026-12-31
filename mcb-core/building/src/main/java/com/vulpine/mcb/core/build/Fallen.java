@@ -214,6 +214,14 @@ final class Fallen {
         return claimWhere(worker, from, tick, d -> canCarry.test(d.item()) && due(d, tick));
     }
 
+    /** The nearest drop round {@code at}, on whatever floor that is, as {@link #claim(String, Pose, long)}. */
+    Drop claimRound(String worker, Pose from, Cell at, long tick, Predicate<Drop> worth) {
+        return claimAny(worker, from, tick, d -> Scout.flat(at, d.cell()) <= SPILL && Math.abs(at.y() - d.cell().y()) <= SPILL && worth.test(d));
+    }
+
+    /** How far off the things of a body that died come to rest. */
+    private static final int SPILL = 8;
+
     /** It despawns within {@link #DESPAWN_MARGIN}: time enough to walk across the site, not to finish the work first. */
     boolean due(Drop drop, long tick) {
         return watch.ticksLeft(drop, tick) <= DESPAWN_MARGIN;
@@ -237,8 +245,11 @@ final class Fallen {
     private BooleanSupplier floors = () -> false;
 
     private Drop claimWhere(String worker, Pose from, long tick, Predicate<Drop> worth) {
+        return claimAny(worker, from, tick, d -> (!floors.getAsBoolean() || !Trips.far(from.cell(), d.cell())) && worth.test(d));
+    }
+
+    private Drop claimAny(String worker, Pose from, long tick, Predicate<Drop> worth) {
         Drop drop = watch.lying().stream()
-            .filter(d -> !floors.getAsBoolean() || !Trips.far(from.cell(), d.cell()))
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
             .filter(d -> !beyond.contains(d.uuid()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))

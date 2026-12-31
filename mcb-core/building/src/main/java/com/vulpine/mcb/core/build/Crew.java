@@ -123,6 +123,7 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
     final SiteWalks siteWalks;
+    final LostBags lostBags = new LostBags(this);
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;
@@ -278,7 +279,6 @@ final class Crew {
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
         this.jobId = jobId;
         this.board = board;
-        this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
         this.lifts = new Lifts(this);
         this.haul = new Haul(this);
@@ -286,6 +286,7 @@ final class Crew {
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
+        this.waysOut = new WaysOut(this);
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
@@ -761,7 +762,21 @@ final class Crew {
     }
 
     /** The current ready work, recomputed only when an input changed. */
+    /** Ticks for which those that only look whether a walk or a trip still has a purpose go by the work as it was, on a wide site. */
+    private static final int LATELY = 5;
+    /** The tick at which {@link #work} was last known to be up to date. */
+    private long workAt = Long.MIN_VALUE;
+
+    /**
+     * The work as of a moment ago. On a wide site something changes on every tick, and to go through 20,000 cells for each body
+     * that walks or fetches took a third of the server's time (live tower, December 30). Who decides asks {@link #work}.
+     */
+    Work lately(long tick) {
+        return work != null && workPhase == phase && wide() && tick >= workAt && tick - workAt < LATELY ? work : work(tick);
+    }
+
     Work work(long tick) {
+        workAt = tick;
         if (phase == Phase.SITE) {
             releaseVacated(tick);
             siteDrops.look(tick);

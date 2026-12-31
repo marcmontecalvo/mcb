@@ -120,6 +120,8 @@ final class Worker implements Route {
     private String stopReason;
     private long idleTicks;
     private Crew.Work idleWork;
+    /** The kinds of items it last had on it when it decided what to do. */
+    private Set<String> bag = Set.of();
     /** Nothing to do for this long: it goes and waits with the others at the meeting point, once until it has worked again. */
     static final int GATHER_AFTER = 100;
     private boolean gathered, toMeeting;
@@ -252,6 +254,10 @@ final class Worker implements Route {
     }
 
     /** Something is in flight (an action or a fetch). */
+    Set<String> bag() {
+        return bag;
+    }
+
     boolean busy() {
         return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || unpack != null || survey != null
             || fell != null || pickUp != null || smelt != null;
@@ -576,7 +582,7 @@ final class Worker implements Route {
         }
         if (fetch != null) {
             if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
-            crew.work(tick);
+            crew.lately(tick);
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
                 renew(tick);
@@ -606,7 +612,8 @@ final class Worker implements Route {
             case FREE -> { }
         }
         // what it was handed in boxes is set down first: until then nobody has any of it
-        if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick)) {
+        // up in the building not by one that is shut in: on a ledge outside the wall it looked for a way to a spot inside and nothing else
+        if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick) && !(crew.haul.up() && wayOut.marooned(body.pose().cell()))) {
             releaseSpot(tick);
             reached = null;
             idleWork = null;
@@ -625,6 +632,14 @@ final class Worker implements Route {
         if (!midCell) {
             // what fell is the crew's to pick up as a player would: before it despawns, in passing (decide), and
             // across the site once out of work (decideOrPickUp)
+            Drop own = crew.lostBags.next(body, tick, carries());
+            if (own != null) return startPickUp(crew.fallen, own, tick);
+            if (crew.lostBags.waits(id)) {
+                idleShareDone = false;
+                stats.state = "idle";
+                stats.task = "waiting_for_its_things";
+                return WorkerStats.Use.IDLE;
+            }
             Drop due = crew.fallen.claimDue(id, body.pose(), tick, carries());
             if (due != null) return startPickUp(crew.fallen, due, tick);
             if (crew.collectSiteDrops(tick)) {
@@ -643,6 +658,7 @@ final class Worker implements Route {
         }
         crew.moving(id, walking());
         crew.active(id, busy());
+        if (!body.inventory().counts().isEmpty()) bag = body.inventory().counts().keySet();
         return decideOrPickUp(tick);
     }
 
@@ -757,7 +773,7 @@ final class Worker implements Route {
      */
     private boolean walkPointless(long tick) {
         if (walk == null || abandoned || walk.covers().isEmpty()) return false;
-        Crew.Work work = crew.work(tick);
+        Crew.Work work = crew.lately(tick);
         for (BuildTask t : walk.covers()) {
             if (work.poolCells().contains(t.cell()) && !crew.claims().heldByOther(ClaimKey.cell(t.cell()), id, tick)
                 && !crew.deferrals.deferred(t.cell(), tick)) {
@@ -838,6 +854,9 @@ final class Worker implements Route {
         idleShareDone = false;
     }
 
+    /** Cells read for one decision that the log tells of: one of a crew of ten stands still for a second and a half to pay for it. */
+    private static final long MUCH = 3 * Pace.READS_PER_TICK;
+
     /** The next decision, once the last one is paid for ({@link Pace}); until then a body that waited goes on waiting. */
     private WorkerStats.Use decide(long tick) {
         if (stillIdle(tick)) return WorkerStats.Use.IDLE; // outOfWork stands
@@ -852,11 +871,17 @@ final class Worker implements Route {
             return WorkerStats.Use.IDLE;
         }
         long before = crew.reach().effort().reads();
+        String from = String.valueOf(stats.task);
         try {
             crew.siteWalks.at(tick);
             return crew.reach().inOneWorld(crew.siteWalks::walk, () -> decide(tick, true));
         } finally {
-            pace.spent(crew.reach().effort().reads() - before, crew.members().size(), tick);
+            long reads = crew.reach().effort().reads() - before;
+            pace.spent(reads, crew.members().size(), tick);
+            if (reads >= MUCH) {
+                crew.ctx.hub().emit(crew.jobId, "job_thought", Map.of("body", id, "reads", reads, "after", from, "then", stats.state + " " + stats.task,
+                    "shut_in", shutInNow, "feet", body.pose().cell().text()));
+            }
         }
     }
 
