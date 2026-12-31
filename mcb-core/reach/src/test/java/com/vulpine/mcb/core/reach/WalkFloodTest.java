@@ -97,6 +97,22 @@ class WalkFloodTest {
         assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(new Cell(1, 64, 0)));
     }
 
+    /** Two bots of the giant base stood on slabs, a ceiling two and a half over the floor beside: nobody walks off there, and to the crew they were free (live, December 31). */
+    @Test
+    void aHalfStepDownNeedsItsRoomOverWhereItGoes() {
+        for (int down = 0; down <= 1; down++) {
+            var w = flat();
+            for (int y = 64; y <= 65; y++) for (int[] c : new int[][] {{-1, 0}, {0, 1}, {0, -1}}) w.set(new Cell(c[0], y, c[1]), "minecraft:stone");
+            w.set(HERE, SLAB);
+            if (down == 1) w.set(new Cell(1, 63, 0), "minecraft:air");
+            Cell beside = new Cell(1, 64 - down, 0);
+            if (down == 1) w.set(new Cell(1, 62, 0), "minecraft:stone");
+            assertTrue(walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside) > 0, "under the open sky");
+            w.set(new Cell(1, 66, 0), "minecraft:stone");
+            assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside), "down " + down);
+        }
+    }
+
     @Test
     void aStepUpRisesABlockAtMost() {
         var w = flat();

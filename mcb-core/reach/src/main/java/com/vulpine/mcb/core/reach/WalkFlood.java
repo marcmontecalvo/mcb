@@ -284,8 +284,8 @@ public final class WalkFlood {
             for (int[] step : STEPS) {
                 for (int dy = 1; dy >= -maxDrop; dy--) {
                     Cell node = at.offset(step[0], dy, step[1]);
-                    if (!cost.containsKey(node) || dy > 0 && !stepsUp(world, at, node)) continue;
-                    if (dy < 0 && !falls(world, node, at.y())) break;
+                    if (!cost.containsKey(node) || dy > 0 && !stepsUp(world, at, node) || dy == 0 && !room(world, at, node)) continue;
+                    if (dy < 0 && !(falls(world, node, at.y()) && room(world, at, node))) break;
                     reach(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL), b, sofar, back, open);
                     break;
                 }
@@ -338,7 +338,7 @@ public final class WalkFlood {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
                 if (dy > 0 && !stepsUp(world, at, node) || dy == 0 && !(leaps(world, at, node) && room(world, at, node))) continue;
-                if (dy < 0 && !falls(world, node, at.y())) break;
+                if (dy < 0 && !(falls(world, node, at.y()) && room(world, at, node))) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
             }
@@ -417,10 +417,15 @@ public final class WalkFlood {
         return !HONEY.equals(name(world, at)) && !HONEY.equals(name(world, new Cell(at.x(), (int) Math.floor(feet - 0.5), at.z())));
     }
 
-    /** Up onto the floor of {@code node} in the same row, a slab say, the body needs that much more room over where it steps from. */
-    private static boolean room(ReachWorld world, Cell at, Cell node) {
-        double feet = feet(world, at), to = world.floor(node);
-        return !(to > feet) || world.clear(at, feet + 1.8, to + 1.8);
+    /**
+     * The room over the head that a step between floors of another height takes, a slab's and a full block's say: up, over where the body steps
+     * from; down, over where it goes, which it gets to with its head still as high as it was.
+     */
+    static boolean room(ReachWorld world, Cell at, Cell node) {
+        double feet = feet(world, at), to = feet(world, node);
+        if (to > feet) return node.y() > at.y() || world.clear(at, feet + 1.8, to + 1.8);
+        double over = Math.max(to, at.y());
+        return !(feet > over) || world.clear(node, over + 1.8, feet + 1.8);
     }
 
     private static String name(ReachWorld world, Cell c) {
