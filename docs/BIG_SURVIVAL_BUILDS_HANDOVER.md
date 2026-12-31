@@ -14,8 +14,8 @@ The work moved off the MacBook to Caine while the tower was in the simulator.
 - **Pace.** 1,400 blocks a minute on lower floors, 300 to 600 now. It fell to 80 in the open halls from y 107 on until `Ledges`.
 - **A restart costs some minutes of walking**, since every bot chooses its work and its trips anew: collect changes before one.
 - **What the operator replaced:** 16 deaths took some 11,000 blocks and 700 scaffolds. Full shulker boxes and scaffolding were given for them.
-- **The MacBook has to stay on power.** Its battery ran out at 7:20 PM and everything stood still for 20 minutes. `caffeinate -i -s -w <pid of the driver>`
-  keeps it awake with the lid shut.
+- **The MacBook has to stay on power.** Its battery ran out at 7:20 PM and everything stood still for 20 minutes. `caffeinate -i -s -t 43200`
+  keeps it awake with the lid shut. Not tied to the driver (`-w`): it slept again at 9:54 PM in the minute of a restart.
 - **The dome in the simulator:** the hole takes 61,000 blocks of digging, so four diamond shovels a bot (an iron one is worn out after 250 blocks).
   A live world for it needs ground at least 15 deep; the flat worlds here have 4.
 - **Next:** the rest of the tower and its `--check`; the dome in the simulator, then live on an instance of its own; one live check of issue 58's
