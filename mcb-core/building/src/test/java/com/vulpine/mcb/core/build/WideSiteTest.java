@@ -161,6 +161,98 @@ class WideSiteTest {
         assertTrue(reach.spots(feet, tasks, Set.of()).spots().stream().noneMatch(s -> s.covers().contains(tasks.getFirst())), "nothing is kept past it");
     }
 
+    /**
+     * From one floor to the next it is the way to the stairs and back. Only the difference of the two ways from outside was counted, which is
+     * nothing for two cells one over the other, and bots went from floor to floor and back for a block or two each time (live tower, December 30).
+     */
+    @Test
+    void aCellOnTheNextFloorIsAsFarOffAsTheStairs() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y : new int[] {69, 74}) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 0 || z != 0) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= 75; y++) w.set(new Cell(0, y, 0), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        crew.siteWalks.at(0);
+        Cell low = new Cell(65, 70, 60), high = new Cell(65, 75, 60);
+        assertNotNull(crew.siteWalks.way(low, high));
+        assertTrue(crew.siteWalks.walk(low, high) >= 250, "there and back: " + crew.siteWalks.walk(low, high));
+        assertTrue(crew.siteWalks.walk(low, new Cell(65, 70, 50)) <= 12, "on one floor: " + crew.siteWalks.walk(low, new Cell(65, 70, 50)));
+    }
+
+    /**
+     * A floor over an open hall: from the last row nobody sees the side the next row goes on, and a player steps out over the edge with the
+     * block under his feet. The bots put up a scaffold from the floor below for each row, one at a time (live tower, December 30). Here they
+     * have none.
+     */
+    @Test
+    void aFloorGoesOnOverNothingWithoutScaffolding() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        for (int x = 0; x < 12; x++) for (int z = 0; z < 16; z++) {
+            Cell c = new Cell(x, 80, z);
+            cells.put(c, STONE);
+            if (z < 3) w.set(c, STONE);
+        }
+        for (int i = 0; i <= 15; i++) { // the way up
+            cells.put(new Cell(-1 - i, 80 - i, 1), STONE);
+            w.set(new Cell(-1 - i, 80 - i, 1), STONE);
+        }
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(3 + 5 * i, 81, 1), Map.of(STONE, 128));
+        b.start();
+        b.run(j -> cells.keySet().stream().allMatch(c -> STONE.equals(w.state(c))), 3_000);
+        assertEquals(0, cells.keySet().stream().filter(c -> !STONE.equals(w.state(c))).count(), String.valueOf(b.job.snapshot()));
+        assertTrue(b.sim.bodies().stream().allMatch(x -> x.feet().y() == 81), "nobody fell");
+    }
+
+    /** The block it is to step out on was spent on the way there, on a step up to the floor, 14 times out of 23 (live tower, December 30). */
+    @Test
+    void theBlockToStepOutOnIsNotSpentOnTheWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        // a floor a jump and more over the one the body is on: a block on the way would get it up there
+        for (int x = 0; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 68, z), STONE);
+        for (int x = 0; x < 20; x++) cells.put(new Cell(x, 68, 4), STONE);
+        cells.forEach((c, state) -> { if (c.z() != 4 || c.y() != 68) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        SimBody body = b.add("b0", new Cell(2, 65, 6), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Cell next = new Cell(2, 68, 4);
+        BuildTask t = b.job.crew().work(b.sim.tick()).pool().tasks().stream().filter(x -> x.cell().equals(next)).findFirst().orElse(null);
+        assertNotNull(t, String.valueOf(b.job.crew().work(b.sim.tick()).pool().tasks()));
+        Scout.Dig out = b.job.crew().ledges.make("b0", body.feet(), List.of(t), body.inventory(), 24, b.sim.tick());
+        assertNotNull(out);
+        assertTrue(!out.rules().others().test(next), "there it may");
+        assertTrue(out.rules().others().test(new Cell(2, 65, 5)) && out.rules().others().test(new Cell(2, 68, 5)), "nowhere else");
+    }
+
+    /**
+     * For the next row of a floor a bot puts a scaffold up from the floor below and goes on along the row. Others came 70 blocks up for that one
+     * scaffold and went away again, since the one who was there had the row (live tower, December 30).
+     */
+    @Test
+    void nobodyComesFromAnotherFloorForATowerWhereATeammateIs() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y : new int[] {69, 79}) for (int x = 0; x < 70; x++) for (int z = 0; z < 20; z++) if (x != 0 || z != 0) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= 80; y++) w.set(new Cell(0, y, 0), ReachWork.SCAFFOLD);
+        Cell lamp = new Cell(5, 84, 5);
+        cells.put(lamp, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        Map<String, Integer> bag = Map.of(STONE, 4, ScaffoldingTest.SCAFFOLDING, 32);
+        SimBody under = b.add("under", new Cell(8, 65, 8), bag);
+        b.start();
+        assertTrue(ScaffoldMoves.comesFor(crew, "under", under.feet(), lamp), "alone it goes");
+        b.job.join(b.add("there", new Cell(40, 80, 10), bag));
+        assertTrue(!ScaffoldMoves.comesFor(crew, "under", under.feet(), lamp));
+        assertTrue(ScaffoldMoves.comesFor(crew, "there", new Cell(40, 80, 10), lamp));
+    }
+
     /** One map of the site serves every body that can walk out and in again, for a while also after a change. */
     @Test
     void theCrewSharesWhatItKnowsOfTheWalks() {

@@ -61,6 +61,18 @@ class HaulSimTest {
         assertEquals(java.util.Set.of(rare, food), java.util.Set.copyOf(b.job.crew().haul.choose(b.sim.body("a"), b.sim.tick())));
     }
 
+    /** Bots went 130 blocks down for two planks out of 231, floor after floor (live tower, December 30). */
+    @Test
+    void whoGoesFarDownForTwoPlanksBringsAStack() {
+        Map<String, Integer> stored = Map.of("planks", 231, "log", 2, "stone", 900), unbuilt = Map.of("planks", 100, "log", 90, "stone", 900, "slab", 7);
+        Map<String, Integer> want = Map.of("planks", 2, "log", 1, "stone", 40, "slab", 3);
+        Map<String, Integer> near = Map.of("stone", 64);
+        assertEquals(Map.of("planks", 64, "log", 2, "stone", 40, "slab", 3),
+            Supplies.byTheStack(want, Map.of(), near, stored, unbuilt, i -> 64, all -> true), "of the stone there is enough up there");
+        assertEquals(want, Supplies.byTheStack(want, Map.of(), near, stored, unbuilt, i -> 64, all -> all.equals(want)), "no room for more");
+        assertEquals(100, Supplies.byTheStack(Map.of("planks", 66), Map.of("planks", 60), near, stored, unbuilt, i -> 64, all -> true).get("planks"), "no more than goes in");
+    }
+
     /** What was missed on the floors below, many blocks here and there, is not where the work is (live tower, December 30: no box went up any more). */
     @Test
     void whatIsLeftBelowDoesNotKeepTheBoxesDown() {

@@ -28,6 +28,9 @@ final class SiteWalks {
     /** Cells of the map: more than all the ground and floors of a site of 170 by 140. On a site that has more, each body looks for itself. */
     private static final int MOST = 3 * Batch.FAR;
 
+    /** What is this much higher or lower is on another floor. */
+    private static final int STOREY = 3;
+
     /** A place one only gets down from (a roof, a ledge) is no wider than this: what lies further off is not on it. */
     private static final int LEDGE = 48;
 
@@ -61,7 +64,7 @@ final class SiteWalks {
     }
 
     /**
-     * The steps from {@code from} to {@code to}, at least; {@link Batch#NEVER} when no walk leads there, -1 when that is
+     * The steps from {@code from} to {@code to}, at least when they are on one floor; {@link Batch#NEVER} when no walk leads there, -1 when that is
      * not known. A body that can walk out, and from there back to where it is, gets to what one from outside gets to, and to nothing else.
      */
     int walk(Cell from, Cell to) {
@@ -75,6 +78,8 @@ final class SiteWalks {
         int there = steps.cost(to), here = steps.cost(from);
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
         if (there < 0) return within.contains(to) && (abroad || here >= 0 || flat > LEDGE) ? Batch.NEVER : -1;
+        // to another floor it is the way to the stairs and from there: two cells one over the other are as far from outside, and not near
+        if (here >= 0 && Math.abs(from.y() - to.y()) > STOREY) return Math.max(flat, steps.joined(from, to));
         return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
     }
 

@@ -87,6 +87,15 @@ final class ScaffoldMoves {
         return look.marooned || walk < LONG_WALK ? null : plan(look, inv, true, walk / 2);
     }
 
+    /** A walk shorter than this comes before a step out over the edge of a floor. */
+    private static final double SHORT_WALK = 10;
+
+    /** On a wide site the step out over an edge nearer than the other work, {@code walk} steps away; null when there is none. */
+    static Scout.Move ledge(Scout.Search look, Inventory inv, double walk) {
+        if (!look.crew.wide() || look.marooned || look.crew.abandoned() || walk < SHORT_WALK) return null;
+        return look.crew.ledges.make(look.self, look.feet, look.crew.stanceless(look.tick), inv, walk / 2, look.tick);
+    }
+
     private static Scout.Move plan(Scout.Search look, Inventory inv, boolean early, double within) {
         Crew crew = look.crew;
         String self = look.self;
@@ -95,10 +104,13 @@ final class ScaffoldMoves {
         List<BuildTask> lost = crew.stanceless(tick);
         if (early) lost.removeIf(t -> crew.members().values().stream().noneMatch(b -> LocalOrder.affordable(t, b.inventory())));
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
+        if (crew.wide()) lost.removeIf(t -> !comesFor(crew, self, look.feet, t.cell()));
         // a job that gave the house up raises only what takes its own temporary blocks down
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
         lost.sort(Comparator.comparingLong((BuildTask t) -> crew.wide() ? crew.scaffolding.lookedAt(t.cell()) : 0)
             .thenComparingDouble(t -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        Scout.Move out = look.marooned || crew.abandoned() ? null : crew.ledges.make(self, look.feet, lost, inv, within, tick);
+        if (out != null) return out;
         PropWork prop = new PropWork(crew);
         List<BuildTask> waiting = new ArrayList<>();
         int looks = 0;
@@ -169,6 +181,13 @@ final class ScaffoldMoves {
         }
         if (!made) crew.scaffolding.settle(f.cell(), look.self);
         return made;
+    }
+
+    /** On a wide site nobody comes from another floor to put up a tower for a cell while a teammate is a floor nearer to its height. */
+    static boolean comesFor(Crew crew, String self, Cell feet, Cell cell) {
+        int off = Math.abs(feet.y() - cell.y()) - Trips.FLOOR;
+        return off <= 0 || crew.members().entrySet().stream()
+            .noneMatch(m -> !m.getKey().equals(self) && Math.abs(m.getValue().pose().cell().y() - cell.y()) < off);
     }
 
     /** The cells a plan for {@code t} may begin with: any, or for a body that is shut in those it reaches from in there. */
