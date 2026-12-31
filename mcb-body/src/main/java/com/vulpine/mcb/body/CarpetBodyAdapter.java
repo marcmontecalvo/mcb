@@ -117,18 +117,14 @@ public final class CarpetBodyAdapter {
         return ServerCommand.run(server.createCommandSourceStack(), command);
     }
 
-    /**
-     * The first free height at or up to two blocks over {@code at}. A body is kept by the cell it stood in: one that stood
-     * on a garden wall, a block and a half high, came back inside the wall and could not get out
-     * (live run 20261230T144216356966Z).
-     */
+    /** {@link ComeBack#to} in this world: nothing in the way, no water or lava round the next place, and ground under it. */
     static Vec3 clear(ServerLevel level, Vec3 at) {
-        level.getChunk(BlockPos.containing(at)); // blocks of a chunk that is not loaded collide with nothing
-        for (int up = 0; up <= 32; up++) {
-            var spot = at.add(0, up / 16.0, 0);
-            if (level.noCollision(EntityTypes.PLAYER.getDimensions().makeBoundingBox(spot).deflate(1e-4))) return spot;
+        for (int dx = -16; dx <= 16; dx += 16) { // blocks of a chunk that is not loaded collide with nothing
+            for (int dz = -16; dz <= 16; dz += 16) level.getChunk(BlockPos.containing(at.add(dx, 0, dz)));
         }
-        return at;
+        var size = EntityTypes.PLAYER.getDimensions();
+        return ComeBack.to(at, spot -> level.noCollision(size.makeBoundingBox(spot).deflate(1e-4)),
+            spot -> !level.containsAnyLiquid(size.makeBoundingBox(spot)) && !level.noCollision(size.makeBoundingBox(spot.add(0, -.1, 0)).deflate(1e-4)));
     }
 
     public int spawn(boolean viaCommand) throws Exception {
