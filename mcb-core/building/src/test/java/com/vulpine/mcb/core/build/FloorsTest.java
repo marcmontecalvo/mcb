@@ -66,6 +66,32 @@ class FloorsTest {
     }
 
     @Test
+    void theOthersKeepTheirFloorsWhenOneIsDone() {
+        Floors floors = new Floors();
+        Map<String, Cell> at = bodies(70, 130, 200, 300);
+        floors.update(at, work(64, 32, 5), 0, EVERY);
+        NavigableMap<Integer, Integer> left = work(64, 32, 5);
+        for (int y = 64; y < 128; y++) left.put(y, 0);
+        for (int y = 256; y < 320; y++) left.put(y, 8);
+        left.values().removeIf(n -> n == 0);
+        assertTrue(floors.update(at, left, 700, EVERY));
+        assertEquals("b0", floors.owner(130), "the nearer half of its neighbour's rather than the most, at the top");
+        assertEquals(List.of("b1", "b2", "b2", "b3", "b3"), List.of(floors.owner(180), floors.owner(192), floors.owner(255), floors.owner(256), floors.owner(319)));
+        assertFalse(floors.update(at, left, 1400, EVERY), "that there is more on some floors than on others moves nobody");
+    }
+
+    @Test
+    void whoGoesOutForAWhileKeepsItsFloors() {
+        Floors floors = new Floors();
+        Map<String, Cell> at = bodies(70, 130, 200, 300);
+        floors.update(at, work(64, 32, 5), 0, EVERY);
+        assertFalse(floors.update(bodies(300, 200, 70, 130), work(64, 32, 5), 700, EVERY), "wherever they stand by now");
+        at.remove("b2");
+        assertFalse(floors.update(at, work(64, 32, 5), 1400, EVERY), "nor is all shared out anew while one is away");
+        assertEquals("b2", floors.owner(200));
+    }
+
+    @Test
     void inTheEndTheGroundCountsAgain() {
         Floors floors = new Floors();
         floors.update(bodies(70, 130, 200, 300), work(64, 32, 5), 0, EVERY);

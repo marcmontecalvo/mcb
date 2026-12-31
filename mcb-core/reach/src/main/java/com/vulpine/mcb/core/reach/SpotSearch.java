@@ -36,6 +36,8 @@ final class SpotSearch {
     private List<Cell> stands(SpotRequest request, Map<String, Integer> why) {
         Goal.Reach goal = request.goal();
         var out = new ArrayList<Cell>();
+        // in a hole of 60,000 blocks most of what is to be dug lies under the rest: 1,000 cells round each were asked of it
+        if (why == null && goal.purpose() == Goal.Purpose.BREAK && check.buried(goal.target())) return out;
         for (Cell stand : around(goal)) {
             String refused = goal.avoid().contains(stand) ? "avoided" : request.occupied().contains(stand) ? "occupied"
                 : !world.standable(stand) ? "unstandable" : refused(stand, goal, request.supports());

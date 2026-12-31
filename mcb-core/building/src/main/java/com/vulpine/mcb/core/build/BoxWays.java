@@ -26,7 +26,6 @@ final class BoxWays implements SupplyLedger.Ways {
 
     @Override
     public List<Cell> legs(Cell from, Cell box) {
-        if (Math.abs(from.y() - box.y()) <= WayLegs.FLOOR) return List.of();
         Cell stand = null;
         long nearest = Long.MAX_VALUE;
         for (int dx = -BESIDE; dx <= BESIDE; dx++) for (int dz = -BESIDE; dz <= BESIDE; dz++) for (int dy = -1; dy <= 1; dy++) {
@@ -37,6 +36,6 @@ final class BoxWays implements SupplyLedger.Ways {
             nearest = d;
         }
         List<Cell> way = stand == null ? null : crew.siteWalks.way(from, stand);
-        return way == null ? List.of() : WayLegs.cut(crew.reach(), way);
+        return way == null || !WayLegs.round(from, stand, way) ? List.of() : WayLegs.cut(crew.reach(), way);
     }
 }

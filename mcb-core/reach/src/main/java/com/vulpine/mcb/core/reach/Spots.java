@@ -38,7 +38,7 @@ public final class Spots {
         this.world = world;
         this.reach = reach;
         this.check = new ReachCheck(world, reach);
-        this.search = new SpotSearch(world, check);
+        this.search = new SpotSearch(world, new ReachCheck(world, reach, true)); // it asks only whether there is a point
     }
 
     /** Ranked spots, best first; empty when no known cell works. */

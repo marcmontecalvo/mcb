@@ -243,6 +243,9 @@ final class CarriedInBench {
         Map<Integer, Integer> above = new TreeMap<>();
         riders.forEach(t -> above.merge(t.cell().y(), 1, Integer::sum));
         System.out.println("POOL riders by height " + above);
+        Map<Integer, Map<String, Integer>> statuses = new TreeMap<>();
+        for (var p : work.plan().places()) statuses.computeIfAbsent(p.cell().y() / 32 * 32, k -> new TreeMap<>()).merge(p.status() + (p.glazing() ? " glass" : ""), 1, Integer::sum);
+        statuses.forEach((y, m) -> System.out.println("POOL from height " + y + " " + m));
         for (SimBody body : b.sim.bodies()) {
             List<BuildTask> mine = layer.stream().filter(t -> crew.supplies.mine(a, t, body.id())).toList();
             long can = mine.stream().filter(t -> LocalOrder.affordable(t, body.inventory())).count();

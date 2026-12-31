@@ -42,9 +42,17 @@ final class WayLegs {
         return way != null && along(reach, stand, way);
     }
 
-    /** From the start on, for a stand on another floor: the body's own search would look at all of this one first. */
+    /**
+     * The way leads to another floor, or away from the goal and round to it (out of a hall by the door at its far end): the
+     * body's own search looks at all that lies toward the goal first.
+     */
+    static boolean round(Cell from, Cell to, List<Cell> way) {
+        return Math.abs(from.y() - to.y()) > FLOOR || way.size() > 2 * steps(from, to) + 2 * LEG;
+    }
+
+    /** From the start on, for a stand the way goes {@link #round} to. */
     boolean ahead(WorkReach reach, Cell feet, Cell stand, List<Cell> known) {
-        return Math.abs(feet.y() - stand.y()) > FLOOR && known != null && along(reach, stand, known);
+        return known != null && round(feet, stand, known) && along(reach, stand, known);
     }
 
     /** The ends of the legs of {@code way}, but for the last one: where the way itself ends. */

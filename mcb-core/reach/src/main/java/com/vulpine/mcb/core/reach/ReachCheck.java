@@ -241,6 +241,16 @@ public final class ReachCheck {
         }
         return outside;
     }
+
+    /** Full cubes on every side: no ray from anywhere gets to the block. */
+    boolean buried(Cell target) {
+        for (Face face : FACES) {
+            var beside = world.seen(face.step(target));
+            if (beside == null || !beside.contains(Box3.FULL)) return false;
+        }
+        return true;
+    }
+
     /** How far this goal may be worked from: the caller's distance, never past the body's own reach. */
     public double reach(Goal.Reach goal) {
         return Math.min(reach, goal.distance());
