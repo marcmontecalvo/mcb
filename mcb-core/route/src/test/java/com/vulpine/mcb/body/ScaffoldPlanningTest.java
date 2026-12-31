@@ -36,6 +36,15 @@ class ScaffoldPlanningTest {
                 () -> "level walk through the scaffold corridor: " + result.route());
     }
 
+    /** From the bowl of a hopper a body steps onto its rim and jumps from there: a full block over the hopper is no wall (giant base, December 31). */
+    @Test
+    void outOfAHopperABodyGetsOntoTheBlockBeside() {
+        var world = new TestWorld(0, 4, 0, 7, 0, 2).fill("minecraft:stone", 0, 4, 0, 2, 0, 2).clear(1, 1, 1, 2, 1, 1).hopper(1, 1, 1);
+        var result = new RoutePlanner(world, new RoutePlanner.Node(1, 1.6875, 1), new RoutePlanner.Node(4, 3, 1), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertEquals("reached", result.status());
+    }
+
     /**
      * In a pit whose only way out is a scaffolding column five bots stood on the shut fence gate beside its foot, a block and a half high, and were held
      * to be nowhere: the planner opens gates, and what it opens has no top (live base, December 31).

@@ -2178,7 +2178,7 @@ public final class RoutePlanner {
                 if (waterBucket) clutch(node, d, out);
             }
             var reached = editReady ? new HashSet<Node>() : null;
-            var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, y + 1) : blockSurfaces(x + d[0], z + d[1], y);
+            var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, takeOff(node) + 1) : blockSurfaces(x + d[0], z + d[1], y);
             for (double ty : possible) {
                 var target = new Node(x + d[0], ty, z + d[1]);
                 if (shapes ? stepClear(node, target) : blockStepClear(node, target)) {
@@ -2717,6 +2717,11 @@ public final class RoutePlanner {
             if (under != null && "minecraft:honey_block".equals(under.get("block"))) return true;
         }
         return false;
+    }
+    /** How high a body stands as it jumps off: from the bowl of a hopper it steps onto the rim first. */
+    private double takeOff(Node node) {
+        var floor = cell(node.x, (int) Math.floor(node.y), node.z);
+        return floor != null && "minecraft:hopper".equals(floor.get("block")) ? Math.floor(node.y) + 1 : node.y;
     }
     private boolean stepClear(Node source, Node target) {
         if (!standable(source) || !standable(target)) return false;

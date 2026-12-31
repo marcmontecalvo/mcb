@@ -124,6 +124,11 @@ final class CarriedInBench {
                     b.sim.body(id).setPose(cell(at).x() + 0.5, cell(at).y() + 0.5, cell(at).z() + 0.5);
                 }
             });
+            // bench.pose=b1:93.5,68.5,127.5;...: exactly where a live body stood
+            for (String one : System.getProperty("bench.pose", "").split(";")) if (!one.isEmpty()) {
+                double[] at = Arrays.stream(one.substring(3).split(",")).mapToDouble(Double::parseDouble).toArray();
+                b.sim.body(one.substring(0, 2)).setPose(at[0], at[1], at[2]);
+            }
             b.job.goOn(from.progress);
         }
         b.start();

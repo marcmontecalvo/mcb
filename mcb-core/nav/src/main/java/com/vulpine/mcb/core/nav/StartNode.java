@@ -64,6 +64,9 @@ final class StartNode {
         // A sliver of a neighbouring stair's low step whose high half fills that column.
         Optional<Node> stair = nearest(pose, g, touched, 0.5);
         if (stair.isPresent()) return stair.get();
+        // The low step with something over its high half, and the middle of the body over nothing: the floor beside, half a block down.
+        Optional<Node> beneath = h - Math.floor(h) == 0.5 ? nearest(pose, g, touched, -0.5) : Optional.empty();
+        if (beneath.isPresent()) return beneath.get();
         // On the rim of a hopper, with the bowl under the centre: its floor is the stance, a step down.
         Node bowl = new Node(cx, h - HOPPER_RIM, cz);
         if (h == Math.floor(h) && standable(g, bowl)) return bowl;
