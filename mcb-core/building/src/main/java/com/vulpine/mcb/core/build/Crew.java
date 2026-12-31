@@ -127,6 +127,7 @@ final class Crew {
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;
+    final Pace.Common thinking = new Pace.Common();
     final Ledges ledges = new Ledges(this);
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
     private final LastWays lastWays = new LastWays(this);

@@ -20,12 +20,26 @@ final class Pace {
      */
     static final long GRACE = 40;
 
-    /** The tick at which all it read is paid for. */
+    /** What a crew has read, whoever did. */
+    static final class Common {
+        private double paidAt = Double.NEGATIVE_INFINITY;
+    }
+
+    private final Common crew;
+    /** The tick at which all it read is paid for out of its own share. */
     private double paidAt = Double.NEGATIVE_INFINITY;
 
-    /** It may make a decision now. */
+    Pace() {
+        this(new Common());
+    }
+
+    Pace(Common crew) {
+        this.crew = crew;
+    }
+
+    /** It may make a decision now: its own share pays for it, or, for one that comes from its work, what the others leave of theirs. */
     boolean free(boolean waiting, long tick) {
-        return paidAt <= (waiting ? tick : tick + GRACE);
+        return paidAt <= (waiting ? tick : tick + GRACE) || !waiting && crew.paidAt <= tick;
     }
 
     /** It may make its next decision at once: the job is about to end for want of one. */
@@ -36,5 +50,6 @@ final class Pace {
     /** It read {@code reads} cells for a decision, as one of a crew of {@code bodies}. */
     void spent(long reads, int bodies, long tick) {
         paidAt = Math.max(paidAt, tick) + (double) reads * Math.max(1, bodies) / READS_PER_TICK;
+        crew.paidAt = Math.max(crew.paidAt, tick) + (double) reads / READS_PER_TICK;
     }
 }

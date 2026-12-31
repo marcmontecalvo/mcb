@@ -143,7 +143,7 @@ final class Worker implements Route {
     private boolean idleShareDone;
     /** The last decision found nothing to do and waits: drops anywhere on the site are worth the walk. */
     private boolean outOfWork;
-    private final Pace pace = new Pace();
+    private final Pace pace;
     /** What it last decided may no longer hold, and it may not think again yet ({@link Pace}). */
     private boolean owesThought;
     /** The last tick on which what it does, or that it does nothing, rested on what there was to know. */
@@ -174,6 +174,7 @@ final class Worker implements Route {
         crew.shares.track(id, stats);
         this.wayOut = new WayOut(crew);
         this.shutIn = new ShutIn(crew, body);
+        this.pace = new Pace(crew.thinking);
         this.meals = new Consumables(body, crew.ledger().facts(), List.<FoodSource>of(
             (b, t) -> crew.ledger().fetchFood(b),
             crew.teammateFood()));
