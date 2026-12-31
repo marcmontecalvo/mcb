@@ -691,6 +691,37 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return true;
     }
 
+    /** So far from the middle of a cell a body comes to rest at most when it lands there, hops there or turns there. */
+    private static final double SLIDE = .4;
+
+    /**
+     * Feet at {@code y} in column (x, z) are on something so narrow that a body a little off its middle is off it, and on
+     * that side it falls deeper than it may without harm (a glass pane, a chain). A body comes there with the speed of its
+     * walk and slides on: the bots on the tower ran down the panes between two flights of stairs and fell to their death
+     * twenty-two times in two hours (live run, December 31). What is climbed is held on to.
+     */
+    public boolean slippery(int x, double y, int z) {
+        int under = (int) Math.ceil(y - 1e-6) - 1;
+        var cell = cell(x, under, z);
+        if (cell == null || scaffolding(cell) || boxes(cell).isEmpty() || climbable(new RouteMotor.Point(x, under, z))) return false;
+        for (var entry : boxes(cell)) {
+            var box = (List<?>) entry;
+            if (Math.abs(under + coordinate(box, 4) - y) < 1e-4 && coordinate(box, 0) < 1 - SLIDE && coordinate(box, 3) > SLIDE
+                    && coordinate(box, 2) < 1 - SLIDE && coordinate(box, 5) > SLIDE
+                    && coordinate(box, 3) - coordinate(box, 0) > .2 && coordinate(box, 5) - coordinate(box, 2) > .2) return false;
+        }
+        double low = y - FallDamage.SAFE_FALL - 1e-3;
+        for (double[] off : new double[][] {{SLIDE, 0}, {-SLIDE, 0}, {0, SLIDE}, {0, -SLIDE}})
+            if (highest(x + .5 + off[0], z + .5 + off[1], low, y) <= low && !wetBelow(x + .5 + off[0], z + .5 + off[1], y, low)) return true;
+        return false;
+    }
+
+    private boolean wetBelow(double x, double z, double from, double low) {
+        for (int y = (int) Math.floor(from); y >= Math.floor(low); y--)
+            if (stillWater(cell((int) Math.floor(x), y, (int) Math.floor(z)))) return true;
+        return false;
+    }
+
     /** Some part of the body here stands on a top at the height of its feet or of where it goes: it does not fall. */
     private boolean rests(double x, double z, double feet, double to) {
         double low = Math.min(feet, to) - .1;

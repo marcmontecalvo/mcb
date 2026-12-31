@@ -56,6 +56,27 @@ class ThinTopTest {
         assertEquals(false, geometry.safe(turned(pose, 1.5, 1.5), new RouteMotor.Point(1, 6, 1), 6, .6, false, 3), "not off the other side");
     }
 
+    /**
+     * Between two flights of stairs a pane stands on each step. The bots ran down those panes and slid off them, to the
+     * bottom of the tower (live tower, December 31).
+     */
+    @Test
+    void aBodyDoesNotWalkOverPanesBesideADeepHole() {
+        var world = new TestWorld(0, 6, 0, 20, 0, 2).fill("minecraft:stone", 0, 1, 13, 13, 0, 2).fill("minecraft:stone", 5, 6, 9, 9, 0, 2);
+        for (int x = 2; x <= 4; x++) world.pane(x, 14 - x, 1);
+        assertNotEquals("reached", plan(world, new RoutePlanner.Node(0, 14, 1), new RoutePlanner.Node(6, 10, 1)), "over the drop");
+        assertEquals(true, new RouteGeometry(world).slippery(3, 12, 1));
+        world.fill("minecraft:stone", 0, 6, 9, 9, 0, 2);
+        assertEquals(false, new RouteGeometry(world).slippery(3, 12, 1), "a floor two blocks down does no harm");
+        assertEquals("reached", plan(world, new RoutePlanner.Node(0, 14, 1), new RoutePlanner.Node(6, 10, 1)), "and then the panes will do");
+    }
+
+    @Test
+    void aBodyThatStandsOnAPaneBesideADeepHoleGetsOffIt() {
+        var world = new TestWorld(0, 6, 0, 12, 0, 2).fill("minecraft:stone", 0, 2, 7, 7, 0, 2).pane(3, 7, 1).pane(4, 7, 1);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(3, 8, 1), new RoutePlanner.Node(0, 8, 1)));
+    }
+
     /** Its rim is a block up and its floor lower: a jump clears it. A bot between two hoppers was held to be boxed in (the dome in the simulator, December 31). */
     @Test
     void aBodyHopsIntoAHopperAndOutOfIt() {
