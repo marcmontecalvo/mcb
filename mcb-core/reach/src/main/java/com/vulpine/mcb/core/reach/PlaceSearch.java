@@ -193,6 +193,8 @@ final class PlaceSearch {
             int run = 0;
             while (run < SCAFFOLD_SIDEWAYS && isScaffolding(sight.state(offset(target, d, run + 1)))) run++;
             for (int k = 1; k <= run; k++) out.add(new Source(offset(target, d, k), List.of(Face.UP)));
+            // the side toward the cell of any block of the run, sneaking: from the middle of a tower a body clicks on the block round its own head
+            for (int k = 2; k <= run; k++) out.add(new Source(offset(target, d, k), List.of(d.opposite())));
         }
         return out;
     }
@@ -218,7 +220,9 @@ final class PlaceSearch {
                     Sight.Clip clip = Sight.clip(sight, holding, eye, Sight.beyond(eye, point));
                     unknown |= clip.unknown();
                     Sight.Hit hit = clip.hit();
-                    if (hit == null || !hit.cell().equals(source.cell()) || hit.face() != face) continue;
+                    if (hit == null || !hit.cell().equals(source.cell())) continue;
+                    // ScaffoldingBlockItem: from inside of a block of scaffolding a click goes out the way the player looks, which is the far side
+                    if (hit.face() != (holding && hit.inside() ? face.opposite() : face)) continue;
                     if (eye.distance(hit.point()) > reach) continue;
                     visible++;
                     for (boolean sneak : sneaks) {

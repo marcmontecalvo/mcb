@@ -182,10 +182,14 @@ public final class Towers {
      * tower serves every stance within 13 blocks end to end; one block off its top replaces a second
      * tower beside it (house-large run 20261120T141244368734Z). Every cell is empty, outside the
      * template ({@code reserved}), with room above to walk out on it; the top it leaves from has the
-     * same room. The shortest that stays up, listed from the tower's side out to floor; empty if none does.
+     * same room, or with {@code midway} it is some way up a tower that goes on: a body climbs through scaffolding, and steps off it at any height. The shortest that stays up, listed from the tower's side out to floor; empty if none does.
      */
     public static List<Cell> bridgeCells(Cell floor, WorldView world, BlockFacts facts, Set<Cell> reserved,
                                          int maxLen) {
+        return bridgeCells(floor, world, facts, reserved, maxLen, false);
+    }
+
+    private static List<Cell> bridgeCells(Cell floor, WorldView world, BlockFacts facts, Set<Cell> reserved, int maxLen, boolean midway) {
         int y = floor.y();
         if (!openCell(floor, world, facts, reserved, y)) return List.of();
         Map<Cell, Cell> parent = new HashMap<>();
@@ -196,7 +200,7 @@ public final class Towers {
             for (Cell cell : frontier) {
                 for (int[] v : Dirs.FLAT) {
                     Cell n = Dirs.add(cell, v);
-                    if (States.isScaffolding(world.state(n)) && walkRoom(n, world, facts, y)
+                    if (States.isScaffolding(world.state(n)) && (walkRoom(n, world, facts, y) || midway && stepsOff(n, world, facts, y))
                         // A run `length` long out of the root stays under the fall distance.
                         && scaffoldDistance(n, world, facts) + length < ScaffoldGame.UNSTABLE) {
                         List<Cell> path = new ArrayList<>();
@@ -217,6 +221,11 @@ public final class Towers {
     /** {@link #bridgeCells} with the longest run the game allows. */
     public static List<Cell> bridgeCells(Cell floor, WorldView world, BlockFacts facts, Set<Cell> reserved) {
         return bridgeCells(floor, world, facts, reserved, ScaffoldGame.UNSTABLE - 1);
+    }
+
+    /** As the other, also from the middle of a tower that goes on past it. */
+    public static List<Cell> midwayBridge(Cell floor, WorldView world, BlockFacts facts, Set<Cell> reserved) {
+        return bridgeCells(floor, world, facts, reserved, ScaffoldGame.UNSTABLE - 1, true);
     }
 
     /**
@@ -263,6 +272,14 @@ public final class Towers {
 
     private static boolean walkRoom(Cell p, WorldView world, BlockFacts facts, int y) {
         return clear(new Cell(p.x(), y + 1, p.z()), world, facts) && clear(new Cell(p.x(), y + 2, p.z()), world, facts);
+    }
+
+    private static boolean stepsOff(Cell p, WorldView world, BlockFacts facts, int y) {
+        for (int up = 1; up <= 2; up++) {
+            Cell c = new Cell(p.x(), y + up, p.z());
+            if (!clear(c, world, facts) && !States.isScaffolding(world.state(c))) return false;
+        }
+        return true;
     }
 
     private static boolean openCell(Cell p, WorldView world, BlockFacts facts, Set<Cell> reserved, int y) {

@@ -44,7 +44,7 @@ final class Openings {
 
     /** What could come out for a cell: the block, and the one on it or behind it as seen from the cell ({@code lid}), or null. */
     record Cut(Cell block, Cell lid) {
-        private Map<Cell, String> out() {
+        Map<Cell, String> out() {
             return lid == null ? Map.of(block, BlockState.AIR) : Map.of(block, BlockState.AIR, lid, BlockState.AIR);
         }
     }
@@ -78,6 +78,9 @@ final class Openings {
     /** Until when a target is passed over: nobody walks to it and to a block of it, and the nearest such ones would be all a body ever looks at. */
     private final Map<Cell, Long> notOnFoot = new HashMap<>();
     private static final long LOOK_AGAIN = 400;
+    /** Until when nobody else sets out for a target from far off: the walk down and up a tower takes a minute or two. */
+    private final Map<Cell, Long> going = new HashMap<>();
+    private static final long ON_THE_WAY = 2400;
     /** One at a time, but on a wide site one in each part of it. */
     private final List<Opening> all = new ArrayList<>();
     /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
@@ -363,6 +366,15 @@ final class Openings {
         all.add(new Opening(t.cell(), way.block(), null, t.kind() == BuildTask.Kind.FILL));
         version++;
         return true;
+    }
+
+    void goTo(Cell target, long tick) {
+        going.put(target, tick + ON_THE_WAY);
+    }
+
+    /** Somebody is on the way there, or was and it came to nothing. */
+    boolean goneTo(Cell target, long tick) {
+        return tick < going.getOrDefault(target, 0L);
     }
 
     /** The blocks that could come out for {@code t} as things are, whoever gets to them: asked of the board alone, so it takes next to nothing. */

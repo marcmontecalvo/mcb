@@ -154,6 +154,8 @@ final class BodyBuild {
             for (Direction d : Direction.Plane.HORIZONTAL) {
                 int run = PlacementLogic.scaffoldRun(k -> level.getBlockState(pos.relative(d, k)).is(Blocks.SCAFFOLDING));
                 for (int k = 1; k <= run; k++) sources.add(new Source(pos.relative(d, k), List.of(Direction.UP)));
+                // From the middle of a tower a body clicks, sneaking, on the block round its own head, and the item goes past the run.
+                for (int k = 2; k <= run; k++) sources.add(new Source(pos.relative(d, k), List.of(d.getOpposite())));
             }
         }
         anySolid = !sources.isEmpty();
@@ -434,7 +436,8 @@ final class BodyBuild {
                 Vec3 beyond = point.add(point.subtract(eye).normalize().scale(0.05));
                 var hit = level.clip(new ClipContext(eye, beyond, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
                 if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(block)) continue;
-                if (exactFace && hit.getDirection() != face) continue;
+                // a click from inside of a block of scaffolding counts as one on the side behind the player, and goes out in front
+                if (exactFace && hit.getDirection() != (hit.isInside() ? face.getOpposite() : face)) continue;
                 if (eye.distanceTo(hit.getLocation()) > reach) continue;
                 stats[1]++;
                 out.add(hit);

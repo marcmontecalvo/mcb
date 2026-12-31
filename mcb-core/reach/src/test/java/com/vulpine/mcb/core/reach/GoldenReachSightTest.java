@@ -134,7 +134,9 @@ class GoldenReachSightTest {
             "scaffolding_item_without_the_flag", GoldenReach.ids("134,144,176,184"),
             // python's column rule wants all five eyes (centre and four 0.2 offsets) to see a side of the column
             // (a soundness margin); Java is asked about the one eye it is given, Spots checks the margin itself
-            "column_rule_needs_five_eyes", GoldenReach.ids("70,99")));
+            "column_rule_needs_five_eyes", GoldenReach.ids("70,99"),
+            // python never clicked from inside of a block of scaffolding; the item then goes out on the side the player looks to
+            "click_from_inside_a_scaffolding_tower", GoldenReach.ids("178")));
     }
 
     /** Names the reason one places_from disagreement is a known difference, or returns it unexplained. */
@@ -142,6 +144,10 @@ class GoldenReachSightTest {
                                   Verdict verdict, Vec eye, Cell target, Set<Cell> required) {
         boolean scaffold = (Boolean) c.get("scaffold");
         String state = (String) c.get("state");
+        Cell head = new Cell((int) Math.floor(eye.x()), (int) Math.floor(eye.y()), (int) Math.floor(eye.z()));
+        if (isScaffolding(wanted) && verdict.ok() && !python && scaffold && verdict.click().source().equals(head) && isScaffolding(String.valueOf(world.state(head)))) {
+            return "click_from_inside_a_scaffolding_tower";
+        }
         if (scaffold && state != null && !isScaffolding(state)) {
             // re-ask as a body holding scaffolding would
             var held = check.placeFrom(eye, target, SCAFFOLD, required);

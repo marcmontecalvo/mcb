@@ -797,6 +797,52 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /** The last block of a floor high up goes in through the floor, and there is nobody up there: fifty such blocks stayed on the tower (live, December 31). */
+    @Test
+    void aBodyAtTheOtherEndComesForTheLastBlockUnderAFloor() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete";
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 11; z++) {
+            cells.put(new Cell(x, 100, z), floor);
+            cells.put(new Cell(x, 99, z), ceiling);
+        }
+        Cell missing = new Cell(-39, 99, 7);
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-37, 100 - k, 12 + k), OBSIDIAN); // the stairs of the rest of the building
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(40, 65, -8), Map.of(ceiling, 8, floor, 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** Of a front ninety blocks up one pane behind the other is missing, and past it goes a scaffold that stands from the ground: a step out from the middle of it. */
+    @Test
+    void aBridgeGoesOutFromTheMiddleOfATower() {
+        String outer = "minecraft:cyan_stained_glass", inner = "minecraft:black_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -30; x++) for (int y = 65; y <= 104; y++) {
+            cells.put(new Cell(x, y, 5), outer);
+            cells.put(new Cell(x, y, 6), inner);
+            cells.put(new Cell(x, y, 7), OBSIDIAN);
+        }
+        Cell missing = new Cell(-36, 98, 6);
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-33, 65, 2), Map.of(outer, 4, inner, 4, ScaffoldPlans.ITEM, 6));
+        b.start();
+        for (int y = 65; y <= 104; y++) {
+            Cell c = new Cell(-33, y, 4);
+            w.set(c, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+            b.job.board().restoreScaffold(c, w.state(c), "b0");
+        }
+        b.run(j -> inner.equals(w.state(missing)) && outer.equals(w.state(missing.offset(0, 0, -1))), 12_000);
+        assertEquals(inner, w.state(missing), String.valueOf(b.job.snapshot()));
+    }
+
     /** The upper layer of a ceiling two blocks thick is in, the lower is not: the floor and that layer come out, one after the other, and go back so. */
     @Test
     void theLowerLayerOfACeilingGoesInThroughTwoBlocks() {
