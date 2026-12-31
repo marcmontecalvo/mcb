@@ -117,12 +117,17 @@ final class ScaffoldMoves {
         double within = Math.min(FRONT, walk);
         if (!crew.wide() || look.marooned || crew.abandoned() || within < SHORT_WALK) return false;
         List<BuildTask> lost = crew.stanceless(look.tick);
+        // every block that goes in has those round it looked at again, and until then a bot right over a ceiling saw nothing to do there
+        for (BuildTask t : crew.work(look.tick).pool().tasks()) if (t.kind() == BuildTask.Kind.PLACE && crew.deferrals.wasStanceless(t.cell())) lost.add(t);
         lost.removeIf(t -> t.kind() != BuildTask.Kind.PLACE || Trips.way(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         lost.sort(Comparator.comparingDouble((BuildTask t) -> Trips.way(look.feet, t.cell())).thenComparing(BuildTask::cell));
         int looks = 0;
         for (BuildTask t : lost) {
+            // of a ceiling under a floor only the row beside what stands goes in, and it is seldom the nearest: those that are out of the question are no look
+            List<Cell> blocks = crew.openings.shutters(t, look.tick);
+            if (blocks.isEmpty()) continue;
             if (looks++ >= 2 * LOOKS) return false;
-            if (crew.openings.onFoot(look.self, look.feet, t, inv, look.tick)) return true;
+            if (crew.openings.onFoot(look.self, look.feet, t, blocks, look.tick)) return true;
         }
         return false;
     }

@@ -107,6 +107,9 @@ final class Trips {
     /** With so many blocks in the bag that go in now a body has something to do for a while. */
     private static final int PLENTY = 96;
 
+    /** Over so long a walk (blocks) a round of the boxes comes first as soon as it is worth more, however much the body carries: what it carries goes in further off yet. */
+    private static final double FAR = 125;
+
     /**
      * The boxes come before a walk of {@code way} for {@code there} blocks, of {@code carried} in the bag that go in now. A body did all it carried
      * something for first, and ten bots with 150 such blocks each, one here and one there, a hundred steps apart, placed 20 a minute while walls of
@@ -114,8 +117,9 @@ final class Trips {
      * rounds in a row and placed nothing (the live tower in the simulator, December 31).
      */
     static boolean fetchFirst(Tour round, int there, int carried, double way) {
-        if (carried >= PLENTY || round.blocks() <= 2 * carried) return false;
-        return round.rate() > MUCH_MORE * there / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * there + SET_OFF);
+        boolean far = way > FAR;
+        if (!far && (carried >= PLENTY || round.blocks() <= 2 * carried)) return false;
+        return round.rate() > (far ? 1 : MUCH_MORE) * there / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * there + SET_OFF);
     }
 
     /** Blocks to walk to {@code to}, the stairs with it. */

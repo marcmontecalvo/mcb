@@ -249,6 +249,21 @@ class BreakOutTest {
         room.assertFinished();
     }
 
+    /** A block with a carpet on it is a hair too high to step up on: a bot of the tower stood between the seats of a sofa for good (live, December 31). */
+    @Test
+    void aBodyAmongCarpetedBlocksTakesACarpetOff() {
+        String carpet = "minecraft:green_carpet";
+        Map<Cell, String> walls = ring("minecraft:green_wool", 1, 2);
+        ring(carpet, 1, 2).keySet().forEach(c -> walls.put(c.offset(0, 1, 0), carpet));
+        Room room = new Room(walls, Set.of());
+        room.begin = new Cell(1, 65, 1);
+        room.start(Map.of(PLANKS, 1));
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals(1, room.broken.size(), room.broken.toString());
+        assertEquals(66, room.broken.getFirst().y());
+    }
+
     @Test
     void aSecondBodyBehindTheSameWallFollowsTheFirstOut() {
         Room room = new Room(ring(PLANKS, 2), Set.of()).roofed();

@@ -129,8 +129,10 @@ final class BreakOut {
         BlockState s = States.parse(state);
         String name = s.name();
         // a positive list: containers, stations, spawners, beds and doors are not on it
-        if (!(TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
-        if (States.supportKind(s, facts) != null || facts.of(name).gravity()) return false;
+        // a carpet makes the block under it a hair too high to step up on, and lies there again as soon as it is put back
+        boolean carpet = name.endsWith("_carpet") && !name.equals("minecraft:moss_carpet");
+        if (!(carpet || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
+        if (!carpet && States.supportKind(s, facts) != null || facts.of(name).gravity()) return false;
         String above = world.state(c.offset(0, 1, 0));
         if (above == null || States.isScaffolding(above) || facts.of(States.parse(above).name()).gravity()) return false;
         for (int[] d : FACES) {

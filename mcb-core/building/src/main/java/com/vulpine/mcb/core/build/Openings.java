@@ -46,12 +46,20 @@ final class Openings {
     private static final int PART = 12;
     static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
+    /** The floor over a ceiling before the ceiling's own blocks beside it, which have only just gone in. */
+    private static final int[][] FROM_ABOVE = {{0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}};
+
     private final Crew crew;
     /**
      * On a wide site: who opened a pane on its way ({@link #onFoot}), and the block that is to go back in. That body sees it through before it goes
      * on: left to whoever came by, an opening stayed for minutes and kept all the others round it shut.
      */
     private final Map<String, Opening> doing = new HashMap<>();
+    /** Who has just seen one through, and looks for the next right there before anything else. */
+    private final Set<String> next = new HashSet<>();
+    /** Until when a target is passed over: nobody walks to it and to a block of it, and the nearest such ones would be all a body ever looks at. */
+    private final Map<Cell, Long> notOnFoot = new HashMap<>();
+    private static final long LOOK_AGAIN = 400;
     /** One at a time, but on a wide site one in each part of it. */
     private final List<Opening> all = new ArrayList<>();
     /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
@@ -102,12 +110,17 @@ final class Openings {
     /** On a wide site there is always something else near by: what counts is that nothing changes at the cell itself, such as a neighbour still to come. */
     private boolean quietAt(BuildTask t, long tick) {
         return quiet(crew.work(tick).pool(), crew.board, t.structure(),
-            c -> !crew.wide() || c.distanceSquared(t.cell()) <= 1 && !c.equals(t.cell()) && !crew.deferrals.stanceless(c, tick));
+            c -> !crew.wide() || c.distanceSquared(t.cell()) <= 1 && !c.equals(t.cell()) && !crew.deferrals.wasStanceless(c));
     }
 
     /** The task to take it out; none once it is out. */
     List<BuildTask> tasks(long tick) {
-        return all.stream().filter(o -> standing(o.block()) && !crew.deferrals.deferred(o.block(), tick)).map(o -> breaking(o.block())).toList();
+        return all.stream().filter(o -> standing(o.block()) && !crew.deferrals.deferred(o.block(), tick) && !stoodOn(o.block())).map(o -> breaking(o.block())).toList();
+    }
+
+    /** Somebody has the block under the feet: one fell 110 blocks through a floor that a teammate opened under it (simulator, December 31). */
+    private boolean stoodOn(Cell block) {
+        return crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(block));
     }
 
     static BuildTask breaking(Cell c) {
@@ -185,8 +198,18 @@ final class Openings {
             && !crew.scaffolding.any(c -> near(c, target));
     }
 
+    /** As {@link #room}, for what is opened and closed again within seconds on foot: beside each other they are in each other's way, a few steps on they are not. */
+    private boolean apart(Cell target) {
+        return all.size() < crew.members().size() && all.stream().noneMatch(o -> within(o.target(), target, NEAR))
+            && !crew.scaffolding.any(c -> within(c, target, NEAR));
+    }
+
+    private static boolean within(Cell a, Cell b, int far) {
+        return Math.abs(a.x() - b.x()) <= far && Math.abs(a.y() - b.y()) <= far && Math.abs(a.z() - b.z()) <= far;
+    }
+
     private static boolean near(Cell a, Cell b) {
-        return Math.abs(a.x() - b.x()) <= PART && Math.abs(a.y() - b.y()) <= PART && Math.abs(a.z() - b.z()) <= PART;
+        return within(a, b, PART);
     }
 
     /** No work is left in the pool (no structure work, for a cell of the structure) but taking scaffolding down. */
@@ -223,12 +246,21 @@ final class Openings {
         return true;
     }
 
-    /** As {@link #make}, only where the body walks to both the block and the cell behind it: no tower is as near, so none is looked for first. */
-    boolean onFoot(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
-        if (inReach.contains(t.cell()) || !room(t.cell()) || !quietAt(t, tick)) return false;
-        for (int[] d : FACES) {
+    /** The blocks that could come out for {@code t} as things are, whoever gets to them: asked of the board alone, so it takes next to nothing. */
+    List<Cell> shutters(BuildTask t, long tick) {
+        if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || !quietAt(t, tick)) return List.of();
+        List<Cell> out = new ArrayList<>();
+        for (int[] d : FROM_ABOVE) {
             Cell n = t.cell().offset(d[0], d[1], d[2]);
-            if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(n, t) || !walked(self, feet, t, n, tick)) continue;
+            if (!tried.getOrDefault(t.cell(), Set.of()).contains(n) && removable(n) && !stoodOn(n) && fits(n, t)) out.add(n);
+        }
+        return out;
+    }
+
+    /** As {@link #make}, only where the body walks to both one of the {@code blocks} and the cell behind it: no tower is as near, so none is looked for first. */
+    boolean onFoot(String self, Cell feet, BuildTask t, List<Cell> blocks, long tick) {
+        for (Cell n : blocks) {
+            if (!walked(self, feet, t, n, tick)) continue;
             crew.scaffolding.unsettle(t.cell());
             Opening o = new Opening(t.cell(), n, false);
             all.add(o);
@@ -236,6 +268,7 @@ final class Openings {
             version++;
             return true;
         }
+        notOnFoot.put(t.cell(), tick + LOOK_AGAIN);
         return false;
     }
 
@@ -245,9 +278,15 @@ final class Openings {
         if (o == null) return Set.of();
         if (!all.contains(o) && standing(o.block())) {
             doing.remove(self);
+            next.add(self);
             return Set.of();
         }
         return Set.of(o.block(), o.target());
+    }
+
+    /** The body has just closed an opening of its own: asked once for each. */
+    boolean another(String self) {
+        return next.remove(self);
     }
 
     private boolean walked(String self, Cell feet, BuildTask t, Cell n, long tick) {

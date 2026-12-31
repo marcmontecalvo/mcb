@@ -131,6 +131,7 @@ final class CarriedInBench {
         long began = System.nanoTime(), slowest = 0, spent = 0;
         Object last = null;
         long moved = 0;
+        Map<String, Cell> steps = new HashMap<>();
         int dug = 0;
         for (long t = 0; t < limit && !b.job.status().terminal(); t++) {
             long s = System.nanoTime();
@@ -144,6 +145,10 @@ final class CarriedInBench {
                 b.job.stats().forEach((id, st) -> {
                     if (!traced.contains(id)) return;
                     String now = st.state + " " + st.task;
+                    if (b.sim.body(id) != null) {
+                        Cell feet = b.sim.body(id).feet(), before = steps.put(id, feet);
+                        if (before != null && before.distanceSquared(feet) > 6) System.out.println("JUMP " + b.sim.tick() + " " + id + " " + before.text() + " to " + feet.text() + " health " + b.sim.body(id).vitals().health());
+                    }
                     if (!now.equals(was.put(id, now))) System.out.println("TR " + b.sim.tick() + " " + id + " at " + at(b, id) + " " + now + " " + st.failed);
                     if (st.state.equals("fetching") && b.sim.body(id) != null) {
                         Map<String, Integer> bag = new TreeMap<>(b.sim.body(id).inventory().counts());

@@ -99,6 +99,7 @@ class TripsTest {
         assertFalse(Trips.fetchFirst(wall, 3, 40, 3), "what is beside it is done in passing");
         assertFalse(Trips.fetchFirst(wall, 24, 40, 60), "a walk that brings much too");
         assertFalse(Trips.fetchFirst(wall, 1, 200, 120), "it has just been to the boxes");
+        assertTrue(Trips.fetchFirst(wall, 1, 200, 250), "but not for a minute's walk for one block, whatever else it carries");
         assertFalse(Trips.fetchFirst(new Tour(Map.of(), Map.of(FEET, Map.of("minecraft:glass", 60)), 60 / 1600.0), 1, 40, 120), "it carries nearly as much");
         assertFalse(Trips.fetchFirst(Tour.NONE, 1, 0, 120));
     }

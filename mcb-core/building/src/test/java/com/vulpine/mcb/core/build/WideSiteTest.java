@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -727,6 +728,59 @@ class WideSiteTest {
         b.run(j -> false, 4000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /**
+     * The ceiling under an overhanging floor, 20 to 80 blocks over anything to stand on: 820 blocks that nobody got to. A block of the floor comes
+     * out, the ceiling's goes in through the hole and the floor goes back, but never under somebody's feet: a bot fell 110 blocks so (the
+     * live tower in the simulator, December 31).
+     */
+    @Test
+    void aCeilingUnderAFloorGoesInFromAboveAndNobodyFalls() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete";
+        List<Cell> missing = new ArrayList<>();
+        for (int x = -42; x <= -32; x++) for (int z = 5; z <= 11; z++) {
+            cells.put(new Cell(x, 100, z), floor);
+            Cell under = new Cell(x, 99, z);
+            cells.put(under, ceiling);
+            if (x > -42) missing.add(under);
+        }
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-37, 100 - k, 12 + k), OBSIDIAN); // the stairs of the rest of the building
+        cells.forEach((c, state) -> { if (!missing.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-40 + 3 * i, 101, 8), Map.of(ceiling, 64, floor, 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        List<String> fell = new ArrayList<>();
+        Map<String, List<Integer>> heights = new LinkedHashMap<>();
+        b.run(j -> {
+            for (var body : b.sim.bodies()) { // down the stairs it takes five ticks a block
+                List<Integer> last = heights.computeIfAbsent(body.id(), k -> new ArrayList<>());
+                last.add(body.feet().y());
+                if (last.size() > 8 && last.get(last.size() - 9) - last.getLast() > 3) fell.add(body.id());
+            }
+            return !fell.isEmpty() || missing.stream().allMatch(c -> ceiling.equals(w.state(c)));
+        }, 12000);
+        assertEquals(List.of(), fell);
+        assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
+    }
+
+    @Test
+    void theFloorUnderATeammateIsNotOpened() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell target = new Cell(-39, 99, 8), over = target.offset(0, 1, 0);
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 11; z++) for (int y = 99; y <= 100; y++) cells.put(new Cell(x, y, z), "minecraft:gray_concrete");
+        cells.forEach((c, state) -> { if (!c.equals(target)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", over.offset(2, 1, 0), Map.of("minecraft:gray_concrete", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        BuildTask below = new BuildTask(BuildTask.Kind.PLACE, target, "minecraft:gray_concrete", null, Map.of("minecraft:gray_concrete", 1), null, false, 0, true, false, false, false);
+        Openings openings = b.job.crew().openings;
+        assertEquals(over, openings.shutters(below, 0).getFirst(), "from above first");
+        b.sim.body("b0").setFeet(over.offset(0, 1, 0));
+        assertTrue(!openings.shutters(below, 0).contains(over));
     }
 
     /** Laid first the inner pane shuts the outer one out for good. */

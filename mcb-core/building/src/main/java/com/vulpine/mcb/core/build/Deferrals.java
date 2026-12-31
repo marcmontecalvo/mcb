@@ -139,6 +139,11 @@ final class Deferrals {
         return lost.getOrDefault(cell, 0) >= STUCK;
     }
 
+    /** It was found without a stance before and is not in yet, whether it is set aside for that now or about to be looked at again. */
+    boolean wasStanceless(Cell cell) {
+        return lost.containsKey(cell);
+    }
+
     /** Nobody finds anything to do any more, so these are {@link #stuck} at once; false when all of them were already. */
     boolean stick(Collection<Cell> cells) {
         boolean any = false;
