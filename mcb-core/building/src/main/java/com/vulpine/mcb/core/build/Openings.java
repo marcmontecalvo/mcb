@@ -162,7 +162,14 @@ final class Openings {
      * another walked onto one that was about to come out (simulator, December 31).
      */
     private boolean stoodOn(Cell block, long tick) {
-        return crew.taken("", tick).contains(block.offset(0, 1, 0));
+        Cell on = block.offset(0, 1, 0);
+        return crew.taken("", tick).contains(on) || crew.fallen.goneFor(on);
+    }
+
+    /** Where the floor is out, or coming out: no place to stand in, and none on it. */
+    boolean hole(Cell c) {
+        Cell under = c.offset(0, -1, 0);
+        return all.stream().anyMatch(o -> o.target().equals(c) || o.target().equals(under) || o.blocks().contains(c) || o.blocks().contains(under));
     }
 
     static BuildTask breaking(Cell c) {

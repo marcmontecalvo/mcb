@@ -327,6 +327,7 @@ final class Crew {
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(i -> (uses.contains(i) || PulseWork.gives(i)) && !plenty(i)).toList());
         fallen.onItsFloor(() -> wide() && phase == Phase.STRUCTURE);
+        fallen.notInto(c -> openings.hole(c));
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
         Set<String> fillers = Set.copyOf(SiteRules.FILLERS);
