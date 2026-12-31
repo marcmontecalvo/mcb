@@ -279,6 +279,26 @@ class WideSiteTest {
         assertNotNull(crew.ledges.make("b0", body.feet(), of.apply(here), body.inventory(), 24, b.sim.tick()));
     }
 
+    /**
+     * Six over the floor below, a body there gets one block of the next floor in and walks on: 30 ticks a block, 5,000 blocks (live tower,
+     * December 30). From the edge it is a row.
+     */
+    @Test
+    void aFloorInReachFromBelowIsStillLaidFromItsEdge() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 24; x++) for (int z = 0; z < 30; z++) for (int y : new int[] {74, 81, 82}) cells.put(new Cell(x, y, z), STONE);
+        for (int i = 0; i <= 9; i++) cells.put(new Cell(-1 - i, 74 - i, 1), STONE);
+        for (int i = 0; i <= 7; i++) cells.put(new Cell(24 + i, 82 - i, 1), STONE);
+        for (int x = 24; x < 32; x++) cells.put(new Cell(x, 74, 1), STONE);
+        cells.forEach((c, state) -> { if (c.y() < 81 || c.z() < 3) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(3 + 5 * i, 75, 8), Map.of(STONE, 960, ScaffoldingTest.SCAFFOLDING, 64));
+        b.start();
+        b.run(j -> cells.keySet().stream().allMatch(c -> STONE.equals(w.state(c))), 7_000);
+        assertEquals(0, cells.keySet().stream().filter(c -> !STONE.equals(w.state(c))).count(), String.valueOf(b.job.snapshot()));
+    }
+
     /** The block it is to step out on was spent on the way there, on a step up to the floor, 14 times out of 23 (live tower, December 30). */
     @Test
     void theBlockToStepOutOnIsNotSpentOnTheWay() {

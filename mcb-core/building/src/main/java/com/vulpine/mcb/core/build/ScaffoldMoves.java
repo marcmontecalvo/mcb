@@ -89,9 +89,17 @@ final class ScaffoldMoves {
 
     /** A walk shorter than this comes before a step out over the edge of a floor. */
     private static final double SHORT_WALK = 10;
+    /** A walk for no more blocks than this comes after a step out near by that lets twice as many in. */
+    private static final int FEW = 3;
 
     /** On a wide site the step out over an edge nearer than the other work, {@code walk} steps away; null when there is none. */
-    static Scout.Move ledge(Scout.Search look, Inventory inv, double walk) {
+    static Scout.Move ledge(Scout.Search look, Inventory inv, double walk, int blocks) {
+        // from under a floor two storeys high a body gets one block of it in, from its edge a row
+        if (blocks <= FEW && look.crew.wide() && !look.marooned && !look.crew.abandoned()) {
+            List<BuildTask> near = look.crew.work(look.tick).pool().tasks().stream().filter(t -> Scout.flat(look.feet, t.cell()) <= SHORT_WALK).toList();
+            Scout.Move out = look.crew.ledges.make(look.self, look.feet, near, inv, SHORT_WALK, 2 * FEW, look.tick);
+            if (out != null) return out;
+        }
         if (!look.crew.wide() || look.marooned || look.crew.abandoned() || walk < SHORT_WALK) return null;
         return look.crew.ledges.make(look.self, look.feet, look.crew.stanceless(look.tick), inv, walk / 2, look.tick);
     }

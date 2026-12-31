@@ -326,7 +326,7 @@ final class Scout {
     }
 
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
-        Move out = ScaffoldMoves.ledge(look, inv, far.spot().walk());
+        Move out = ScaffoldMoves.ledge(look, inv, far.spot().walk(), far.covers().size());
         if (out != null) return out;
         Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
         if (tower == null) return far;

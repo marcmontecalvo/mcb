@@ -20,6 +20,8 @@ import java.util.Set;
 final class Ledges {
     /** Blocks along the floor a body goes for one; further off there are others, or the walk there comes first. */
     static final int NEAR = 24;
+    /** Blocks to each side that a body reaches from where it has stepped out to. */
+    private static final int ROW = 4;
     /** Two bodies do not step out this close to each other: what one lays, the other sees from there. */
     private static final int APART = 6;
     /** So often a cell is stepped out to as things are. */
@@ -40,6 +42,11 @@ final class Ledges {
 
     /** The step out for the nearest of these cells it can be made for, or null. */
     Scout.Dig make(String self, Cell feet, List<BuildTask> tasks, Inventory inv, double within, long tick) {
+        return make(self, feet, tasks, inv, within, 0, tick);
+    }
+
+    /** The same, only where at least {@code beside} more blocks of the floor go in from there. */
+    Scout.Dig make(String self, Cell feet, List<BuildTask> tasks, Inventory inv, double within, int beside, long tick) {
         if (!crew.wide()) return null;
         byBody.values().removeIf(o -> o.until() < tick);
         BuildTask best = null;
@@ -48,7 +55,7 @@ final class Ledges {
             Cell c = t.cell();
             if (Math.abs(c.y() + 1 - feet.y()) > Trips.FLOOR / 2) continue;
             double off = Scout.flat(feet, c);
-            if (off > nearest || off == nearest && best != null && best.cell().compareTo(c) < 0 || !fits(self, feet, t, inv, tick)) continue;
+            if (off > nearest || off == nearest && best != null && best.cell().compareTo(c) < 0 || !fits(self, feet, t, inv, beside, tick)) continue;
             best = t;
             nearest = off;
         }
@@ -59,7 +66,7 @@ final class Ledges {
         return new Scout.Dig(target, Goal.standOn(target.offset(0, 1, 0)), rules(best, inv, tick));
     }
 
-    private boolean fits(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
+    private boolean fits(String self, Cell feet, BuildTask t, Inventory inv, int beside, long tick) {
         Cell c = t.cell();
         String target = crew.board.template().cells().get(c);
         // a plain block, which stands the same however it is put down
@@ -76,9 +83,20 @@ final class Ledges {
             Cell floor = c.offset(d[0], 0, d[1]);
             String under = crew.board.world().state(floor);
             if (under != null && States.isSolid(under, crew.board.facts()) && open(floor.offset(0, 1, 0)) && open(floor.offset(0, 2, 0))
-                && walkedTo(feet, floor.offset(0, 1, 0))) return true;
+                && (beside == 0 || beside(c, d) >= beside) && walkedTo(feet, floor.offset(0, 1, 0))) return true;
         }
         return false;
+    }
+
+    /** Blocks of the same row that a body on {@code c} sees the faces for: those behind them are {@code back} from there. */
+    private int beside(Cell c, int[] back) {
+        int n = 0;
+        for (int side = -1; side <= 1; side += 2) for (int i = 1; i <= ROW; i++) {
+            Cell next = c.offset(back[1] * side * i, 0, back[0] * side * i);
+            String behind = crew.board.world().state(next.offset(back[0], 0, back[1]));
+            if (crew.board.template().cells().get(next) != null && open(next) && behind != null && States.isSolid(behind, crew.board.facts())) n++;
+        }
+        return n;
     }
 
     /**
