@@ -783,6 +783,24 @@ class WideSiteTest {
         assertTrue(!openings.shutters(below, 0).contains(over));
     }
 
+    @Test
+    void thePartsOfARoomDoNotWaitForTheWallsAtTheOtherEnd() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell ready = new Cell(-39, 65, 5), early = new Cell(39, 65, 5);
+        for (Cell c : List.of(ready, early)) cells.put(c, "minecraft:lantern[hanging=false,waterlogged=false]");
+        cells.put(early.offset(1, 0, 0), STONE); // a wall of its own room is still to come
+        cells.put(new Cell(-45, 65, 0), STONE);
+        w.set(new Cell(-45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), Map.of(STONE, 8, "minecraft:lantern", 2));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var plan = b.job.crew().work(b.sim.tick()).plan();
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(ready).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.DETAIL_HELD, plan.place(early).status());
+    }
+
     /** Laid first the inner pane shuts the outer one out for good. */
     @Test
     void theOuterGlassOfAFrontGoesInFirst() {

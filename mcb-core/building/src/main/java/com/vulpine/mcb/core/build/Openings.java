@@ -259,6 +259,8 @@ final class Openings {
 
     /** As {@link #make}, only where the body walks to both one of the {@code blocks} and the cell behind it: no tower is as near, so none is looked for first. */
     boolean onFoot(String self, Cell feet, BuildTask t, List<Cell> blocks, long tick) {
+        // since it was last found without a stance the blocks round it have gone in: on top of a wall each next block was put in through the last one
+        if (!crew.deferrals.stanceless(t.cell(), tick) && !crew.reach().spots(feet, List.of(t), crew.taken(self, tick)).spots().isEmpty()) return false;
         for (Cell n : blocks) {
             if (!walked(self, feet, t, n, tick)) continue;
             crew.scaffolding.unsettle(t.cell());

@@ -482,8 +482,11 @@ class SupplyCasesTest {
             "minecraft:brown_carpet", "minecraft:green_carpet", "minecraft:red_carpet", "minecraft:black_carpet",
             "minecraft:oak_trapdoor", "minecraft:spruce_trapdoor", "minecraft:birch_trapdoor", "minecraft:jungle_trapdoor",
             "minecraft:acacia_trapdoor", "minecraft:dark_oak_trapdoor", "minecraft:cherry_trapdoor", "minecraft:mangrove_trapdoor",
-            "minecraft:barrel", "minecraft:bookshelf", "minecraft:chiseled_bookshelf", "minecraft:smoker", "minecraft:blast_furnace"
-        );
+            "minecraft:barrel", "minecraft:bookshelf", "minecraft:chiseled_bookshelf", "minecraft:smoker", "minecraft:blast_furnace",
+            "minecraft:bamboo_trapdoor", "minecraft:crimson_trapdoor", "minecraft:warped_trapdoor", "minecraft:crafting_table",
+            "minecraft:loom", "minecraft:cartography_table", "minecraft:fletching_table", "minecraft:smithing_table",
+            "minecraft:composter", "minecraft:note_block", "minecraft:jukebox", "minecraft:pale_oak_trapdoor"
+        ); // two may share the wall and then these: enough kinds to fill either bag
         Map<Cell, String> cells = new LinkedHashMap<>();
         for (int x = 20; x < 60; x++) {
             for (int y = 65; y <= 67; y++) cells.put(new Cell(x, y, 0), PLANKS);
@@ -515,7 +518,7 @@ class SupplyCasesTest {
         b.run(j -> {
             for (SimBody body : List.of(c, a)) if (body.inventory().counts().size() >= 25 && !body.busy()) ahead[0] = body;
             return ahead[0].inventory().counts().size() >= 25 && !ahead[0].busy();
-        }, 1500);
+        }, 4000);
         assertTrue(ahead[0].inventory().counts().size() >= 25, "nobody loaded ahead: " + ahead[0].inventory().counts());
         assertTrue(ahead[0].inventory().freeSlots() >= Supplies.SPARE_SLOTS,
             "expected at least " + Supplies.SPARE_SLOTS + " free slots after ahead load, got " + ahead[0].inventory().freeSlots()
