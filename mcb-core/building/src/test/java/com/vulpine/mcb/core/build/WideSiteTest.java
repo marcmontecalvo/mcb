@@ -801,6 +801,23 @@ class WideSiteTest {
         assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.DETAIL_HELD, plan.place(early).status());
     }
 
+    /**
+     * A shelf of shut trapdoors is a floor: the navigator reads one at the top of its cell as open, for a body on its way through, and two
+     * of the tower's bots stood on such a shelf over nothing at all (live, December 31).
+     */
+    @Test
+    void theShutTrapdoorsOfTheDrawingStayShutUnlessALadderLeadsUpToThem() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell shelf = new Cell(-39, 67, 5), hatch = new Cell(-30, 68, 5), open = new Cell(-20, 67, 5);
+        String door = "minecraft:spruce_trapdoor[facing=north,half=top,open=%s,powered=false,waterlogged=false]";
+        cells.put(shelf, door.formatted("false"));
+        cells.put(hatch, door.formatted("false"));
+        cells.put(open, door.formatted("true"));
+        for (int y = 65; y < 68; y++) cells.put(new Cell(-30, y, 5), "minecraft:ladder[facing=north,waterlogged=false]");
+        assertEquals(Set.of(shelf), job(w, cells).crew().walkRules(0).keepShut());
+    }
+
     /** Laid first the inner pane shuts the outer one out for good. */
     @Test
     void theOuterGlassOfAFrontGoesInFirst() {
