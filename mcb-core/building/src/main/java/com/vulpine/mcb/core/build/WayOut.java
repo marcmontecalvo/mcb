@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
@@ -25,6 +26,7 @@ final class WayOut {
 
     /** The body standing in {@code feet}, with this health, can still walk out of the site once {@code t} is done. */
     boolean keeps(Cell feet, BuildTask t, double health) {
+        if (t.kind() == BuildTask.Kind.BREAK && crew.scaffolding.way(t.cell())) return keepsColumn(feet, t.cell(), health);
         if (t.kind() != BuildTask.Kind.PLACE && t.kind() != BuildTask.Kind.SCAFFOLD) return true;
         if (crew.options.setIn()) return true; // it closes nothing
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
@@ -34,6 +36,17 @@ final class WayOut {
         // A fall it survives is a way down too, as it was to Python's navigator; a body shut in takes it first (ShutIn).
         if (crew.reach().dropOut(feet, with, c -> !room.contains(c), health) != null) return true;
         return marooned(feet); // a body with no way out has none to keep
+    }
+
+    /**
+     * As {@link #keeps}, of taking down a scaffold a shut-in body climbed out by: that is done from outside. A bot in a pit, all its other
+     * work set aside, took down its scaffold and put it up again, 4,500 times over (a shaft in the ground, December 31).
+     */
+    private boolean keepsColumn(Cell feet, Cell column, double health) {
+        if (crew.options.setIn() || marooned(feet)) return true;
+        Map<Cell, String> without = Map.of(column, BlockState.AIR);
+        if (crew.waysOut.from(feet, without) != null) return true;
+        return room.contains(feet) && crew.reach().dropOut(feet, without, c -> !room.contains(c), health) != null;
     }
 
     /** The task's block, and the upper half that comes with a door's lower one. */

@@ -761,11 +761,16 @@ public final class BuildJob implements Job {
      * missing that everybody could walk to ({@code WideSiteTest}, December 31).
      */
     private boolean goOn(Plan plan, long tick) {
-        if (!abandoned || gatherFailed != null || !crew.wide()) return false;
+        // what nobody could get may lie there now that the towers are down: the scaffolding they were made of
+        boolean had = gatherFailed != null && !gatherWant.isEmpty() && gatherWant.entrySet().stream()
+            .allMatch(w -> crew.stock().getOrDefault(w.getKey(), 0) + crew.fallen.lyingCounts(tick).getOrDefault(w.getKey(), 0) >= w.getValue());
+        if (!abandoned || (gatherFailed != null ? !had : !crew.wide())) return false;
         int done = crew.board.count(Verdict.OK);
         if (done <= gaveUpAt || plan.places().stream().noneMatch(c -> c.status() == PlaceStatus.READY)) return false;
         gaveUpAt = done;
         abandoned = false;
+        gatherFailed = null;
+        gatherFailures = 0;
         crew.abandoned(false);
         crew.deferrals.raise();
         idleTicks = 0;
