@@ -44,6 +44,10 @@ final class Openings {
     private static final int NEAR = 4;
     /** On a wide site what goes on further than this many blocks off is another part's. */
     private static final int PART = 12;
+    /** So many missing blocks of a ceiling lie between its lowest and the floor over it. */
+    private static final int THICK = 2;
+    /** What lies on a floor comes up this far round a hole in it, for a body to stand there. */
+    private static final int ROOM = 2;
     static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
     /** The floor over a ceiling before the ceiling's own blocks beside it, which have only just gone in. */
@@ -69,6 +73,14 @@ final class Openings {
     /** The targets scaffolding would reach if there were enough of it: what they lack is scaffolding. */
     private final Set<Cell> inReach = new HashSet<>();
     private List<Object> askedAt = List.of();
+    /**
+     * What comes up from a floor for the ceiling under it, by the ceiling's cell: where slabs lie on it there is no stand and no way to the block of
+     * the floor. It stays up until the ceiling round there is in, and goes back by the ordinary rules.
+     */
+    private final Map<Cell, List<Cell>> lifted = new HashMap<>();
+    private Set<Cell> up = Set.of();
+    /** What nobody could get in although the floor was bare: not lifted for again. */
+    private final Set<Cell> liftedInVain = new HashSet<>();
     private long version;
 
     Openings(Crew crew) {
@@ -84,6 +96,7 @@ final class Openings {
     Set<Cell> held() {
         Set<Cell> out = new HashSet<>();
         for (Opening o : all) out.add(o.block());
+        out.addAll(up);
         return out;
     }
 
@@ -94,12 +107,12 @@ final class Openings {
 
     /** As {@link #live()}, for one of these targets. */
     boolean live(Predicate<Cell> targets) {
-        return all.stream().anyMatch(o -> targets.test(o.target()));
+        return all.stream().anyMatch(o -> targets.test(o.target())) || lifted.keySet().stream().anyMatch(targets);
     }
 
     /** This block comes out although it is what the template wants. */
     boolean opens(Cell c) {
-        return all.stream().anyMatch(o -> o.block().equals(c));
+        return up.contains(c) || all.stream().anyMatch(o -> o.block().equals(c));
     }
 
     /** Nothing goes on near the cell that this would disturb, and nothing else is left to do there. */
@@ -115,12 +128,22 @@ final class Openings {
 
     /** The task to take it out; none once it is out. */
     List<BuildTask> tasks(long tick) {
-        return all.stream().filter(o -> standing(o.block()) && !crew.deferrals.deferred(o.block(), tick) && !stoodOn(o.block())).map(o -> breaking(o.block())).toList();
+        List<BuildTask> out = new ArrayList<>();
+        for (Opening o : all) if (comesOut(o.block(), tick) && !stoodOn(o.block(), tick)) out.add(breaking(o.block()));
+        for (Cell c : up) if (comesOut(c, tick)) out.add(breaking(c)); // under the feet too: the floor is right under it
+        return out;
     }
 
-    /** Somebody has the block under the feet: one fell 110 blocks through a floor that a teammate opened under it (simulator, December 31). */
-    private boolean stoodOn(Cell block) {
-        return crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(block));
+    private boolean comesOut(Cell c, long tick) {
+        return standing(c) && !crew.deferrals.deferred(c, tick);
+    }
+
+    /**
+     * Somebody has the block under the feet, or is on the way to stand on it: one fell 110 blocks through a floor that a teammate opened under it,
+     * another walked onto one that was about to come out (simulator, December 31).
+     */
+    private boolean stoodOn(Cell block, long tick) {
+        return crew.taken("", tick).contains(block.offset(0, 1, 0));
     }
 
     static BuildTask breaking(Cell c) {
@@ -141,6 +164,49 @@ final class Openings {
                 abandon(o);
             }
         }
+        if (lifted.keySet().removeIf(this::standing)) relay();
+    }
+
+    private void relay() {
+        Set<Cell> now = new HashSet<>();
+        lifted.values().forEach(now::addAll);
+        if (now.equals(up)) return;
+        up = now;
+        version++;
+    }
+
+    /** The ceiling's cells round {@code t}, all that nobody reaches: what lies on the floor over them comes up. */
+    private void lift(BuildTask t, long tick) {
+        if (lids(t.cell()).isEmpty()) return;
+        for (BuildTask o : crew.stanceless(tick)) {
+            Cell c = o.cell();
+            if (o.kind() != BuildTask.Kind.PLACE || !near(c, t.cell()) || lifted.containsKey(c) || liftedInVain.contains(c)) continue;
+            List<Cell> lids = lids(c);
+            if (!lids.isEmpty()) lifted.put(c, lids);
+        }
+        relay();
+    }
+
+    /** What lies on the floor over a ceiling's cell, there and round it; none where the floor is bare or something else is over the cell. */
+    private List<Cell> lids(Cell c) {
+        Cell floor = over(c), on = floor.offset(0, 1, 0);
+        if (!removable(floor) || !lid(on)) return List.of();
+        List<Cell> out = new ArrayList<>();
+        for (int x = -ROOM; x <= ROOM; x++) for (int z = -ROOM; z <= ROOM; z++) if (lid(on.offset(x, 0, z))) out.add(on.offset(x, 0, z));
+        return out;
+    }
+
+    /** A block of the drawing on which there is no stand, such as a slab, and that can come up. */
+    private boolean lid(Cell c) {
+        return up.contains(c) || removable(c) && !crew.reach().world().standable(c) && !crew.reach().world().standable(c.offset(0, 1, 0))
+            && crew.reach().with(Map.of(c, BlockState.AIR)).world().standable(c);
+    }
+
+    /** The block over the cell; of a ceiling two blocks thick with both missing, the floor over both. */
+    private Cell over(Cell c) {
+        Cell n = c.offset(0, 1, 0);
+        for (int k = 0; k < THICK && crew.board.template().cells().containsKey(n) && BlockState.isAir(crew.board.world().state(n)); k++) n = n.offset(0, 1, 0);
+        return n;
     }
 
     /** The block is out and the cell is no nearer: nothing reaches it, or its item is gone. */
@@ -155,8 +221,11 @@ final class Openings {
 
     /** Lets the blocks go back (or stay) without their cells; false when none is out. */
     boolean abandon() {
-        if (all.isEmpty()) return false;
+        if (all.isEmpty() && lifted.isEmpty()) return false;
         List.copyOf(all).forEach(this::abandon);
+        liftedInVain.addAll(lifted.keySet());
+        lifted.clear();
+        relay();
         return true;
     }
 
@@ -251,8 +320,8 @@ final class Openings {
         if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || !quietAt(t, tick)) return List.of();
         List<Cell> out = new ArrayList<>();
         for (int[] d : FROM_ABOVE) {
-            Cell n = t.cell().offset(d[0], d[1], d[2]);
-            if (!tried.getOrDefault(t.cell(), Set.of()).contains(n) && removable(n) && !stoodOn(n) && fits(n, t)) out.add(n);
+            Cell n = d[1] > 0 ? over(t.cell()) : t.cell().offset(d[0], d[1], d[2]);
+            if (!tried.getOrDefault(t.cell(), Set.of()).contains(n) && removable(n) && fits(n, t) && !stoodOn(n, tick)) out.add(n);
         }
         return out;
     }
@@ -270,6 +339,7 @@ final class Openings {
             version++;
             return true;
         }
+        lift(t, tick);
         notOnFoot.put(t.cell(), tick + LOOK_AGAIN);
         return false;
     }

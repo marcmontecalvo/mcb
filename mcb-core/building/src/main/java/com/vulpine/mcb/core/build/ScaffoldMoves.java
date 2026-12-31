@@ -184,6 +184,7 @@ final class ScaffoldMoves {
             }
             return null;
         }
+        if (pane(look, inv, within)) return new Scout.Planned(); // no tower gets there: on foot as long as somebody can walk to it
         // a tower came down for the one it wants: it picks the pieces up, and does not open a wall or go for a teammate's blocks instead
         if (crew.wide() && !lost.isEmpty() && crew.fallen.scaffoldsRound(look.feet, tick)) return new Scout.Idle("waiting_for_scaffolds");
         // what nothing can be put up for may be shut in by what is already built

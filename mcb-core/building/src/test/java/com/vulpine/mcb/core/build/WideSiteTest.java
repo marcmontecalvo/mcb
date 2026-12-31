@@ -766,6 +766,37 @@ class WideSiteTest {
         assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * On that floor lie slabs, and under part of it the ceiling is two blocks thick: 280 of the last 434 blocks of the tower's ceiling. The slabs come
+     * up and go back when the ceiling is in (live, December 31).
+     */
+    @Test
+    void aCeilingUnderAFloorWithSlabsOnItGoesInFromAbove() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete", slab = "minecraft:polished_deepslate_slab[type=bottom,waterlogged=false]";
+        List<Cell> missing = new ArrayList<>();
+        for (int x = -42; x <= -34; x++) for (int z = -4; z <= 10; z++) {
+            if (z < 10) cells.put(new Cell(x, 101, z), slab);
+            cells.put(new Cell(x, 100, z), floor);
+            for (int y = 99; y >= (z < 0 ? 98 : 99); y--) {
+                cells.put(new Cell(x, y, z), ceiling);
+                if (x > -42) missing.add(new Cell(x, y, z));
+            }
+        }
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-37, 100 - k, 11 + k), OBSIDIAN); // the stairs of the rest of the building
+        Cell far = new Cell(40, 65, 5); // other work, a long walk off
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!missing.contains(c) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-40 + 3 * i, 101, 10), Map.of(STONE, 1, ceiling, 96, floor, 8, "minecraft:polished_deepslate_slab", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(j -> missing.stream().allMatch(c -> ceiling.equals(w.state(c))), 12000);
+        assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
+        b.run(j -> cells.entrySet().stream().allMatch(e -> e.getValue().equals(w.state(e.getKey()))), 600);
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     @Test
     void theFloorUnderATeammateIsNotOpened() {
         SimWorld w = field(70);
