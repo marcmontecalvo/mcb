@@ -124,7 +124,7 @@ final class ScaffoldMoves {
         int looks = 0;
         for (BuildTask t : lost) {
             // of a ceiling under a floor only the row beside what stands goes in, and it is seldom the nearest: those that are out of the question are no look
-            List<Cell> blocks = crew.openings.shutters(t, look.tick);
+            List<Openings.Cut> blocks = crew.openings.shutters(t, look.tick);
             if (blocks.isEmpty()) continue;
             if (looks++ >= LOOKS / 2) return false;
             if (crew.openings.onFoot(look.self, look.feet, t, blocks, look.tick)) return true;

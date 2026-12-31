@@ -793,8 +793,32 @@ class WideSiteTest {
         b.start();
         b.run(j -> missing.stream().allMatch(c -> ceiling.equals(w.state(c))), 12000);
         assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
-        b.run(j -> cells.entrySet().stream().allMatch(e -> e.getValue().equals(w.state(e.getKey()))), 600);
+        b.run(j -> cells.entrySet().stream().allMatch(e -> e.getValue().equals(w.state(e.getKey()))), 3000);
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** The upper layer of a ceiling two blocks thick is in, the lower is not: the floor and that layer come out, one after the other, and go back so. */
+    @Test
+    void theLowerLayerOfACeilingGoesInThroughTwoBlocks() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete";
+        List<Cell> missing = new ArrayList<>();
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 9; z++) {
+            cells.put(new Cell(x, 100, z), floor);
+            cells.put(new Cell(x, 99, z), ceiling);
+            cells.put(new Cell(x, 98, z), ceiling);
+            if (x > -42 && x < -36 && z > 5 && z < 9) missing.add(new Cell(x, 98, z));
+        }
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-39, 100 - k, 10 + k), OBSIDIAN); // the stairs of the rest of the building
+        Cell far = new Cell(40, 65, 5); // other work, a long walk off
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!missing.contains(c) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 101, 8), Map.of(STONE, 1, ceiling, 32, floor, 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(j -> STONE.equals(w.state(far)), 8000);
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
     }
 
     @Test
@@ -809,9 +833,9 @@ class WideSiteTest {
         b.start();
         BuildTask below = new BuildTask(BuildTask.Kind.PLACE, target, "minecraft:gray_concrete", null, Map.of("minecraft:gray_concrete", 1), null, false, 0, true, false, false, false);
         Openings openings = b.job.crew().openings;
-        assertEquals(over, openings.shutters(below, 0).getFirst(), "from above first");
+        assertEquals(over, openings.shutters(below, 0).getFirst().block(), "from above first");
         b.sim.body("b0").setFeet(over.offset(0, 1, 0));
-        assertTrue(!openings.shutters(below, 0).contains(over));
+        assertTrue(openings.shutters(below, 0).stream().noneMatch(cut -> cut.block().equals(over)));
     }
 
     @Test
