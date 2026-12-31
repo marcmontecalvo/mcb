@@ -337,7 +337,7 @@ public final class WalkFlood {
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
-                if (dy > 0 && !stepsUp(world, at, node) || dy == 0 && !leaps(world, at, node)) continue;
+                if (dy > 0 && !stepsUp(world, at, node) || dy == 0 && !(leaps(world, at, node) && room(world, at, node))) continue;
                 if (dy < 0 && !falls(world, node, at.y())) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
@@ -415,6 +415,12 @@ public final class WalkFlood {
         double feet = feet(world, at);
         if (!(world.floor(node) - feet > STEP)) return true;
         return !HONEY.equals(name(world, at)) && !HONEY.equals(name(world, new Cell(at.x(), (int) Math.floor(feet - 0.5), at.z())));
+    }
+
+    /** Up onto the floor of {@code node} in the same row, a slab say, the body needs that much more room over where it steps from. */
+    private static boolean room(ReachWorld world, Cell at, Cell node) {
+        double feet = feet(world, at), to = world.floor(node);
+        return !(to > feet) || world.clear(at, feet + 1.8, to + 1.8);
     }
 
     private static String name(ReachWorld world, Cell c) {

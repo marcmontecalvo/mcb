@@ -83,6 +83,20 @@ class WalkFloodTest {
         assertTrue(flood(w, 3).containsKey(new Cell(3, 64, 0)), "over both, side by side, and down again");
     }
 
+    /**
+     * The half block up onto a slab takes that much more room over the head where the body comes from. Under a ceiling two high one stood in the
+     * dome for good: to the crew it was free to leave (simulator, December 31).
+     */
+    @Test
+    void aHalfStepNeedsItsRoomOverWhereItIsMadeFrom() {
+        var w = flat();
+        for (int y = 64; y <= 65; y++) for (int[] c : new int[][] {{-1, 0}, {0, 1}, {0, -1}}) w.set(new Cell(c[0], y, c[1]), "minecraft:stone");
+        w.set(new Cell(1, 64, 0), SLAB);
+        assertTrue(walk(w, HERE, 3, WalkFlood.LIMIT).cost(new Cell(1, 64, 0)) > 0, "under the open sky");
+        w.set(new Cell(0, 66, 0), "minecraft:stone");
+        assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(new Cell(1, 64, 0)));
+    }
+
     @Test
     void aStepUpRisesABlockAtMost() {
         var w = flat();
