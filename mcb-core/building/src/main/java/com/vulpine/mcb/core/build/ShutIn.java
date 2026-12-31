@@ -5,7 +5,9 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -141,7 +143,20 @@ final class ShutIn {
         Set<Cell> exits = egress.exits(feet, pocket);
         if (exits.isEmpty()) return null;
         trying = how;
-        return new Move(Goal.standOn(exits), crew.walkRules(tick).withReserved(Map.of()), Leg.LOOK, "step out on what it carries");
+        var rules = crew.walkRules(tick).withReserved(Map.of());
+        return new Move(Goal.standOn(exits), rules.withProtected(FixedCells.copyOf(rules.protectedCells()).but(shaft(pocket), Set.of())), Leg.LOOK, "step out on what it carries");
+    }
+
+    /**
+     * The open cells over the pocket that a block of the drawing goes into: it climbs up in there on what it puts under its feet, and that comes out
+     * again for the block. A bot stood at the bottom of a shaft the drawing fills with basalt, with 125 dirt on it (giant base, December 31).
+     */
+    private Set<Cell> shaft(Set<Cell> pocket) {
+        Set<Cell> out = new HashSet<>();
+        for (Cell p : pocket) {
+            for (Cell c = p; crew.board.index(c) >= 0 && BlockState.isAir(String.valueOf(crew.board.world().state(c))); c = c.offset(0, 1, 0)) out.add(c);
+        }
+        return out;
     }
 
     /** The cells the body is shut in with ({@link Egress#trap}), unless it is on its way up its own column and has what is still to go into it. */

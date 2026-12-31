@@ -818,6 +818,35 @@ class WideSiteTest {
         assertEquals(Set.of(shelf), job(w, cells).crew().walkRules(0).keepShut());
     }
 
+    /** Walls of obsidian round {@code width} open cells, {@code high} high, that the drawing fills with stone where {@code filled} says so. */
+    private static void climbsOut(int width, int high, java.util.function.IntPredicate filled, Map<String, Integer> bag) {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -1; x <= width; x++) for (int z = -1; z <= 1; z++) for (int y = 65; y < 65 + high; y++) {
+            boolean open = x >= 0 && x < width && z == 0;
+            if (!open) cells.put(new Cell(x, y, z), OBSIDIAN);
+            else if (filled.test(y)) cells.put(new Cell(x, y, z), STONE);
+        }
+        cells.forEach((c, state) -> { if (state.equals(OBSIDIAN)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), bag);
+        b.start();
+        b.run(j -> b.sim.body("b0").feet().y() >= 65 + high, 1500);
+        assertTrue(b.sim.body("b0").feet().y() >= 65 + high, String.valueOf(b.job.snapshot()));
+    }
+
+    /** At the bottom of a shaft that the drawing fills, with a bag of dirt: a bot stood there for good (giant base, December 31). */
+    @Test
+    void aBodyInAShaftToBeFilledClimbsOnWhatItCarries() {
+        climbsOut(1, 4, y -> true, Map.of("minecraft:dirt", 16));
+    }
+
+    /** Under a hole in a floor with nothing but scaffolding: a column that came down before the body was off it went up and down 82 times (tried December 31, not kept). */
+    @Test
+    void aBodyUnderAHoleInAFloorClimbsOutByScaffolding() {
+        climbsOut(2, 2, y -> y == 66, Map.of("minecraft:scaffolding", 8));
+    }
+
     /** Laid first the inner pane shuts the outer one out for good. */
     @Test
     void theOuterGlassOfAFrontGoesInFirst() {
