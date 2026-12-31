@@ -61,3 +61,23 @@ def test_the_boxes_are_dealt_out_evenly():
     dealt = boxed.shared([{"n": n} for n in range(7)], 3)
     assert [len(d) for d in dealt] == [3, 2, 2]
     assert sorted(r["n"] for d in dealt for r in d) == list(range(7))
+
+
+def test_a_bot_is_handed_no_more_boxes_at_once_than_its_bag_holds():
+    rows = [{"item": f"box {i}", "count": 1} for i in range(42)]
+    first, second = boxed.batches(rows, 24)
+    assert len(first) == 24 and first + second == rows
+    assert boxed.batches(rows[:5], 24) == [rows[:5]]
+    assert boxed.batches([], 24) == [[]]
+
+
+def test_the_crew_starts_on_all_four_sides_of_a_site():
+    spots = boxed.round_the_site((100, 200), (339, 439), 10)
+    assert len({tuple(s) for s in spots}) == 10
+    west = [s for s in spots if s[0] < 100]
+    east = [s for s in spots if s[0] > 339]
+    north = [s for s in spots if s[1] < 200]
+    south = [s for s in spots if s[1] > 439]
+    assert sorted(map(len, (west, east, north, south))) == [2, 2, 3, 3]
+    assert all(200 < z < 439 for _, z in west + east)
+    assert all(100 < x < 339 for x, _ in north + south)

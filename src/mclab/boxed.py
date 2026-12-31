@@ -78,3 +78,28 @@ def boxes(items: Mapping[str, int], knowledge, box: str = BOX) -> list[dict]:
 def shared(rows: list[dict], bots: int) -> list[list[dict]]:
     """The boxes dealt out to ``bots``, as evenly as they go."""
     return [rows[i::bots] for i in range(bots)]
+
+
+def batches(boxes: list[dict], room: int) -> list[list[dict]]:
+    """One bot's boxes by the bagful: it sets those down before it is handed more."""
+    return [boxes[at : at + room] for at in range(0, len(boxes), room)] or [[]]
+
+
+def round_the_site(low, high, bots: int, off: int = 6) -> list[list[int]]:
+    """Where ``bots`` start round a site from ``low`` to ``high`` (x, z): a side each in
+    turn, spread along it. They set their boxes down where they stand, and on a site 240
+    long half of the walking was to boxes at one end of it."""
+    per_side = [len(range(side, bots, 4)) for side in range(4)]
+    out = []
+    for i in range(bots):
+        side, at = i % 4, (i // 4 + 1) / (per_side[i % 4] + 1)
+        x, z = (round(a + (b - a) * at) for a, b in zip(low, high, strict=True))
+        out.append(
+            [
+                [low[0] - off, z],
+                [high[0] + off, z],
+                [x, low[1] - off],
+                [x, high[1] + off],
+            ][side]
+        )
+    return out

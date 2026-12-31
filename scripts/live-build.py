@@ -9,7 +9,9 @@ computer went down too, run it again with ``--go-on <job>``, which it prints at 
 build) stop and kill the server on purpose, to check just that; ``--check`` compares every block with the plan at the end.
 
 With ``--survival`` the crew builds on foot: each bot gets iron tools, food, scaffolding and its share of the materials in full
-shulker boxes, which it sets down beside the site. Nothing is given to it after that. A build that ended with cells left is taken up
+shulker boxes, which it sets down beside the site; what does not fit the bag it is handed once those stand, and nothing after that. For a
+large site ``--round`` starts the bots on all four sides of it, so that the boxes stand there too, and ``--dig`` gives each of them diamond
+shovels for a deep hole (an iron one digs 250 blocks). A build that ended with cells left is taken up
 by the same bots, with what they still carry, by ``--again <job>``.
 """
 
@@ -39,6 +41,10 @@ CARRIED = [
     {"item": "minecraft:shears", "count": 1},
 ]
 POLL_S = 0.5
+# boxes a bot is handed at once: what else it carries takes the other slots
+BAG = 24
+# four dig 6,200 blocks: a tenth of the hole for the base dome is 5,400
+DIAMOND = [{"item": "minecraft:diamond_shovel", "count": 1}] * 4
 # how far round the plan an ended build's boxes are looked for, and how many boxes and scaffolds a job is told of
 ROUND, MOST_BOXES, MOST_SCAFFOLDS = 12, 64, 4096
 AIRS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
@@ -134,10 +140,15 @@ class Build:
         x, y, z = args.feet or [args.origin[0] - 4, args.origin[1], args.origin[2]]
         tag = (args.again or self.job)[-6:]
         dx, dz = (2, 0) if args.along == "x" else (0, 2)
+        spots = [[x + dx * i, z + dz * i] for i in range(args.bots)]
+        if args.round:
+            w, _, d = json.loads(args.build.read_text(encoding="utf-8"))["size"]
+            ox, _, oz = args.origin
+            spots = boxed.round_the_site((ox, oz), (ox + w - 1, oz + d - 1), args.bots)
         self.bots = [
-            Bot(folder, f"B{i}_{tag}", [x + dx * i, y, z + dz * i])
-            for i in range(args.bots)
+            Bot(folder, f"B{i}_{tag}", [a, y, b]) for i, (a, b) in enumerate(spots)
         ]
+        self.later: dict[str, list[dict]] = {}  # the kits still to be handed out
 
     def snapshot(self) -> dict:
         return jobs_client.job_snapshot(self.bots[0].bridge, self.job)
@@ -150,11 +161,40 @@ class Build:
         pack = load_vanilla_pack()
         rows = boxed.boxes(boxed.bill(plan, pack), pack)
         print(f"{len(rows)} boxes for {len(self.bots)} bots", flush=True)
-        for share in boxed.shared(rows, len(self.bots)):
-            yield {
-                "gamemode": "survival",
-                "inventory": supply_tool_stacks() + CARRIED + share,
-            }
+        tools = supply_tool_stacks()
+        if self.args.dig:
+            tools = [t for t in tools if "shovel" not in t["item"]] + DIAMOND
+        for bot, share in zip(
+            self.bots, boxed.shared(rows, len(self.bots)), strict=True
+        ):
+            first, *rest = (
+                {"gamemode": "survival", "inventory": tools + CARRIED + batch}
+                for batch in boxed.batches(share, BAG)
+            )
+            if rest:
+                self.later[bot.name] = rest
+            yield first
+
+    def hand_out(self):
+        """The next boxes for each bot that has set all of its own down."""
+        for bot in self.bots:
+            rest = self.later.get(bot.name)
+            if not rest or any(
+                "shulker_box" in s["item"]
+                for s in bot.bridge.state()["body"]["inventory"]
+            ):
+                continue
+            lab = Bridge(self.folder / f"events-lab-{bot.name}-{len(rest)}.sqlite3")
+            lab.budget = None
+            lab.synchronize()
+            kit(lab, player=bot.name, **rest.pop(0))
+            lab.close()
+            print(
+                f"{bot.name} is handed its next boxes, {len(rest)} times more",
+                flush=True,
+            )
+            if not rest:
+                del self.later[bot.name]
 
     def begin(self, plan: dict):
         lab = Bridge(self.folder / "events-lab.sqlite3")
@@ -291,6 +331,7 @@ def drive(build: Build, plan: dict, record) -> dict:
             for bot in build.bots:
                 bot.beat()
             snap = build.snapshot()
+            build.hand_out()
         except (*GONE, jobs_client.JobError) as error:
             print(f"the server is gone: {error}", flush=True)
             for bot in build.bots:
@@ -346,6 +387,16 @@ def parse(argv=None):
     )
     parser.add_argument(
         "--along", choices=("x", "z"), default="z", help="which way that row goes"
+    )
+    parser.add_argument(
+        "--round",
+        action="store_true",
+        help="the bots start on all four sides of the site, at the height of --feet",
+    )
+    parser.add_argument(
+        "--dig",
+        action="store_true",
+        help="diamond shovels, for a site with a deep hole",
     )
     parser.add_argument("--bots", type=int, default=10)
     parser.add_argument("--survival", action="store_true")
