@@ -44,6 +44,8 @@ final class Deferrals {
 
     /** Found without a stance this often, a cell of the structure holds up none of the details any more. */
     static final int STUCK = 3;
+    /** On a small site a cell without a stance is looked at this often before the wait for the next look grows. */
+    static final int PATIENT = 8;
 
     /** {@code refusals}: for no_stance, why the reach unit found no stand (reason -> candidate cells); empty otherwise. */
     record Deferral(Cell cell, String reason, long since, long until, Map<String, Integer> refusals) {
@@ -103,11 +105,13 @@ final class Deferrals {
     /**
      * What was looked at again and again with nothing new near it is looked at less and less: a hundred such cells, each
      * looked for from the whole of a wide site every 400 ticks, kept ten bodies thinking and the job from ever coming to rest.
-     * On a small one there is little else to do, and the last blocks of a house waited for that: one bot took 18% longer.
+     * On a small one there is little else to do, and the last blocks of a house waited for that: one bot took 18% longer. There the
+     * wait grows from the {@link #PATIENT}th time on. It has to in the end: a bot at a large piston door went round for ever between
+     * two cells that each undid the way to the other.
      */
     private long again(Cell cell) {
-        if (!wide.getAsBoolean()) return NO_STANCE_TICKS;
-        return Math.min(MAX_BACKOFF, NO_STANCE_TICKS << Math.min(Math.max(0, lost.getOrDefault(cell, 0) - STUCK), 4));
+        int over = lost.getOrDefault(cell, 0) - (wide.getAsBoolean() ? STUCK : PATIENT);
+        return Math.min(MAX_BACKOFF, NO_STANCE_TICKS << Math.min(Math.max(0, over), 4));
     }
 
     private void put(Deferral d) {

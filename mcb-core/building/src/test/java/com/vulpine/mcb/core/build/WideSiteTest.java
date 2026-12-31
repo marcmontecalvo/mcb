@@ -212,22 +212,21 @@ class WideSiteTest {
     void theBlockToStepOutOnIsNotSpentOnTheWay() {
         SimWorld w = field(70);
         Map<Cell, String> cells = ends();
-        // a floor two over the one the body is on, which only a long way round leads up to
-        for (int x = 0; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 66, z), STONE);
-        for (int x = 0; x < 20; x++) cells.put(new Cell(x, 66, 4), STONE);
-        cells.put(new Cell(20, 65, 0), STONE);
-        cells.forEach((c, state) -> { if (c.z() != 4 || c.y() != 66) w.set(c, state); });
+        // a floor a jump and more over the one the body is on: a block on the way would get it up there
+        for (int x = 0; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 68, z), STONE);
+        for (int x = 0; x < 20; x++) cells.put(new Cell(x, 68, 4), STONE);
+        cells.forEach((c, state) -> { if (c.z() != 4 || c.y() != 68) w.set(c, state); });
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
         SimBody body = b.add("b0", new Cell(2, 65, 6), Map.of(STONE, 64));
         b.start();
         b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
-        Cell next = new Cell(2, 66, 4);
+        Cell next = new Cell(2, 68, 4);
         BuildTask t = b.job.crew().work(b.sim.tick()).pool().tasks().stream().filter(x -> x.cell().equals(next)).findFirst().orElse(null);
         assertNotNull(t, String.valueOf(b.job.crew().work(b.sim.tick()).pool().tasks()));
         Scout.Dig out = b.job.crew().ledges.make("b0", body.feet(), List.of(t), body.inventory(), 24, b.sim.tick());
         assertNotNull(out);
         assertTrue(!out.rules().others().test(next), "there it may");
-        assertTrue(out.rules().others().test(new Cell(2, 65, 5)) && out.rules().others().test(new Cell(2, 66, 5)), "nowhere else");
+        assertTrue(out.rules().others().test(new Cell(2, 65, 5)) && out.rules().others().test(new Cell(2, 68, 5)), "nowhere else");
     }
 
     /**

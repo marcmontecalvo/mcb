@@ -70,6 +70,7 @@ final class Ledges {
             Cell o = e.getValue().target();
             if (!e.getKey().equals(self) && o.y() == c.y() && Scout.flat(o, c) < APART) return false;
         }
+        if (!open(c.offset(0, -1, 0)) || !open(c.offset(0, -2, 0))) return false; // a wall is no floor over nothing: it is built from beside it
         if (!open(c) || !open(c.offset(0, 1, 0)) || !open(c.offset(0, 2, 0))) return false;
         for (int[] d : SIDES) {
             Cell floor = c.offset(d[0], 0, d[1]);
