@@ -258,7 +258,7 @@ public final class ReachWorld {
     }
 
     private boolean canStand(Cell feet) {
-        return geometry().standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) || towerTop(feet);
+        return geometry().standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) && !geometry().slippery(feet.x(), feet.y(), feet.z()) || towerTop(feet);
     }
 
     /** Feet may swim in {@code feet}: submerged in swimmable water or floating at the water surface. */

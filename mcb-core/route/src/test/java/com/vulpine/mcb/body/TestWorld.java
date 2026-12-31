@@ -81,6 +81,14 @@ final class TestWorld implements RouteGeometry.Reader {
                 "collision_boxes", List.of(List.of(0.4375, 0.0, 0.4375, 0.5625, 1.0, 0.5625))), x, x, y, y, z, z);
     }
 
+    /** A hopper: a bowl 11/16 up in a rim two sixteenths wide. */
+    TestWorld hopper(int x, int y, int z) {
+        double floor = 0.6875, in = 0.125, out = 0.875;
+        return put(Map.of("block", "minecraft:hopper", "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0.0, 0.625, 0.0, 1.0, floor, 1.0),
+                List.of(0.0, floor, 0.0, in, 1.0, 1.0), List.of(out, floor, 0.0, 1.0, 1.0, 1.0), List.of(in, floor, 0.0, out, 1.0, in),
+                List.of(in, floor, out, out, 1.0, 1.0))), x, x, y, y, z, z);
+    }
+
     private TestWorld put(Map<String, Object> facts, int x0, int x1, int y0, int y1, int z0, int z1) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
             cells.put(List.of(x, y, z), facts);

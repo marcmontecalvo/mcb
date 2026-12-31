@@ -118,9 +118,10 @@ final class TripPlan {
         }
         Map<String, Integer> most = new LinkedHashMap<>();
         for (Map.Entry<String, Integer> e : new TreeMap<>(inv.counts()).entrySet()) {
-            if (Items.essential(e.getKey(), facts) || keep.contains(e.getKey())) continue;
-            int size = facts.stackSize(e.getKey()), stacks = Math.ceilDiv(e.getValue(), size);
             Integer goal = target.get(e.getKey());
+            // tools, food and what it climbs on stay, but of ground it dug the target says how much
+            if (keep.contains(e.getKey()) || goal == null && Items.essential(e.getKey(), facts)) continue;
+            int size = facts.stackSize(e.getKey()), stacks = Math.ceilDiv(e.getValue(), size);
             if (goal == null) needs -= stacks; // that goes first
             else if (stacks > Math.ceilDiv(goal, size)) most.put(e.getKey(), stacks - Math.ceilDiv(goal, size));
         }

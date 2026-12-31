@@ -143,6 +143,9 @@ class Bridge:
         self.submitted = 0
         self.cursor = 0
         self.lab_cursor = 0
+        # False for a run of hours that only watches: what the server let go of
+        # while this reader was held up is missing from the log, and it goes on.
+        self.gapless = True
         self.record_sequence = 0
         self.events: list[dict] = []
         self.samples: list[dict] = []
@@ -417,6 +420,8 @@ class Bridge:
         for batch in batches:
             if batch["gap"]:
                 self.record("event_gap", batch)
+                if not self.gapless:
+                    continue
                 raise RuntimeError("Critical qualification event gap; attempt invalid")
         # Stable sort keeps each mod's own order within a tick.
         merged = sorted(

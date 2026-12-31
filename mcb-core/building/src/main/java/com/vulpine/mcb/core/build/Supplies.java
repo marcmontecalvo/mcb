@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
@@ -73,6 +74,7 @@ final class Supplies {
 
     private final Crew crew;
     private final Regions regions = new Regions();
+    private final Floors floors = new Floors();
     /** What each running fetch is to bring back: spoken for, though nobody carries it yet. */
     private final Map<String, Map<String, Integer>> underway = new HashMap<>();
     /** What each body on such a round takes out of which box; those not {@link #underway} are over. */
@@ -199,12 +201,12 @@ final class Supplies {
 
     /** The cell is on the floors that are going up, which all the bodies work at. */
     private boolean beside(String id, Cell c) {
-        return !Trips.leftOver(c.y(), front());
+        return floors.shared() ? id.equals(floors.owner(c.y())) : !Trips.leftOver(c.y(), front());
     }
 
     /** Whose part the cell is in, or null. */
     String owner(Cell c) {
-        return crew.parts.owner(c, regions.owner(Column.of(c)), live);
+        return crew.parts.owner(c, floors.shared() ? floors.owner(c.y()) : regions.owner(Column.of(c)), live);
     }
 
     /** The part of the build each body at work has, in words; empty while one body has it all. */
@@ -219,7 +221,7 @@ final class Supplies {
         for (String id : crew.members().keySet()) {
             if (!onSite(id)) continue;
             Parts.Part asked = live.get(id);
-            String words = asked != null ? asked.words() : crew.members().size() < 2 ? null : crew.parts.words(ground.getOrDefault(id, Map.of()));
+            String words = asked != null ? asked.words() : floors.shared() ? floors.words(id) : crew.members().size() < 2 ? null : crew.parts.words(ground.getOrDefault(id, Map.of()));
             if (words != null) out.put(id, words);
         }
         return out;
@@ -251,6 +253,18 @@ final class Supplies {
         return now;
     }
 
+    private Crew.Work readyOf;
+    private NavigableMap<Integer, Integer> ready = new TreeMap<>();
+
+    /** How much can go in now at each height. */
+    private NavigableMap<Integer, Integer> ready(Crew.Work work) {
+        if (work == readyOf) return ready;
+        readyOf = work;
+        ready = new TreeMap<>();
+        for (BuildTask t : work.pool().tasks()) if (!t.reachOnly()) ready.merge(t.cell().y(), 1, Integer::sum);
+        return ready;
+    }
+
     /** Who pays for which cell, worked out again when anything it depends on changed. */
     Assignment assignment(Crew.Work work, long tick) {
         Map<String, Cell> at = new LinkedHashMap<>();
@@ -262,6 +276,7 @@ final class Supplies {
         });
         boolean cut = crew.wide() && crew.phase() == Phase.STRUCTURE ? regions.update(at, now(work), crew.phase(), tick, CUT_AGAIN)
             : regions.update(at, work.left(), crew.phase(), tick);
+        if (crew.wide()) cut |= floors.update(at, crew.phase() == Phase.STRUCTURE || crew.phase() == Phase.DETAILS ? ready(work) : new TreeMap<>(), tick, CUT_AGAIN);
         Map<String, Integer> stored = crew.ledger().stored();
         if (work != assigned || !crew.parts.wishes().equals(wishes)) {
             wishes = crew.parts.wishes();
@@ -386,7 +401,9 @@ final class Supplies {
         List<String> full = Unpack.boxes(crew, body);
         Map<String, Integer> kept = new TreeMap<>(), held = new TreeMap<>();
         body.inventory().counts().forEach((item, n) -> {
-            if (Items.essential(item, facts) || full.contains(item)) kept.put(item, n);
+            // of the ground it dug it keeps some to climb on: 1,500 dirt from the hole were 24 of a bag's slots, and the hall in it takes 60 kinds of parts
+            if (SiteRules.FILLERS.contains(item)) held.put(item, Math.min(n, Math.max(GROUND_KEPT, places.getOrDefault(item, 0))));
+            else if (Items.essential(item, facts) || full.contains(item)) kept.put(item, n);
             else if (used.contains(item)) held.put(item, n);
             else if (places.containsKey(item)) held.put(item, Math.min(n, places.get(item)));
         });

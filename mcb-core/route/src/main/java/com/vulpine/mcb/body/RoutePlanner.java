@@ -108,6 +108,7 @@ public final class RoutePlanner {
         if (height < 0) throw new IllegalArgumentException("region height < 0: " + height);
         this.band = height; return this;
     }
+    private final Map<Node, Boolean> slips = new HashMap<>();
     private Map<Node, Double> ends;
     /** The goals that can be a stance, once the search has begun; null with a single goal or a region. */
     private GoalSet goals;
@@ -680,7 +681,7 @@ public final class RoutePlanner {
             e.air = breathableNode(node);
             e.airUsed = airUsed.getOrDefault(state, 0.0);
             e.escape = e.air ? 0.0 : Double.NaN;
-            e.moves = moves(state).iterator();
+            e.moves = held(moves(state)).iterator();
         }
         while (e.next != null || e.moves.hasNext()) {
             if (e.next == null) reach(e, e.moves.next());
@@ -2077,6 +2078,16 @@ public final class RoutePlanner {
         double hp = fallHp(source, target);
         if (hp > 0 && harmless) return;
         out.add(new Move(target, base + hp * HURT_TICKS_PER_POINT, null, hp));
+    }
+
+    /** Without the moves onto something so narrow over a drop that the body slides off it. One that is there already may leave. */
+    private List<Move> held(List<Move> moves) {
+        if (shapes) moves.removeIf(m -> !m.target.equals(start) && slippery(m.target));
+        return moves;
+    }
+
+    private boolean slippery(Node n) {
+        return thin(n) && slips.computeIfAbsent(n, k -> new RouteGeometry(this::cell).slippery(k.x, k.y, k.z));
     }
 
     // Fixed move order: equal-cost ties keep the first move found.

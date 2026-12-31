@@ -75,4 +75,13 @@ class TourTest {
         List<Tour.Box> boxes = List.of(box(4, 100, 0, Map.of(GLASS, 640)), box(6, 100, 0, Map.of(STONE, 640)));
         assertEquals(Map.of(GLASS, 128), Tour.best(cells, Map.of(), FEET, boxes, slots(30)).want());
     }
+
+    /** A bot walked 240 blocks to the boxes and back for 40 blocks in one room, and the rooms beside it lacked the same. */
+    @Test
+    void whereTheBoxesAreFarAwayALoadIsForMoreRooms() {
+        List<Want> cells = new ArrayList<>();
+        for (int room = 0; room < 3; room++) cells.addAll(wall(new Cell(32 * room, 100, 0), GLASS, 40));
+        assertEquals(Map.of(GLASS, 120), Tour.best(cells, Map.of(), FEET, List.of(box(-240, 100, 0, Map.of(GLASS, 640))), slots(30)).want());
+        assertEquals(Map.of(GLASS, 40), Tour.best(cells, Map.of(), FEET, List.of(box(2, 100, 0, Map.of(GLASS, 640))), slots(30)).want());
+    }
 }

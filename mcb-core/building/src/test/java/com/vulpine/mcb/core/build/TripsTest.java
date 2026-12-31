@@ -95,9 +95,11 @@ class TripsTest {
     @Test
     void aWallToFetchForComesBeforeOneBlockFarOff() {
         Tour wall = new Tour(Map.of(), Map.of(FEET, Map.of("minecraft:glass", 256)), 256 / 3600.0);
-        assertTrue(Trips.fetchFirst(wall, 1, 120));
-        assertFalse(Trips.fetchFirst(wall, 3, 3), "what is beside it is done in passing");
-        assertFalse(Trips.fetchFirst(wall, 24, 60), "a walk that brings much too");
-        assertFalse(Trips.fetchFirst(Tour.NONE, 1, 120));
+        assertTrue(Trips.fetchFirst(wall, 1, 40, 120));
+        assertFalse(Trips.fetchFirst(wall, 3, 40, 3), "what is beside it is done in passing");
+        assertFalse(Trips.fetchFirst(wall, 24, 40, 60), "a walk that brings much too");
+        assertFalse(Trips.fetchFirst(wall, 1, 200, 120), "it has just been to the boxes");
+        assertFalse(Trips.fetchFirst(new Tour(Map.of(), Map.of(FEET, Map.of("minecraft:glass", 60)), 60 / 1600.0), 1, 40, 120), "it carries nearly as much");
+        assertFalse(Trips.fetchFirst(Tour.NONE, 1, 0, 120));
     }
 }

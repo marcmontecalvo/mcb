@@ -47,6 +47,13 @@ final class Fallen {
     /** How far from the cell it was thrown toward a stack thrown away may lie: it lands about there, and rolls a little. */
     static final double THROWN_REACH = 3;
 
+    /**
+     * Grass spreads over dirt and dies in the dark: nobody broke anything. Ten bots of the live dome went for the piece of each block of dirt that
+     * had turned green in the hole they dug, 1,800 in a quarter of an hour (December 31).
+     */
+    private static final Set<String> GROWS = Set.of("minecraft:dirt", "minecraft:grass_block", "minecraft:podzol", "minecraft:mycelium",
+        "minecraft:farmland", "minecraft:dirt_path", "minecraft:crimson_nylium", "minecraft:warped_nylium", "minecraft:netherrack");
+
     /** Stacks of these items thrown away toward {@code at} are of nobody until {@code until}. */
     private record Thrown(Cell at, Set<String> items, long until) {}
 
@@ -92,6 +99,7 @@ final class Fallen {
         }
         if (was == null || now == null || States.parse(was).name().equals(States.parse(now).name())) return;
         if (!scaffolding && !SiteRules.placeableInto(States.parse(now).name())) return;
+        if (GROWS.contains(States.parse(was).name()) && GROWS.contains(States.parse(now).name())) return;
         Collection<String> items = wanted.apply(was);
         if (!items.isEmpty()) {
             watch.at(cell, tick, items);

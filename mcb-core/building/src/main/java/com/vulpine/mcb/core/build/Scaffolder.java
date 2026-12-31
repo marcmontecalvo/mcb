@@ -180,6 +180,7 @@ final class Scaffolder {
         if (best.score() < SOUND) best = better(best, towerChoice(Towers.farTowerCells(pos, world, facts, reserved, true, walked())));
         if (best.score() < SOUND) best = better(best, towerChoice(Towers.highTowerCells(pos, world, facts, reserved, true, walked())));
         if (best.score() < SOUND) best = better(best, towerChoice(wayUp()));
+        if (crew.wide() && best.score() == 0 && bridge.score() == 0) return outrigger().cells();
         return better(bridge, best).cells();
     }
 
@@ -243,6 +244,23 @@ final class Scaffolder {
             if (!better || tried(cells) || !ways.to(node, cells)) continue;
             best = new Choice(cells, score);
             if (score == SOUND && cells.size() == 1) break;
+        }
+        return best;
+    }
+
+    /** The scaffolding out over an edge ({@link Towers#outrigger}) to a stance in the air: a sound one before any other, then the shortest. */
+    private Choice outrigger() {
+        Choice best = Choice.NONE;
+        int walks = 0;
+        for (Cell node : nodes()) {
+            List<Cell> cells = Towers.outrigger(node.offset(0, -1, 0), world, facts, reserved);
+            if (cells.isEmpty() || !open(cells)) continue;
+            int score = score(node);
+            if (score < best.score() || score == best.score() && cells.size() >= best.cells().size()) continue;
+            if (walks++ >= COLUMNS) break;
+            if (!ways.to(node, cells)) continue;
+            best = new Choice(cells, score);
+            if (score == SOUND && cells.size() == 2) break;
         }
         return best;
     }

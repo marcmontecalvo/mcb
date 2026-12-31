@@ -190,6 +190,12 @@ final class Scout {
         missed.at(feet);
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
+        Set<Cell> begun = look.marooned ? Set.of() : crew.openings.begun(self);
+        if (!begun.isEmpty()) {
+            List<BuildTask> next = open.stream().filter(t -> begun.contains(t.cell()) && LocalOrder.affordable(t, inv)).toList();
+            Walk through = next.isEmpty() ? null : spot(work, next, crew.zoneOf(next.getFirst()), look);
+            if (through != null) return through;
+        }
         Map<String, Integer> later = look.marooned ? Map.of() : crew.supplies.room(body, assignment);
         if (!later.isEmpty()) return new Store(later);
         if (trips) {
@@ -198,10 +204,15 @@ final class Scout {
             if (trip.best() != null) {
                 // a round of the boxes comes before a few blocks far off
                 WorkReach.Spot to = trip.best().spot();
+                if (ScaffoldMoves.pane(look, inv, to.walk())) {
+                    missed.over();
+                    return new Planned();
+                }
                 if (!look.marooned) {
                     Tour round = crew.supplies.round(body, assignment, now, tick);
                     int there = Math.min(2 * trip.best().covers().size(), worth.getOrDefault(trip.best().zone(), List.of()).size()); // it and one like it
-                    if (!round.none() && Trips.fetchFirst(round, there, to.walk())) return new Load(loadZone(crew, ranked, feet), round);
+                    int carried = worth.values().stream().mapToInt(can -> (int) can.stream().filter(t -> !t.reachOnly()).count()).sum();
+                    if (!round.none() && Trips.fetchFirst(round, there, carried, to.walk())) return new Load(loadZone(crew, ranked, feet), round);
                 }
                 if (!look.marooned && crew.lifts.plan(body, trip.best().spot().stand(), tick)) {
                     missed.over();
@@ -581,11 +592,21 @@ final class Scout {
         return null;
     }
 
+    /** Stands of a wide site's zone looked for at first. */
+    private static final int FIRST = 1;
+
     private static Ranked spotOfAll(Crew.Work work, List<BuildTask> tasks, Zone z, Search look) {
         Crew crew = look.crew;
         String self = look.self;
         Cell feet = look.feet;
         long tick = look.tick;
+        if (crew.wide()) {
+            // it walks to one of them: ten bots of the tower waited a third of their time for thoughts of a million reads each, four fifths of
+            // that for the stands after the first (December 31). Only where none of these will do are all of them looked for
+            WorkReach.Spots first = crew.reach().spots(feet, tasks, crew.taken(self, tick), FIRST);
+            Ranked best = leavable(ranked(work, first, z, look, new HashSet<>(), new HashSet<>()), look);
+            if (best != null) return best;
+        }
         Set<Cell> reached = new HashSet<>();
         Set<Cell> taken = new HashSet<>(crew.taken(self, tick));
         Set<Cell> failed = new HashSet<>();

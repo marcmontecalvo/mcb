@@ -206,6 +206,16 @@ def test_event_gap_invalidates_qualification(client, monkeypatch):
         client.drain()
 
 
+def test_a_watched_build_goes_on_after_an_event_gap(client, monkeypatch):
+    """The base's driver ended twice in an hour over lost log lines (December 31)."""
+    client.lab, client.gapless = False, False
+    event = {"tick": 3, "type": "x"}
+    batch = {"gap": True, "latest_sequence": 9, "events": [event]}
+    monkeypatch.setattr(client, "http", lambda _: batch)
+    assert client.drain() == [event]
+    assert client.cursor == 9
+
+
 def test_changed_server_launch_is_rejected(client, monkeypatch):
     response = io.BytesIO(b'{"launch_id":"other-launch"}')
     response.status, response.reason, response.headers = 200, "OK", {}

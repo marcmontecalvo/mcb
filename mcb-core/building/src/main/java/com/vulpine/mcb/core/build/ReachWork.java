@@ -164,8 +164,13 @@ public final class ReachWork implements WorkReach {
 
     @Override
     public WorkReach.Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken) {
+        return spots(from, tasks, taken, spotLimit);
+    }
+
+    @Override
+    public WorkReach.Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int most) {
         ReachWorld w = reachWorld();
-        return StandPlan.of(w, heldBatch != null ? heldBatch : new Batch(w), from, tasks, taken, spotLimit);
+        return StandPlan.of(w, heldBatch != null ? heldBatch : new Batch(w), from, tasks, taken, Math.min(most, spotLimit));
     }
 
     @Override

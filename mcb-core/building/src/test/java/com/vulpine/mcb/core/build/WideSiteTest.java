@@ -509,6 +509,59 @@ class WideSiteTest {
     }
 
     /**
+     * Ten bots went after each piece of dirt of a hole of 54,000 blocks, of which the build needs 10,000 that its boxes hold: they dug for a
+     * quarter of their time (live dome, December 31).
+     */
+    @Test
+    void dugGroundOfWhichThereIsPlentyIsLeftLying() {
+        assertTrue(goesForDirt(2), "the build needs more than there is");
+        assertTrue(!goesForDirt(640));
+    }
+
+    /** Whether the piece of a block of dirt dug out of a hole is gone for while the box holds so much dirt. */
+    private static boolean goesForDirt(int stored) {
+        SimWorld w = new SimWorld().drops(SimWorld.DropMode.ENTITIES);
+        w.rest(c -> c.y() > 64 ? "minecraft:air" : c.y() > 40 ? "minecraft:dirt" : STONE);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 12; x++) for (int z = 0; z < 12; z++) for (int y = 62; y <= 64; y++) cells.put(new Cell(x, y, z), "minecraft:air");
+        for (int x = 0; x < 9; x++) cells.put(new Cell(x, 65, -4), "minecraft:dirt");
+        Cell box = new Cell(-6, 65, -6);
+        w.putContainer(box, "minecraft:chest", Map.of(STONE, 2, "minecraft:dirt", stored));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        b.add("digs", new Cell(-3, 65, 0), Map.of("minecraft:diamond_shovel", 1));
+        b.start();
+        b.run(60);
+        b.job.crew().ledger().stock().observe(box, w.container(box).orElseThrow().snapshot().counts(), 60, "digs");
+        w.set(new Cell(11, 64, 11), "minecraft:air");
+        return b.job.crew().fallen.open(b.job.now());
+    }
+
+    /**
+     * A room high up without a door, its walls too hard for it: through the floor it is seven blocks down, which costs a body two hearts, and on a
+     * wide site only a walk counted (two bots of the live tower stood in such a room for half an hour, December 31).
+     */
+    @Test
+    void aBodyInARoomWithoutADoorLeavesThroughTheFloor() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends(), room = new LinkedHashMap<>();
+        shell(room, new Cell(0, 71, 0), OBSIDIAN);
+        for (int x = 1; x < 4; x++) for (int z = 1; z < 4; z++) room.put(new Cell(x, 71, z), STONE);
+        cells.putAll(room);
+        for (int x = 0; x < 8; x++) cells.put(new Cell(x, 65, 20), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        room.forEach((c, state) -> {
+            b.job.crew().board.expect(c, state, "in", 0);
+            w.set(c, state);
+        });
+        b.add("in", new Cell(2, 72, 2), Map.of("minecraft:oak_planks", 8, STONE, 8, "minecraft:iron_pickaxe", 1, "minecraft:scaffolding", 64));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("in").feet()), "and it is not inside");
+    }
+
+    /**
      * The hole for the base dome was dug, and each of ten bags held 1,900 dirt: 48 trips to the boxes in a row brought nothing, and no bot
      * placed a block (simulator, December 30).
      */
@@ -628,6 +681,53 @@ class WideSiteTest {
         }, 4000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals(2, most[0]);
+    }
+
+    /**
+     * The outer glass of a front was left out behind the inner one: a pane comes out, the block goes in through the gap and the pane goes back,
+     * before the body walks to the other end of the site (live tower, December 31).
+     */
+    @Test
+    void aBlockBehindGlassGoesInThroughTheGlass() {
+        String inner = "minecraft:black_stained_glass", outer = "minecraft:cyan_stained_glass";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -36; x++) for (int y = 65; y <= 67; y++) {
+            cells.put(new Cell(x, y, 5), inner);
+            cells.put(new Cell(x, y, 6), y == 66 && x > -42 && x < -36 ? outer : OBSIDIAN);
+            cells.put(new Cell(x, y, 7), OBSIDIAN);
+        }
+        cells.forEach((c, state) -> { if (!state.equals(outer)) w.set(c, state); });
+        Cell far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of(inner, 12, outer, 8, STONE, 4));
+        b.start();
+        b.run(j -> STONE.equals(w.state(far)), 4000);
+        assertEquals(outer, w.state(new Cell(-39, 66, 6)), "before the walk to the other end: " + b.job.snapshot());
+        b.run(j -> false, 4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** Laid first the inner pane shuts the outer one out for good. */
+    @Test
+    void theOuterGlassOfAFrontGoesInFirst() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell inner = new Cell(-39, 66, 5), outer = new Cell(-39, 66, 6);
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 6; z++) cells.put(new Cell(x, 65, z), STONE);
+        cells.forEach(w::set);
+        cells.put(inner.offset(0, -1, -7), STONE); // the other side of the building
+        cells.put(inner.offset(0, 0, -7), STONE);
+        cells.forEach(w::set);
+        cells.put(inner, "minecraft:black_stained_glass");
+        cells.put(outer, "minecraft:cyan_stained_glass");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 65, 2), Map.of("minecraft:black_stained_glass", 1, "minecraft:cyan_stained_glass", 1));
+        b.start();
+        b.run(j -> !"minecraft:air".equals(w.state(inner)), 2000);
+        assertEquals("minecraft:cyan_stained_glass", w.state(outer), String.valueOf(b.job.snapshot()));
     }
 
     /** Grass turns to dirt under a block: after a restart nobody remembers that it was right once. */

@@ -219,6 +219,43 @@ public final class Towers {
         return bridgeCells(floor, world, facts, reserved, ScaffoldGame.UNSTABLE - 1);
     }
 
+    /**
+     * Scaffolding on a floor and out over its edge, so that {@code floor} holds a block to stand on: the first stands on a solid block, the
+     * others hang beside it, six at most. From a rim over nothing there is no other place to put a tower. Listed from the floor's side out;
+     * empty when nothing solid is that near, or it stands on it itself.
+     */
+    public static List<Cell> outrigger(Cell floor, WorldView world, BlockFacts facts, Set<Cell> reserved) {
+        int y = floor.y();
+        if (!openCell(floor, world, facts, reserved, y) || carried(floor, world, facts)) return List.of();
+        Map<Cell, Cell> parent = new HashMap<>();
+        parent.put(floor, null);
+        List<Cell> frontier = List.of(floor);
+        for (int length = 1; length < ScaffoldGame.UNSTABLE; length++) {
+            List<Cell> later = new ArrayList<>();
+            for (Cell cell : frontier) {
+                for (int[] v : Dirs.FLAT) {
+                    Cell n = Dirs.add(cell, v);
+                    if (parent.containsKey(n) || !openCell(n, world, facts, reserved, y)) continue;
+                    parent.put(n, cell);
+                    if (carried(n, world, facts)) {
+                        List<Cell> path = new ArrayList<>();
+                        for (Cell at = n; at != null; at = parent.get(at)) path.add(at);
+                        return path;
+                    }
+                    later.add(n);
+                }
+            }
+            frontier = later;
+        }
+        return List.of();
+    }
+
+    /** Scaffolding put here stands on a solid block. */
+    private static boolean carried(Cell p, WorldView world, BlockFacts facts) {
+        String under = world.state(p.offset(0, -1, 0));
+        return under != null && !States.isScaffolding(under) && States.isSolid(under, facts) && States.sturdyUp(under, facts);
+    }
+
     private static boolean clear(Cell p, WorldView world, BlockFacts facts) {
         String s = world.state(p);
         return s != null && !States.isSolid(s, facts) && !States.FLUIDS.contains(States.parse(s).name());

@@ -47,6 +47,11 @@ final class Openings {
     static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
     private final Crew crew;
+    /**
+     * On a wide site: who opened a pane on its way ({@link #onFoot}), and the block that is to go back in. That body sees it through before it goes
+     * on: left to whoever came by, an opening stayed for minutes and kept all the others round it shut.
+     */
+    private final Map<String, Opening> doing = new HashMap<>();
     /** One at a time, but on a wide site one in each part of it. */
     private final List<Opening> all = new ArrayList<>();
     /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
@@ -91,7 +96,13 @@ final class Openings {
 
     /** Nothing goes on near the cell that this would disturb, and nothing else is left to do there. */
     boolean quiet(BuildTask t, long tick) {
-        return room(t.cell()) && quiet(crew.work(tick).pool(), crew.board, t.structure(), c -> !crew.wide() || near(c, t.cell()));
+        return room(t.cell()) && quietAt(t, tick);
+    }
+
+    /** On a wide site there is always something else near by: what counts is that nothing changes at the cell itself, such as a neighbour still to come. */
+    private boolean quietAt(BuildTask t, long tick) {
+        return quiet(crew.work(tick).pool(), crew.board, t.structure(),
+            c -> !crew.wide() || c.distanceSquared(t.cell()) <= 1 && !c.equals(t.cell()) && !crew.deferrals.stanceless(c, tick));
     }
 
     /** The task to take it out; none once it is out. */
@@ -198,8 +209,9 @@ final class Openings {
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
         if (!opens || inReach.contains(t.cell()) || !room(t.cell())) return false;
-        if (crew.scaffolding.pending(t.cell(), crew.members().keySet())) return false;
-        if (!quiet(crew.work(tick).pool(), crew.board, t.structure(), c -> !crew.wide() || near(c, t.cell()))) return false;
+        // on a wide site those on other floors never look for a tower for it
+        if (crew.scaffolding.pending(t.cell(), crew.wide() ? Set.of(self) : crew.members().keySet())) return false;
+        if (!quietAt(t, tick)) return false;
         if (!asked.computeIfAbsent(t.cell(), k -> new HashSet<>()).add(self)) return false;
         Way way = way(self, feet, t, inv, tick);
         if (way == null) return false;
@@ -211,9 +223,46 @@ final class Openings {
         return true;
     }
 
-    /** Another block stands where the drawing has this cell, or where it has air. */
+    /** As {@link #make}, only where the body walks to both the block and the cell behind it: no tower is as near, so none is looked for first. */
+    boolean onFoot(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
+        if (inReach.contains(t.cell()) || !room(t.cell()) || !quietAt(t, tick)) return false;
+        for (int[] d : FACES) {
+            Cell n = t.cell().offset(d[0], d[1], d[2]);
+            if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(n, t) || !walked(self, feet, t, n, tick)) continue;
+            crew.scaffolding.unsettle(t.cell());
+            Opening o = new Opening(t.cell(), n, false);
+            all.add(o);
+            doing.put(self, o);
+            version++;
+            return true;
+        }
+        return false;
+    }
+
+    /** The cells of the opening the body has begun: the block that comes out, the cell behind it, and the block again until it is back. */
+    Set<Cell> begun(String self) {
+        Opening o = doing.get(self);
+        if (o == null) return Set.of();
+        if (!all.contains(o) && standing(o.block())) {
+            doing.remove(self);
+            return Set.of();
+        }
+        return Set.of(o.block(), o.target());
+    }
+
+    private boolean walked(String self, Cell feet, BuildTask t, Cell n, long tick) {
+        Set<Cell> taken = crew.taken(self, tick);
+        return !crew.reach().spots(feet, List.of(breaking(n)), taken).spots().isEmpty()
+            && !crew.reach().with(Map.of(n, BlockState.AIR)).spots(feet, List.of(t), taken).spots().isEmpty();
+    }
+
+    /**
+     * Another block stands where the drawing has this cell, or where it has air; scaffolding too, where a block of the drawing goes: a body on its
+     * way in through a wall put one there, and the job ended with it in the closed wall.
+     */
     private boolean wrong(BuildTask t) {
-        return t.kind() == BuildTask.Kind.BREAK && crew.board.template().cells().get(t.cell()) != null && !crew.board.scaffolds().containsKey(t.cell());
+        String drawn = crew.board.template().cells().get(t.cell());
+        return t.kind() == BuildTask.Kind.BREAK && drawn != null && (!crew.board.scaffolds().containsKey(t.cell()) || !BlockState.isAir(drawn));
     }
 
     private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
@@ -233,7 +282,8 @@ final class Openings {
         if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
-        if (!States.isStructure(state) || States.isGlazing(state) || States.FLUIDS.contains(s.name())
+        boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state);
+        if (!plain || States.FLUIDS.contains(s.name())
             || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
         if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block
         if (crew.ledger().containers().stream().anyMatch(c -> c.cell().equals(n))) return false;
@@ -241,9 +291,18 @@ final class Openings {
         return cost.size() == 1 && cost.values().iterator().next() == 1 && returned(s.name(), cost.keySet().iterator().next());
     }
 
+    /**
+     * Glass that is a whole block, no pane: broken it is gone, so there has to be more of it than the build takes ({@link #returned}). Three
+     * thousand blocks of a tower's outer glass were left behind the inner ones, where nothing else leads to them (live, December 31).
+     */
+    private static boolean block(String name) {
+        return name.endsWith("glass");
+    }
+
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
         return dropsItself(block, item) || crew.spare(item) > 0
+            || crew.wide() && dropsForATool(block, item) && crew.reach().harvests(block, crew.stock().keySet())
             || block.endsWith("_leaves") && crew.stock().getOrDefault(Tools.SHEARS, 0) > 0; // sheared, they come off whole
     }
 

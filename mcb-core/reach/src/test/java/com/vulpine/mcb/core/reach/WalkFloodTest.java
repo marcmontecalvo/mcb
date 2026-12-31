@@ -67,6 +67,22 @@ class WalkFloodTest {
         assertTrue(back.cost(feet) > 0, "and back up onto the ridge");
     }
 
+    /**
+     * A hopper's floor is 11/16 up and its rim a whole block. From one bowl the next hopper up was a step of one block to the crew and 1.3 to the
+     * navigator: a bot that had set hoppers and chests round itself was held to be free, and tried 370 walks (the dome in the simulator, December 31).
+     */
+    @Test
+    void fromTheBowlOfAHopperTheRimOfTheNextOneUpIsTooHigh() {
+        String hopper = "minecraft:hopper[enabled=true,facing=down]";
+        var w = flat();
+        for (int x = -1; x <= 4; x++) for (int y = 64; y <= 68; y++) for (int z = -1; z <= 1; z += 2) w.set(new Cell(x, y, z), "minecraft:stone");
+        w.set(new Cell(1, 64, 0), hopper).set(new Cell(2, 64, 0), hopper).set(new Cell(2, 65, 0), hopper);
+        assertTrue(walk(w, HERE, 3, WalkFlood.LIMIT).cost(new Cell(1, 64, 0)) > 0, "into the first");
+        assertFalse(flood(w, 3).containsKey(new Cell(2, 65, 0)), "not from it into the next");
+        w.set(new Cell(2, 65, 0), "minecraft:air");
+        assertTrue(flood(w, 3).containsKey(new Cell(3, 64, 0)), "over both, side by side, and down again");
+    }
+
     @Test
     void aStepUpRisesABlockAtMost() {
         var w = flat();

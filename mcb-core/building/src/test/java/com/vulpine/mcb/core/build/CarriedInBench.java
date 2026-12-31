@@ -34,7 +34,7 @@ import java.util.zip.GZIPOutputStream;
  * A big build by a survival crew with its whole bill of materials in shulker boxes beside the site. Not a test: run it with
  * {@code :building:carriedIn -Pplan=<file> -Pcrew=8 -Pticks=200000 [-Pbox=x,y,z,x,y,z]}; the box (template cells) builds a piece only.
  * Every 1,000 ticks it prints how far the crew is and what each body does. {@code -Dbench.save=<file>} keeps the state every 5,000
- * ticks in {@code <file>-<tick>}, {@code -Dbench.give=<item>=<n>} puts more into the first box when it goes on, {@code -Dbench.from=<such a file>} goes on from there (same plan and box), and {@code -Dbench.trace=b0,b2}
+ * ticks in {@code <file>-<tick>}, {@code -Dbench.give=<item>=<n>} puts more into the boxes with room when it goes on, {@code -Dbench.from=<such a file>} goes on from there (same plan and box), and {@code -Dbench.trace=b0,b2}
  * prints what these bodies turn to, each time. {@code -Dbench.down=<n>} puts the plan so many blocks into the ground,
  * {@code -Dbench.kit=<item>=<n>} gives each body so many of an item more. With {@code -Dbench.built=<n>} the
  * lowest n layers stand from the start, to see how the crew does further up without the hours it takes to get there.
@@ -87,7 +87,14 @@ final class CarriedInBench {
         world.rest(c -> c.y() < FLOOR - 1 ? "minecraft:dirt" : c.y() == FLOOR - 1 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Saved from = System.getProperty("bench.from") == null ? null : Saved.read(Path.of(System.getProperty("bench.from")));
         String[] give = System.getProperty("bench.give", "").split("=");
-        if (from != null && give.length == 2) from.stock.stream().min(java.util.Comparator.comparingInt(HashMap::size)).orElseThrow().merge(give[0], Integer.parseInt(give[1]), Integer::sum);
+        if (from != null && give.length == 2) {
+            int left = Integer.parseInt(give[1]);
+            for (HashMap<String, Integer> box : from.stock) { // into the slots that are free, a stack of 64 each
+                int slots = 27 - box.entrySet().stream().mapToInt(e -> Math.ceilDiv(e.getValue(), ItemFacts.vanilla().stackSize(e.getKey()))).sum(), n = Math.min(left, 64 * Math.max(0, slots));
+                if (n > 0) box.merge(give[0], n, Integer::sum);
+                left -= n;
+            }
+        }
         int built = Integer.getInteger("bench.built", 0);
         if (built > 0) template.cells().forEach((c, state) -> {
             if (c.y() < template.origin().y() + built) world.set(c, state);
@@ -236,6 +243,9 @@ final class CarriedInBench {
         Map<Integer, Integer> above = new TreeMap<>();
         riders.forEach(t -> above.merge(t.cell().y(), 1, Integer::sum));
         System.out.println("POOL riders by height " + above);
+        Map<Integer, Map<String, Integer>> statuses = new TreeMap<>();
+        for (var p : work.plan().places()) statuses.computeIfAbsent(p.cell().y() / 32 * 32, k -> new TreeMap<>()).merge(p.status() + (p.glazing() ? " glass" : ""), 1, Integer::sum);
+        statuses.forEach((y, m) -> System.out.println("POOL from height " + y + " " + m));
         for (SimBody body : b.sim.bodies()) {
             List<BuildTask> mine = layer.stream().filter(t -> crew.supplies.mine(a, t, body.id())).toList();
             long can = mine.stream().filter(t -> LocalOrder.affordable(t, body.inventory())).count();
@@ -261,9 +271,26 @@ final class CarriedInBench {
         open.stream().filter(t -> !t.reachOnly()).limit(25).forEach(t -> System.out.println("ASK open " + t.kind() + " " + t.cell().text() + " " + t.item() + " due " + a.due(t.cell()) + " zone " + t.zone()));
         System.out.println("ASK fetches " + a.fetches(body.id()).stream().limit(12).toList() + " of " + a.fetches(body.id()).size() + " later " + a.carriesLater(body.id()));
         System.out.println("ASK load " + crew.supplies.load(body, a, false, now) + " ahead " + crew.supplies.load(body, a, true, now));
+        Set<Cell> ready = new java.util.HashSet<>();
+        open.stream().filter(t -> LocalOrder.layerOk(work, t)).forEach(t -> ready.add(t.cell()));
+        List<Assignment.Want> next = a.fetches(body.id()).stream().filter(w -> !w.later()).toList();
+        Map<String, Integer> lacks = new TreeMap<>();
+        next.stream().filter(w -> ready.contains(w.cell())).forEach(w -> w.cost().forEach((item, n) -> lacks.merge(item, n, Integer::sum)));
+        System.out.println("ASK round " + crew.supplies.round(body, a, ready, now) + " fetches " + next.size() + " ready " + next.stream().filter(w -> ready.contains(w.cell())).count() + " lacks " + lacks);
+        System.out.println("ASK boxes hold " + lacks.keySet().stream().map(i -> i + " " + crew.ledger().stored().getOrDefault(i, 0)).toList());
+        Map<String, Integer> unpaid = new TreeMap<>();
+        a.unpaid(body.id()).stream().filter(w -> ready.contains(w.cell())).forEach(w -> w.cost().forEach((item, n) -> unpaid.merge(item, n, Integer::sum)));
+        System.out.println("ASK unpaid " + unpaid);
         WorkReach.Spots found = crew.reach().spots(body.feet(), can.stream().filter(t -> !t.reachOnly()).limit(60).toList(), Set.of());
         System.out.println("ASK spots " + found.complete() + " " + found.spots().stream().map(x -> x.stand().text() + " walk " + x.walk() + " covers " + x.covers().size()).toList());
         System.out.println("ASK marooned " + new Egress(crew).shut(body.feet()));
+        for (Cell c : new Box(body.feet().offset(-2, -1, -2), body.feet().offset(2, -1, 2))) {
+            String under = crew.board.world().state(c);
+            System.out.println("ASK floor " + c.text() + " " + under + " of the plan " + crew.board.template().cells().get(c) + " " + crew.board.verdict(c) + " by the job " + crew.board.placedByJob(c)
+                + " harvests " + crew.reach().harvests(under, body.inventory().counts().keySet()) + " breakable " + BreakOut.breakable(crew, body, c, now)
+                + " leads " + (crew.waysOut.from(body.feet(), Map.of(c, "minecraft:air")) != null) + " falls " + crew.reach().dropOut(body.feet(), Map.of(c, "minecraft:air"), new Egress(crew).past(body.feet()), 20));
+        }
+        System.out.println("ASK way out " + crew.waysOut.from(body.feet(), Map.of()));
         Set<Cell> pocket = new Egress(crew).trap(body.feet());
         System.out.println("ASK pocket " + pocket + (pocket == null ? "" : " break-out " + BreakOut.find(crew, new Egress(crew), body, pocket, false, now)));
         for (int y = 3; y >= -3; y--) for (int z = -4; z <= 4; z++) {

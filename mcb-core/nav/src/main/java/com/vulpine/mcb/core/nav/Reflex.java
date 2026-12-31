@@ -82,7 +82,7 @@ final class Reflex {
     }
 
     private boolean fight(Walk w, Entity nearest, double distance, double health) {
-        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("threat_reflex");
+        if (w.kind != Walk.Kind.NONE) w.halt(env.ports.motor(), "threat_reflex");
         w.idle();
         w.planner = null;
         w.fight = env.ports.defense().fight(new FightOrder(null, null, FightOrder.Tactic.MELEE, FIGHT_RADIUS,
@@ -96,7 +96,7 @@ final class Reflex {
     private boolean retreat(Walk w, Frame f, List<Map<String, Object>> threats) {
         List<RouteMotor.Point> points = RouteReflex.retreat(motorPose(f), threats, f.geometry);
         if (points.isEmpty()) return false;
-        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("threat_reflex");
+        if (w.kind != Walk.Kind.NONE) w.halt(env.ports.motor(), "threat_reflex");
         w.idle();
         w.planner = null;
         List<Spot> route = points.stream().map(p -> new Spot((int) Math.floor(p.x()), p.y(), (int) Math.floor(p.z()))).toList();

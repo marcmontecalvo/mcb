@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.tend.Lanterns;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -167,7 +168,7 @@ public final class BlockTable {
 
     /** A carried item that places as a full cube that stays put and is not worth more than a step. */
     public boolean foothold(String item) {
-        if (item == null || !known(item) || !fullCube(item) || gravity(item)) return false;
+        if (item == null || ItemKey.exact(item) || !known(item) || !fullCube(item) || gravity(item)) return false;
         if (NOT_FOOTHOLDS.contains(item)) return false;
         return !(item.endsWith("shulker_box") || item.endsWith("_ore") || item.contains("raw_") || item.contains("copper"));
     }

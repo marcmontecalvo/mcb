@@ -309,6 +309,9 @@ class BlockTableTest {
     @Test
     void footholdAcceptsCheapFullCubesAndRejectsHazardsValuablesAndSoftBlocks() {
         assertTrue(T.foothold("minecraft:dirt"));
+        // an item with a pattern or a name of its own is wanted for itself; one bot's work ended on this one (live tower, December 31)
+        assertFalse(T.foothold("minecraft:black_banner{\"minecraft:banner_patterns\":[{\"color\":\"white\",\"pattern\":\"minecraft:border\"}]}"));
+        assertFalse(T.foothold("minecraft:stone{\"minecraft:custom_name\":\"Corner\"}"));
         assertTrue(T.foothold("minecraft:cobblestone"));
         assertTrue(T.foothold("minecraft:stone"));
         assertFalse(T.foothold("minecraft:chest"));

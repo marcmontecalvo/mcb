@@ -44,6 +44,28 @@ class BoxWaysTest {
         }
     }
 
+    /**
+     * The way out of a hall can lie at its far end. One bot tried 82 boxes outside the wall beside it one after another, for
+     * 14 minutes, each time only toward the box (live tower, December 31).
+     */
+    @Test
+    void outOfAHallTheBodyIsLedToTheDoorAtItsFarEnd() {
+        SimWorld w = new SimWorld();
+        for (int x = -50; x <= 60; x++) for (int z = -20; z <= 30; z++) w.set(new Cell(x, 64, z), STONE);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = -40; x <= 40; x++) for (int z = 0; z <= 10; z++) for (int y = 65; y <= 68; y++) {
+            boolean wall = z == 0 || z == 10 || x == -40 || x == 40 && z != 5;
+            if (wall || y == 68) cells.put(new Cell(x, y, z), STONE);
+        }
+        cells.forEach(w::set);
+        Cell box = new Cell(-30, 65, -4), in = new Cell(-30, 65, 3);
+        w.set(box, "minecraft:shulker_box[facing=up]");
+        Crew crew = new BuildRig(w, new Simulation(w).hub()).job(BuildRig.template(cells), BuildOptions.defaults()).crew();
+        List<Cell> legs = new BoxWays(crew).legs(in, box);
+        assertTrue(legs.stream().anyMatch(c -> c.x() > 30), "to the door: " + legs);
+        assertEquals(List.of(), new BoxWays(crew).legs(new Cell(-30, 65, -15), box), "across the yard it needs nobody to lead it");
+    }
+
     @Test
     void whereNoWayIsKnownTheBodyLooksForItself() {
         assertEquals(List.of(), new BoxWays(crew(false)).legs(UNDER, BOX));

@@ -534,7 +534,7 @@ final class Following {
         Cell feet = Arrival.feet(f.pose);
         double escape = f.geometry.airEscapeTicks(feet.x(), feet.y(), feet.z());
         if (!Breath.mustSurface(f.body.breath(), escape) || headingToAir(w, f, feet, escape)) return false;
-        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("low_air");
+        if (w.kind != Walk.Kind.NONE) w.halt(env.ports.motor(), "low_air");
         w.idle();
         breathing.surface(w, f);
         return true;
@@ -560,7 +560,7 @@ final class Following {
         double diveTicks = upcomingDiveTicks(w.feed, f, curIdx);
         var breath = f.body.breath();
         if (diveTicks <= 0 || Breath.leaves(breath, diveTicks) || !Breath.possibleAtFull(breath, diveTicks)) return false;
-        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("refill_air");
+        if (w.kind != Walk.Kind.NONE) w.halt(env.ports.motor(), "refill_air");
         w.idle();
         breathing.begin(w, f, Breath.shortfall(breath, diveTicks));
         return true;
@@ -669,6 +669,7 @@ final class Following {
             next(w, f);
             return;
         }
+        w.record(s); // what it did before it gave up is done all the same
         env.emit("native_step_failed", "step_id", s.id(), "reason", bad);
         w.motorReason = bad;
         if (deadline(bad)) w.hindered(GoToAction.DEADLINE);
@@ -696,11 +697,10 @@ final class Following {
 
     /** Leaves the edit half done: nothing is wrong with its edge, so the next plan decides without excluding it. */
     private void stopStep(Walk w, MotorStatus s) {
-        env.ports.motor().cancel(TAKEN);
+        w.halt(env.ports.motor(), TAKEN);
         env.emit("native_step_failed", "step_id", s.id(), "reason", TAKEN);
         w.motorReason = TAKEN;
         w.hindered(TAKEN);
-        w.record(s);
         w.replans++;
         w.replan();
     }

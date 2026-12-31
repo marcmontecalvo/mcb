@@ -276,7 +276,7 @@ public final class Batch {
         boolean progress = true;
         while (progress) {
             progress = false;
-            var check = new ReachCheck(now, reach);
+            var check = new ReachCheck(now, reach, true);
             for (Work w : left) {
                 if (refused.contains(w)) continue;
                 if (!check.check(eye, w.goal(), Set.of()).ok()) {

@@ -214,7 +214,7 @@ public final class Navigator implements WorldChanges {
         w.ending = reason;
         w.dropPrefetch(reason.isEmpty() ? "arrived" : reason);
         prefetching.report(w);
-        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel(reason.isEmpty() ? "arrived" : reason);
+        if (w.kind != Walk.Kind.NONE) w.halt(env.ports.motor(), reason.isEmpty() ? "arrived" : reason);
         reflex.stop(w, reason.isEmpty() ? "arrived" : reason);
         if (!reason.isEmpty()) w.ends.release(env);
         NavOutcome outcome = w.outcome(end, now, reason.isEmpty() && w.ends.claims() ? env.stances.served(w.goal, end) : Set.of());

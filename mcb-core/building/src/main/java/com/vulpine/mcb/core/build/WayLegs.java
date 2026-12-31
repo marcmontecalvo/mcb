@@ -19,6 +19,8 @@ final class WayLegs {
     static final int LEG = 12;
     /** A stand this much higher or lower is on another floor. */
     static final int FLOOR = 3;
+    /** A stand no further off than this the body looks for itself, on its floor: over a gap it lays a few blocks of its own sooner than it goes round the building. */
+    private static final int NEXT = 24;
     /** Cells the search for the way takes in where the crew has no map: a large floor. */
     private static final int LIMIT = 20_000;
 
@@ -42,9 +44,18 @@ final class WayLegs {
         return way != null && along(reach, stand, way);
     }
 
-    /** From the start on, for a stand on another floor: the body's own search would look at all of this one first. */
+    /**
+     * The way leads to another floor, or away from the goal and round to it (out of a hall by the door at its far end): the
+     * body's own search looks at all that lies toward the goal first.
+     */
+    static boolean round(Cell from, Cell to, List<Cell> way) {
+        return Math.abs(from.y() - to.y()) > FLOOR || way.size() > 2 * steps(from, to) + 2 * LEG;
+    }
+
+    /** From the start on, for a stand the way goes {@link #round} to. */
     boolean ahead(WorkReach reach, Cell feet, Cell stand, List<Cell> known) {
-        return Math.abs(feet.y() - stand.y()) > FLOOR && known != null && along(reach, stand, known);
+        boolean near = Math.abs(feet.y() - stand.y()) <= FLOOR && steps(feet, stand) <= NEXT;
+        return known != null && !near && round(feet, stand, known) && along(reach, stand, known);
     }
 
     /** The ends of the legs of {@code way}, but for the last one: where the way itself ends. */

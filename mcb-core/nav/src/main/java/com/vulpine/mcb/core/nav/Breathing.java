@@ -68,7 +68,7 @@ final class Breathing {
             return;
         }
         if (++w.breatheSubmergedTicks > MAX_SURFACE_TICKS) {
-            if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel(NO_AIR);
+            if (w.kind != Walk.Kind.NONE) w.halt(env.ports.motor(), NO_AIR);
             w.idle();
             w.motorReason = NO_AIR;
             w.fail(GoToAction.UNREACHABLE);

@@ -66,6 +66,36 @@ class UnpackSimTest {
         assertEquals(Map.of(), b.job.snapshot().get("shortfall"));
     }
 
+    /** A drawing that begins ten blocks down: ten bots looked for a spot at the bottom of the hole, and kept their boxes (live dome, December 31). */
+    @Test
+    void theBoxesForADeepHoleStandOnTheGroundRoundIt() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-30, 40, -30), new Cell(36, 64, 36)), "minecraft:dirt");
+        Map<Cell, String> cellar = new LinkedHashMap<>();
+        for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) for (int y = 55; y <= 65; y++) cellar.put(new Cell(x, y, z), y == 55 ? BuildSimTest.PLANKS : "minecraft:air");
+        SimBuild b = new SimBuild(w, BuildRig.template(cellar), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, -2), Map.of(box(WHITE, Map.of(BuildSimTest.PLANKS, 9)), 1, "minecraft:iron_shovel", 1, "minecraft:scaffolding", 64));
+        b.start();
+        b.run(j -> !boxes(w, 20).isEmpty(), 300);
+        for (Cell c : boxes(w, 20)) assertEquals(65, c.y(), c.text());
+        assertEquals(1, boxes(w, 20).size());
+    }
+
+    /** Nine of ten bots gave up with two to five of their 24 boxes in the bag: the row that stood hid the ground behind it (live dome, December 31). */
+    @Test
+    void aBagFullOfBoxesIsSetDownToTheLast() {
+        SimWorld w = ground(40);
+        SimBuild b = new SimBuild(w, BuildRig.template(BuildSimTest.hut()), BuildOptions.defaults(), List.of());
+        for (int k = 0; k < 3; k++) {
+            Map<String, Integer> bag = new LinkedHashMap<>();
+            for (int i = 0; i < 24; i++) bag.put(box(WHITE, Map.of("minecraft:diamond", 30 * k + i + 1)), 1);
+            b.add("b" + k, new Cell(-6 + 2 * k, 65, -6), bag);
+        }
+        b.start();
+        b.run(j -> boxes(w, 40).size() == 72, 3_000);
+        assertEquals(72, boxes(w, 40).size());
+    }
+
     @Test
     void anEmptyBoxStaysInTheBag() {
         SimWorld w = ground(20);

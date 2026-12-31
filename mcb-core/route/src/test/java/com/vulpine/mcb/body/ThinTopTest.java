@@ -57,6 +57,38 @@ class ThinTopTest {
     }
 
     /**
+     * Between two flights of stairs a pane stands on each step. The bots ran down those panes and slid off them, to the
+     * bottom of the tower (live tower, December 31).
+     */
+    @Test
+    void aBodyDoesNotWalkOverPanesBesideADeepHole() {
+        var world = new TestWorld(0, 6, 0, 20, 0, 2).fill("minecraft:stone", 0, 1, 13, 13, 0, 2).fill("minecraft:stone", 5, 6, 9, 9, 0, 2);
+        for (int x = 2; x <= 4; x++) world.pane(x, 14 - x, 1);
+        assertNotEquals("reached", plan(world, new RoutePlanner.Node(0, 14, 1), new RoutePlanner.Node(6, 10, 1)), "over the drop");
+        assertEquals(true, new RouteGeometry(world).slippery(3, 12, 1));
+        world.fill("minecraft:stone", 0, 6, 9, 9, 0, 2);
+        assertEquals(false, new RouteGeometry(world).slippery(3, 12, 1), "a floor two blocks down does no harm");
+        assertEquals("reached", plan(world, new RoutePlanner.Node(0, 14, 1), new RoutePlanner.Node(6, 10, 1)), "and then the panes will do");
+    }
+
+    @Test
+    void aBodyThatStandsOnAPaneBesideADeepHoleGetsOffIt() {
+        var world = new TestWorld(0, 6, 0, 12, 0, 2).fill("minecraft:stone", 0, 2, 7, 7, 0, 2).pane(3, 7, 1).pane(4, 7, 1);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(3, 8, 1), new RoutePlanner.Node(0, 8, 1)));
+    }
+
+    /** Its rim is a block up and its floor lower: a jump clears it. A bot between two hoppers was held to be boxed in (the dome in the simulator, December 31). */
+    @Test
+    void aBodyHopsIntoAHopperAndOutOfIt() {
+        var world = new TestWorld(0, 5, 0, 5, 0, 0).fill("minecraft:stone", 0, 5, 0, 0, 0, 0).hopper(2, 1, 0);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(1, 1, 0), new RoutePlanner.Node(2, 1.6875, 0)), "in");
+        assertEquals("reached", plan(world, new RoutePlanner.Node(2, 1.6875, 0), new RoutePlanner.Node(4, 1, 0)), "out");
+        assertEquals("reached", plan(world, new RoutePlanner.Node(0, 1, 0), new RoutePlanner.Node(5, 1, 0)), "over");
+        world.hopper(3, 1, 0).hopper(3, 2, 0).fill("minecraft:stone", 4, 5, 1, 2, 0, 0);
+        assertNotEquals("reached", plan(world, new RoutePlanner.Node(0, 1, 0), new RoutePlanner.Node(5, 3, 0)), "from the bowl the rim of the next is higher than a jump");
+    }
+
+    /**
      * A wall is half a block higher than its cell. Off the middle of one, with two corners over the floor beside it, a body was held to rest on
      * nothing: it took no step for 25 minutes, and every walk of it failed after eight ticks (live tower, December 30).
      */
