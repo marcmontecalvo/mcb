@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Where the planner starts from, in the spots run logs showed the body standing without a plain floor. */
@@ -216,6 +217,21 @@ class StartNodeTest {
             world.set(new Cell(1, 64, z), "minecraft:iron_chain[axis=z,waterlogged=false]");
         }
         assertEquals(new Node(1, 64 + 19.0 / 32, 1), start(0.9875, 64, 1.5));
+    }
+
+    /** The rim of a bath: the stairs hold water, and a body on top of them stands dry. One bot found no way off them for half an hour (live tower, December 31). */
+    @Test
+    void fromTheTopOfAWateredStairAPlanIsFound() {
+        for (String shape : List.of("straight", "inner_right", "inner_left")) {
+            NavRig rig = NavRig.scripted().floor(-4, 10, -8, 8, 64);
+            for (int x = 0; x <= 1; x++) for (int z = -3; z <= 0; z++) rig.block(x, 64, z, "minecraft:smooth_quartz_stairs[facing=south,half=bottom,shape=" + shape + ",waterlogged=true]");
+            rig.body.at(0.49998, 65, 0.50025);
+            GoToAction walk = rig.goTo(NavRig.standOn(0, 64, 1));
+            for (int i = 0; i < 5 && rig.count("plan_finished") == 0; i++) rig.tick();
+            var finished = rig.named("plan_finished");
+            assertFalse(finished.isEmpty(), "no plan finished: " + walk.detail());
+            assertEquals("reached", finished.get(0).fields().get("status"), shape + " " + finished);
+        }
     }
 
     @Test
