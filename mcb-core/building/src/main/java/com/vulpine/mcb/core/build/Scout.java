@@ -212,7 +212,7 @@ final class Scout {
                 searches++;
                 Ranked w = spotRanked(work, mine, z, look);
                 if (w == null) {
-                    missed.zones.add(z);
+                    if (crew.wide()) missed.zones.add(z);
                     continue;
                 }
                 if (!across) return towerFirst(look, inv, w.walk(), missed);
@@ -221,8 +221,9 @@ final class Scout {
         }
         if (best != null) return towerFirst(look, inv, best.walk(), missed);
         // A large site has dozens of zones: with three of them looked at a body went back to the chests, its bag full of
-        // what the others were waiting for, and again when it came back.
-        if (more) return new Planned();
+        // what the others were waiting for, and again when it came back. In a house they are next door, and the trip comes
+        // first: there one bot took 4% longer for this, and three 7%.
+        if (more && crew.wide()) return new Planned();
         // when nothing else is ready, the cells no stance reaches are all there is: their tower comes before this body's
         // own trip for stock (while other work is ready, the trip is for it, and a floor may make those cells reachable)
         if (ready.isEmpty()) {

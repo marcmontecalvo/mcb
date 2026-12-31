@@ -2088,6 +2088,15 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
   blocks are too few for three.
 - **It is real distance.** In 270 live walks of one bot it stood still for 5% of the time.
 
+**Measured again on December 30.** Two rules made for sites 170 blocks wide had also slowed small houses down, and now hold for wide sites only: cells out
+of reach are looked at less and less often, and every part of the site is looked at before a trip to the chests. `SpreadTest`, mean of eight starts:
+
+| | December 29 | December 30, before | after |
+|---|---|---|---|
+| One bot | 12,636 ticks | 15,733 | 12,789 |
+| Three bots | 7,393 | 7,904 | 7,171 |
+| Three of one | 59% | 50% | 56% |
+
 ## A full raid (December 29, #82)
 
 - **A totem comes up at low health instead of being held all the time.** The off hand has one place, and the shield is worth more while
