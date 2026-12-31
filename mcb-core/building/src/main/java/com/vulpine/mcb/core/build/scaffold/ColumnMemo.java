@@ -19,13 +19,15 @@ public final class ColumnMemo implements Columns.Search {
 
     private final WorldView world;
     private final BlockFacts facts;
-    private final Set<Cell> reserved;
+    private final Set<Cell> reserved, drawn;
     private final Map<Column, Map<Ask, Optional<Cell>>> known = new HashMap<>();
 
-    public ColumnMemo(WorldView world, BlockFacts facts, Set<Cell> reserved) {
+    /** {@code reserved}: where no column goes; {@code drawn}: of those the blocks of the drawing alone, without the gaps it closes. */
+    public ColumnMemo(WorldView world, BlockFacts facts, Set<Cell> reserved, Set<Cell> drawn) {
         this.world = world;
         this.facts = facts;
         this.reserved = reserved;
+        this.drawn = drawn;
     }
 
     /** The block in this cell changed. */
@@ -45,7 +47,9 @@ public final class ColumnMemo implements Columns.Search {
 
     @Override
     public Cell bridge(Cell pos) {
-        return Columns.bridge(pos, world, facts, reserved, (x, z, top) -> foot(x, z, top, true));
+        Cell beside = Columns.bridge(pos, world, facts, reserved, (x, z, top) -> foot(x, z, top, true));
+        // a lamp let into a floor over a gap that is closed for good: the column stands in there, and is taken out through the floor
+        return beside != null ? beside : Columns.columnScaffold(pos.x(), pos.z(), pos.y() - 1, world, facts, drawn, true);
     }
 
     private Cell foot(int x, int z, int top, boolean scaffolding) {

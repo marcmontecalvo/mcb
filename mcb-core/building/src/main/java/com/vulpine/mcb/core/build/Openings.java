@@ -148,6 +148,19 @@ final class Openings {
         return out;
     }
 
+    /**
+     * The scaffolds that a block is out for: they come out now, whatever else the clean-up leaves standing meanwhile. Of three in one gap two
+     * were held back as soon as the floor was open, and it was closed over them.
+     */
+    List<BuildTask> freed(long tick) {
+        List<BuildTask> out = new ArrayList<>();
+        for (Opening o : all) {
+            Cell t = o.target();
+            if (!o.filling() && !standing(first(o)) && crew.board.scaffolds().containsKey(t) && crew.board.verdict(t) == Verdict.BREAK && !crew.deferrals.deferred(t, tick)) out.add(breaking(t));
+        }
+        return out;
+    }
+
     /** The one to come out now: the lid while it is there. */
     private Cell first(Opening o) {
         return o.lid() != null && standing(o.lid()) ? o.lid() : o.block();
@@ -421,22 +434,36 @@ final class Openings {
 
     /**
      * Another block stands where the drawing has this cell, or where it has air; scaffolding too, where a block of the drawing goes: a body on its
-     * way in through a wall put one there, and the job ended with it in the closed wall.
+     * way in through a wall put one there, and the job ended with it in the closed wall. So too in a gap that the drawing closes.
      */
     private boolean wrong(BuildTask t) {
         String drawn = crew.board.template().cells().get(t.cell());
-        return t.kind() == BuildTask.Kind.BREAK && drawn != null && (!crew.board.scaffolds().containsKey(t.cell()) || !BlockState.isAir(drawn));
+        return t.kind() == BuildTask.Kind.BREAK && drawn != null
+            && (!crew.board.scaffolds().containsKey(t.cell()) || !BlockState.isAir(drawn) || crew.board.sealedAir().contains(t.cell()));
     }
 
     private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         Way best = null;
-        for (int[] d : FACES) {
-            Cell n = t.cell().offset(d[0], d[1], d[2]);
+        for (Cell n : round(t)) {
             if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(new Cut(n, null), t)) continue;
             Way w = way(self, feet, t, n, inv, tick);
             if (w != null && (best == null || w.cost() < best.cost())) best = w;
         }
         return best;
+    }
+
+    /**
+     * The blocks that could give way to the cell: those beside it, and for a scaffold in a gap one block high those of the floor over the gap
+     * next to it. The one right over it is what it was put up for (a lamp), and goes in against nothing else.
+     */
+    private List<Cell> round(BuildTask t) {
+        List<Cell> out = new ArrayList<>();
+        for (int[] d : FACES) out.add(t.cell().offset(d[0], d[1], d[2]));
+        if (t.kind() != BuildTask.Kind.BREAK || !crew.board.sealedAir().contains(t.cell())) return out;
+        for (int[] d : FACES) {
+            if (d[1] == 0 && BlockState.isAir(String.valueOf(crew.board.world().state(t.cell().offset(d[0], 0, d[2]))))) out.add(t.cell().offset(d[0], 1, d[2]));
+        }
+        return out;
     }
 
     /** A plain block of the template, as it should be, that comes out whole and can be put back. */

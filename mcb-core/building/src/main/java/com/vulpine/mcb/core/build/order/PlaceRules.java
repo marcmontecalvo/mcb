@@ -184,7 +184,7 @@ public final class PlaceRules {
     /** The plan at the board's current version for a job that can obtain {@code stock}. */
     public Plan plan(Stock stock, Set<Cell> deferred, Set<Cell> scaffolds) {
         under = detailsUnder.getAsInt();
-        if (columns == null) columns = new ColumnMemo(board.world(), board.facts(), table.facts.footless());
+        if (columns == null) columns = new ColumnMemo(board.world(), board.facts(), table.facts.footless(), table.facts.drawn());
         if (!board.changedSince(columnsAt, columns::changed)) columns.clear();
         columnsAt = board.version();
         BreakRules.Breaks br = BreakRules.breaks(board, table.facts, deferred, scaffolds);

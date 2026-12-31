@@ -50,7 +50,7 @@ final class BreakRules {
                     && States.isSolid(world.state(p.offset(0, 1, 0)), board.facts())
                     && board.verdict(p.offset(0, -1, 0)) == Verdict.PLACE;
                 boolean sealed = cavities.contains(p) && anyNeighbourToPlace(board, p);
-                if (!roofed && !sealed) continue;
+                if (!roofed && !sealed || holdsUp(board, p)) continue;
                 footholds.add(p);
                 blockers.add(p.offset(0, -1, 0));
                 if (cavities.contains(p)) for (int[] v : NEIGHBOURS) blockers.add(p.offset(v[0], v[1], v[2]));
@@ -84,6 +84,13 @@ final class BreakRules {
             out.add(new BreakCell(p, keys[k] >> 62 != 0, footholds.contains(p)));
         }
         return new Breaks(out, blockers);
+    }
+
+    /** A block that stands up (a lamp, a log) is still to go in on top of this scaffolding: it hangs on nothing else. */
+    private static boolean holdsUp(BuildBoard board, Cell p) {
+        Cell c = p;
+        while (States.isScaffolding(board.world().state(c))) c = c.offset(0, 1, 0);
+        return !c.equals(p) && board.verdict(c) == Verdict.PLACE && "y".equals(BlockState.property(board.target(board.index(c)), "axis"));
     }
 
     private static boolean anyNeighbourToPlace(BuildBoard board, Cell p) {

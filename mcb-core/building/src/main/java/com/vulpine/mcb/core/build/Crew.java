@@ -907,6 +907,8 @@ final class Crew {
         quiet = List.of(Openings.quiet(lasting, board, true), Openings.quiet(lasting, board, false));
         planned = new ArrayList<>(planned);
         planned.addAll(openings.tasks(tick));
+        List<BuildTask> offered = pool.tasks();
+        for (BuildTask t : openings.freed(tick)) if (offered.stream().noneMatch(o -> o.cell().equals(t.cell()))) planned.add(t);
         Map<String, Integer> restoreNeed = Map.of();
         if (phase == Phase.CLEANUP) {
             Restores.Due due = restores.due(stock, board.template());
@@ -1332,7 +1334,7 @@ final class Crew {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
             if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())
-                && !instead(t.cell())) continue;
+                && !instead(t.cell()) && (wait || !board.sealedAir().contains(t.cell()))) continue; // out of a closed gap it comes through the floor, one by one
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
         }

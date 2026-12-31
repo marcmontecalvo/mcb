@@ -885,6 +885,29 @@ class WideSiteTest {
         for (Cell c : new com.vulpine.mcb.core.world.Box(new Cell(-50, 65, -2), new Cell(-30, 74, 24))) assertTrue(!w.state(c).contains("scaffolding"), "taken back: " + c.text());
     }
 
+    /** Lamps let into a floor over a gap that the floor closes: the column under them stands in the gap, and comes out of it through the floor. */
+    @Test
+    void lampsInAFloorOverAClosedGapGoInAndLeaveTheGapEmpty() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String lamp = "minecraft:ochre_froglight[axis=y]";
+        List<Cell> lamps = List.of(new Cell(-40, 67, 8), new Cell(-40, 67, 9), new Cell(-40, 67, 10));
+        for (int x = -44; x <= -36; x++) for (int z = 4; z <= 14; z++) {
+            boolean edge = x == -44 || x == -36 || z == 4 || z == 14;
+            cells.put(new Cell(x, 65, z), "minecraft:gray_concrete");
+            cells.put(new Cell(x, 66, z), edge ? "minecraft:gray_concrete" : "minecraft:air");
+            cells.put(new Cell(x, 67, z), "minecraft:gray_concrete");
+        }
+        cells.forEach(w::set);
+        lamps.forEach(c -> { cells.put(c, lamp); w.set(c, "minecraft:air"); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 68, 6), Map.of("minecraft:ochre_froglight", 3, ScaffoldPlans.ITEM, 40, "minecraft:gray_concrete", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
     @Test
     void aChainGoesOnAGrindstone() {
