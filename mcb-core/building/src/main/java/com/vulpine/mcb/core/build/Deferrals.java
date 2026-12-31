@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Cells the whole job sets aside for a while, and (cell, stand) pairings that did not work. Nothing is
@@ -53,6 +54,8 @@ final class Deferrals {
 
     record Pair(Cell cell, Cell stand) {}
 
+    /** The site is a wide one ({@link Crew#wide}): asked when it matters, the crew is not there yet when this is made. */
+    private final BooleanSupplier wide;
     private final Map<Cell, Deferral> active = new TreeMap<>();
     private final Map<Cell, Integer> failures = new HashMap<>();
     /** When each block last changed, so a miss can tell the board moved under the walk. */
@@ -66,6 +69,14 @@ final class Deferrals {
     /** How often each cell was found without a stance, until it is in. */
     private final Map<Cell, Integer> lost = new HashMap<>();
     private long generation, stuckVersion;
+
+    Deferrals() {
+        this(() -> false);
+    }
+
+    Deferrals(BooleanSupplier wide) {
+        this.wide = wide;
+    }
 
     /** Counts a failure on the cell; at {@link #TRIES} the cell is deferred (returns true). */
     boolean failed(Cell cell, String reason, long tick) {
@@ -92,8 +103,10 @@ final class Deferrals {
     /**
      * What was looked at again and again with nothing new near it is looked at less and less: a hundred such cells, each
      * looked for from the whole of a wide site every 400 ticks, kept ten bodies thinking and the job from ever coming to rest.
+     * On a small one there is little else to do, and the last blocks of a house waited for that: one bot took 18% longer.
      */
     private long again(Cell cell) {
+        if (!wide.getAsBoolean()) return NO_STANCE_TICKS;
         return Math.min(MAX_BACKOFF, NO_STANCE_TICKS << Math.min(Math.max(0, lost.getOrDefault(cell, 0) - STUCK), 4));
     }
 

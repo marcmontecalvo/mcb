@@ -88,7 +88,9 @@ final class Ledges {
         WalkRules rules = crew.walkRules(tick);
         Map<String, Integer> kept = new HashMap<>(inv.counts());
         t.cost().forEach((item, n) -> kept.merge(item, -n, Integer::sum));
-        return rules.withProtected(rules.fixed().but(Set.of(t.cell()), Set.of())).withReserved(kept).withNoFallDamage();
+        // everywhere else it goes on foot: the one block was gone on a step up on the way there, and the floor went on no further
+        return rules.withProtected(rules.fixed().but(Set.of(t.cell()), Set.of())).withReserved(kept).withNoFallDamage()
+            .withOthers(c -> !c.equals(t.cell()));
     }
 
     /** A block that is no scaffolding changed: what could not be stepped out to near it may be now. */

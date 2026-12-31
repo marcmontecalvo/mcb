@@ -75,6 +75,22 @@ class DeferralsTest {
         assertFalse(deferrals.avoided(CELL, STAND, 0));
     }
 
+    /** The wait was made to grow for sites 170 blocks wide, and on a small house one bot took 18% longer for it (simulator, December 30). */
+    @Test
+    void onlyOnAWideSiteIsACellNobodyGetsToLookedAtLessAndLess() {
+        Cell cell = new Cell(1, 65, 1);
+        for (boolean wide : new boolean[] {false, true}) {
+            Deferrals deferrals = new Deferrals(() -> wide);
+            long tick = 0;
+            for (int i = 0; i < 8; i++) {
+                deferrals.noStance(cell, tick);
+                tick += Deferrals.MAX_BACKOFF;
+            }
+            deferrals.noStance(cell, tick);
+            assertEquals(wide, deferrals.deferred(cell, tick + Deferrals.NO_STANCE_TICKS + 1));
+        }
+    }
+
     @Test
     void onlyStancelessIgnoresAStandBeingAvoidedButOnlyNoStanceDoesNot() {
         deferrals.noStance(CELL, 0);

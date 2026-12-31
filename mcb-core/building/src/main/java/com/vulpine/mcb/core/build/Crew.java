@@ -105,7 +105,7 @@ final class Crew {
     final Set<String> templateItems;
     final BuildContext ctx;
     final BuildOptions options;
-    final Deferrals deferrals = new Deferrals();
+    final Deferrals deferrals = new Deferrals(this::wide);
     /** The way each body that found its stand held by another means to walk: what stands on it makes room. */
     private final Map<String, Set<Cell>> wants = new HashMap<>();
     /** The last walk of each body, and the way it was last held up on that the others were asked to leave. */

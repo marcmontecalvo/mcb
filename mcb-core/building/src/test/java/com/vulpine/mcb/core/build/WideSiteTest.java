@@ -207,6 +207,29 @@ class WideSiteTest {
         assertTrue(b.sim.bodies().stream().allMatch(x -> x.feet().y() == 81), "nobody fell");
     }
 
+    /** The block it is to step out on was spent on the way there, on a step up to the floor, 14 times out of 23 (live tower, December 30). */
+    @Test
+    void theBlockToStepOutOnIsNotSpentOnTheWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        // a floor two over the one the body is on, which only a long way round leads up to
+        for (int x = 0; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 66, z), STONE);
+        for (int x = 0; x < 20; x++) cells.put(new Cell(x, 66, 4), STONE);
+        cells.put(new Cell(20, 65, 0), STONE);
+        cells.forEach((c, state) -> { if (c.z() != 4 || c.y() != 66) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        SimBody body = b.add("b0", new Cell(2, 65, 6), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Cell next = new Cell(2, 66, 4);
+        BuildTask t = b.job.crew().work(b.sim.tick()).pool().tasks().stream().filter(x -> x.cell().equals(next)).findFirst().orElse(null);
+        assertNotNull(t, String.valueOf(b.job.crew().work(b.sim.tick()).pool().tasks()));
+        Scout.Dig out = b.job.crew().ledges.make("b0", body.feet(), List.of(t), body.inventory(), 24, b.sim.tick());
+        assertNotNull(out);
+        assertTrue(!out.rules().others().test(next), "there it may");
+        assertTrue(out.rules().others().test(new Cell(2, 65, 5)) && out.rules().others().test(new Cell(2, 66, 5)), "nowhere else");
+    }
+
     /**
      * For the next row of a floor a bot puts a scaffold up from the floor below and goes on along the row. Others came 70 blocks up for that one
      * scaffold and went away again, since the one who was there had the row (live tower, December 30).
