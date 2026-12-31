@@ -133,6 +133,19 @@ def test_a_valley_is_left_open_but_the_ditch_at_the_wall_is_dug():
     assert (1, 4, 11) in gone and (7, 4, 11) not in gone or (6, 4, 11) not in gone
 
 
+def test_air_under_a_drawn_lawn_is_not_dug():
+    """Two blocks from the wall it is kept with the valley beside it, yet it touches
+    nothing built, and grass that stays covers it."""
+
+    def slope(x, y, z):
+        if z == 11 and (x, y) in {(5, 4), (6, 4), (4, 4), (3, 4), (2, 4), (1, 4)}:
+            return None
+        return None if x == 0 and y >= 3 else hill(x, y, z)
+
+    gone = left(made(HILL.size, slope))
+    assert (6, 4, 11) in gone, "shut in once the air beside it is ground"
+
+
 def test_a_torch_in_a_valley_goes_with_it():
     """Kept, it would stand in a room of its own in the flat ground."""
 

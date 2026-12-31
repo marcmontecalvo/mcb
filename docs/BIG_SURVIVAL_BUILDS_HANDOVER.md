@@ -97,7 +97,7 @@ The simulator's saves (`D:\mcb-wt\bb-scratch\sv2`, about 161 MB) are not needed:
 4. **Climbing.** First look, 25 to 30 blocks up: about 45% of the walking ticks go into walks that change floors (`wk.py`).
    Portals: travel is on main (PR 217). Building one belongs to the thread "Teach bots Nether travel and combat". Its calculation, not tried live: the two overworld portals at
    least 20 blocks apart sideways, two portals about 17 apart in the Nether, some 20 seconds a trip at any height, up to four portals and 40 obsidian.
-5. Finish the tower in the simulator, then the dome: simulator first, with the corrected drawing (205,681 blocks, 415 boxes, more
+5. Finish the tower in the simulator, then the dome: simulator first, with the corrected drawing (205,653 blocks, 415 boxes, more
    shovels than three a bot, ground at least 15 deep), then live.
 6. Large house: time one and three bots again, fix what is worth it, check once live, close issue 58 with the numbers. Known in the
    simulator: three bots take 54% of the time of one; 95% of the waiting is for a teammate with the last blocks of a small layer.

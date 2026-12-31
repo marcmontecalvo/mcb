@@ -210,12 +210,13 @@ def left_out(schem) -> tuple[str, int] | None:
     air = (box.where("a", "c") | light) & ~close
     outside = box.flood(rim | box.where("t"), air | rim | box.where("t"))
     out |= outside & air & box.below(surface + 1)
-    # a cave nothing was built in or beside would be dug free only to be shut again;
-    # somebody lit it to keep monsters away, and nobody is ever to see the lights
-    hollow = box.where("a", "c") | light
-    out |= (
-        hollow & ~box.flood(box.grow(built & ~light), hollow) & box.below(surface + 1)
-    )
+    # a cave nothing was built in or beside would be dug free only to be shut again, and
+    # so would what is left of a hollow; somebody lit it to keep monsters away, and
+    # nobody is ever to see the lights
+    hollow = (box.where("a", "c") | light) & ~out
+    seen = box.grow(built & ~light) | box.where("t")
+    shut = hollow & ~box.flood(seen, hollow | box.where("t"))
+    out |= shut & box.below(surface + 1)
     built &= ~out
     # the skin of a slope saved with nothing under it is no thicker than a wall: below
     # the surface nobody sees it, above it soil that nothing built touches is a scrap

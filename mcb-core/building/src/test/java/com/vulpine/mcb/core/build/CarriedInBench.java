@@ -152,6 +152,8 @@ final class CarriedInBench {
             if (t % 5000 == 0 || t - moved >= 2000) {
                 ((Map<?, ?>) now.get("bodies")).forEach((id, body) -> System.out.println("   " + id + " at " + at(b, id.toString()) + " " + body));
                 System.out.println("   deferred " + ((List<?>) now.get("deferred")).stream().limit(12).toList());
+                List<Cell> dig = b.job.board().cells(Verdict.BREAK);
+                System.out.println("   to break " + dig.size() + " " + dig.stream().limit(2000).map(Cell::text).toList());
             }
             if (t - moved >= 12_000) {
                 System.out.println("STILL for 12,000 ticks");
