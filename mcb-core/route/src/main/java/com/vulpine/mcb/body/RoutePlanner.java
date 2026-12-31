@@ -2181,6 +2181,7 @@ public final class RoutePlanner {
             var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, takeOff(node) + 1) : blockSurfaces(x + d[0], z + d[1], y);
             for (double ty : possible) {
                 var target = new Node(x + d[0], ty, z + d[1]);
+                if (pit(target)) continue;
                 if (shapes ? stepClear(node, target) : blockStepClear(node, target)) {
                     if (ty < y) addFall(node, target, heightCost(ty - y), out); else out.add(new Move(target, heightCost(ty - y)));
                     if (reached != null) reached.add(target);
@@ -2718,6 +2719,13 @@ public final class RoutePlanner {
         }
         return false;
     }
+    /** The bowl of a cauldron or a composter: a step down from beside it, and out again only by a jump onto its rim, which is no step. */
+    private boolean pit(Node node) {
+        if (integral(node.y)) return false;
+        var in = cell(node.x, (int) Math.floor(node.y), node.z);
+        return in != null && in.get("block") instanceof String name && (name.endsWith("cauldron") || name.equals("minecraft:composter"));
+    }
+
     /** How high a body stands as it jumps off: from the bowl of a hopper it steps onto the rim first. */
     private double takeOff(Node node) {
         var floor = cell(node.x, (int) Math.floor(node.y), node.z);
