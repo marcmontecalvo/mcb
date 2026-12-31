@@ -206,12 +206,8 @@ final class Shares {
             if (level <= queue(a, pending, shorter.get(m - 1))) continue; // the m-th is above the level: fewer share
             int k = Math.min(level - mine, spare);
             Picked picked = nearest(carried, here, k, a.spare(self));
-            List<Want> wants = picked.thrown();
+            List<Want> wants = mostThatFit(picked.thrown(), fits);
             Map<String, Integer> items = cost(wants);
-            while (!wants.isEmpty() && !fits.test(items)) {
-                wants = wants.subList(0, wants.size() - 1);
-                items = cost(wants);
-            }
             if (wants.isEmpty()) continue;
             long given = 0;
             for (int i = 0; i < m; i++) given += Math.max(0, level - queue(a, pending, shorter.get(i)));
@@ -229,6 +225,18 @@ final class Shares {
             if (best == null || crew > best.crew()) best = new Plan(giver, wants.size(), List.copyOf(wants), items, gain, crew);
         }
         return best;
+    }
+
+    /** The first of them that go into the bag. Fewer take no more room, so half of what is in question is settled at a look. */
+    static List<Want> mostThatFit(List<Want> wants, Predicate<Map<String, Integer>> fits) {
+        if (wants.isEmpty() || fits.test(cost(wants))) return wants;
+        int some = 0, much = wants.size(); // so many fit, so many do not
+        while (much - some > 1) {
+            int half = (some + much) / 2;
+            if (fits.test(cost(wants.subList(0, half)))) some = half;
+            else much = half;
+        }
+        return wants.subList(0, some);
     }
 
     /** The cells to throw, and how many others the receiver does with the items it holds already. */

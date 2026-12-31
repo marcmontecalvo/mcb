@@ -465,6 +465,29 @@ class WideSiteTest {
     }
 
     /**
+     * In the gap of a double floor, under a hole in the upper one: one block to step on and it is out, but every block in its bag was one the
+     * tower still needs. A bot stood there for 25 minutes (live tower, December 30). A player puts one down and fetches it again.
+     */
+    @Test
+    void aBodyInAGapStepsOutOnABlockItNeedsLater() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 9; x++) for (int z = 0; z < 9; z++) for (int y : new int[] {65, 67}) if (y == 65 || x != 4 || z != 4) cells.put(new Cell(x, y, z), OBSIDIAN);
+        for (int x = -1; x <= 9; x++) for (int z = -1; z <= 9; z++) if (x < 0 || x > 8 || z < 0 || z > 8) cells.put(new Cell(x, 66, z), OBSIDIAN);
+        for (int x = 0; x < 9; x++) for (int z = 0; z < 9; z++) cells.put(new Cell(x, 66, z), "minecraft:air");
+        cells.put(new Cell(4, 67, 4), "minecraft:air");
+        cells.put(new Cell(-2, 65, 4), OBSIDIAN); // a step up to it
+        cells.forEach(w::set);
+        for (int x = 0; x < 8; x++) cells.put(new Cell(x, 65, 20), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("in", new Cell(4, 66, 4), Map.of("minecraft:oak_planks", 8));
+        b.start();
+        b.run(4_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /**
      * The hole for the base dome was dug, and each of ten bags held 1,900 dirt: 48 trips to the boxes in a row brought nothing, and no bot
      * placed a block (simulator, December 30).
      */

@@ -43,7 +43,7 @@ final class ShutIn {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
-    private enum Look { FALL, WALK }
+    private enum Look { FALL, WALK, SPEND }
 
     private final Crew crew;
     private final Body body;
@@ -129,6 +129,19 @@ final class ShutIn {
         if (exits.isEmpty()) return null;
         trying = how;
         return new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
+    }
+
+    /**
+     * The last way on a wide site: as {@link #look}, and what the build still needs may be stood on too. What is left standing where nothing
+     * belongs is taken out again as any other such block, and drops what it was.
+     */
+    private Move spend(Egress egress, Cell feet, Set<Cell> pocket, long tick) {
+        List<Object> how = tried(Look.SPEND, pocket);
+        if (!crew.wide() || !looked.add(how)) return null;
+        Set<Cell> exits = egress.exits(feet, pocket);
+        if (exits.isEmpty()) return null;
+        trying = how;
+        return new Move(Goal.standOn(exits), crew.walkRules(tick).withReserved(Map.of()), Leg.LOOK, "step out on what it carries");
     }
 
     /** The cells the body is shut in with ({@link Egress#trap}), unless it is on its way up its own column and has what is still to go into it. */
@@ -283,7 +296,7 @@ final class ShutIn {
         Egress egress = new Egress(crew);
         Set<Cell> pocket = pocket(egress, feet);
         if (pocket == null) return null;
-        if ((move instanceof Scout.Load || move instanceof Scout.Survey) && chestInside(feet)) return null;
+        if ((move instanceof Scout.Load || move instanceof Scout.Survey) && chestInside(feet, pocket)) return null;
         BuildTask dig = Pillars.down(crew, body, tick);
         if (dig != null) return new Edit(dig);
         Move out = drop(egress, feet, pocket, tick);
@@ -295,6 +308,8 @@ final class ShutIn {
             crew.breakOuts.start(body, pocket, found);
             return new Again();
         }
+        Move spend = spend(egress, feet, pocket, tick);
+        if (spend != null) return spend;
         if (!told) {
             told = true;
             crew.ctx.hub().emit(crew.jobId, "job_shut_in", Map.of("body", id, "cell", feet.text(),
@@ -303,10 +318,14 @@ final class ShutIn {
         return new Wait("shut_in");
     }
 
+    /** From no cell further off is a chest in reach. */
+    private static final int ARM = 6;
+
     /** A chest of the crew is in reach of some stand it can walk to. */
-    private boolean chestInside(Cell feet) {
+    private boolean chestInside(Cell feet, Set<Cell> pocket) {
         List<BuildTask> chests = new ArrayList<>();
         for (Cell box : crew.ledger().containerCells()) {
+            if (pocket.stream().noneMatch(c -> Math.abs(c.x() - box.x()) <= ARM && Math.abs(c.y() - box.y()) <= ARM && Math.abs(c.z() - box.z()) <= ARM)) continue;
             chests.add(new BuildTask(BuildTask.Kind.USE, box, null, null, Map.of(), null, false, 0, false, false, false, false));
         }
         return !chests.isEmpty() && !crew.reach().spots(feet, chests, Set.of()).spots().isEmpty();

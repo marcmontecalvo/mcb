@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.order.PlaceCell;
+import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -267,6 +269,20 @@ final class CarriedInBench {
         System.out.println("ASK pours " + pours + " scoops " + work.plan().scoops() + " buckets " + crew.stock().entrySet().stream().filter(e -> e.getKey().contains("bucket")).toList()
             + " short " + work.plan().shortfall());
         work.plan().pours().stream().filter(c -> !c.status().toString().startsWith("WAIT")).limit(12).forEach(c -> System.out.println("ASK pour " + c));
+        // zones by what waits above their layer, and what of the layer is still to come
+        Map<Object, List<PlaceCell>> zones = new HashMap<>();
+        work.plan().places().forEach(c -> { if (c.structure()) zones.computeIfAbsent(c.zone(), k -> new ArrayList<>()).add(c); });
+        zones.entrySet().stream().sorted(java.util.Comparator.comparingLong((Map.Entry<Object, List<PlaceCell>> e) ->
+            -e.getValue().stream().filter(c -> c.status() == PlaceStatus.ABOVE_LAYER).count())).limit(24).forEach(e -> {
+                List<PlaceCell> of = e.getValue();
+                Map<String, Integer> how = new TreeMap<>();
+                of.forEach(c -> how.merge(c.status() + (c.gate() == null ? "" : "/" + c.gate()), 1, Integer::sum));
+                List<PlaceCell> low = of.stream().filter(c -> c.status() != PlaceStatus.ABOVE_LAYER && !c.status().toString().endsWith("HELD"))
+                    .sorted(java.util.Comparator.comparingInt((PlaceCell c) -> c.cell().y()).thenComparing(PlaceCell::cell)).limit(3).toList();
+                int above = of.stream().filter(c -> c.status() == PlaceStatus.ABOVE_LAYER).mapToInt(c -> c.cell().y()).min().orElse(0);
+                System.out.println("ASK zone " + e.getKey() + " " + how + " above from y" + above + " low " + low.stream().map(c -> c.cell().text() + " " + c.status() + (crew.deferrals.deferred(c.cell(), now) ? " deferred" : "")
+                    + (crew.claims().owner(Scout.cover(c.cell()), now).map(o -> " walked to by " + o).orElse("")) + " due " + a.due(c.cell())).toList());
+            });
         work.pool().tasks().stream().collect(java.util.stream.Collectors.groupingBy(t -> t.kind() + (crew.deferrals.deferred(t.cell(), now) ? " deferred" : ""), java.util.stream.Collectors.counting()))
             .forEach((k, n) -> System.out.println("ASK pool " + k + " " + n));
     }

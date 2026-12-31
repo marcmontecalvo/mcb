@@ -192,7 +192,9 @@ final class Scout {
             if (trip.more()) return new Planned();
             if (trip.best() != null) {
                 // the boxes have work for the floors that are going up: that comes before a few blocks left over far below
-                if (!look.marooned && Trips.leftOver(trip.best().spot().stand().y(), crew.supplies.front()) && assignment.fetchesBeside(self)) {
+                WorkReach.Spot to = trip.best().spot();
+                if (!look.marooned && (Trips.leftOver(to.stand().y(), crew.supplies.front()) && assignment.fetchesBeside(self)
+                    || Trips.fetchFirst(trip.best().covers().size(), to.walk(), feet, assignment.fetches(self)))) {
                     Map<String, Integer> stock = crew.supplies.load(body, assignment, false, tick);
                     if (!stock.isEmpty()) return new Load(loadZone(crew, ranked, feet), stock);
                 }
