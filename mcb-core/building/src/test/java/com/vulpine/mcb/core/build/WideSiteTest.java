@@ -465,6 +465,27 @@ class WideSiteTest {
     }
 
     /**
+     * The ground is shared out by what can go in now. The live tower had 1,200 blocks of a platform to lay on one side and thousands that wait on
+     * the other: the platform was one bot's, and nine went about for single blocks (December 30).
+     */
+    @Test
+    void whereMuchCanBeDoneNowThereAreManyBots() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y = 65; y <= 113; y++) for (int x : new int[] {-40, 0}) cells.put(new Cell(x, y, 0), OBSIDIAN); // what stands
+        for (int z = 1; z < 40; z++) cells.put(new Cell(0, 113, z), OBSIDIAN);
+        cells.forEach(w::set);
+        for (int y = 73; y < 100; y += 8) for (int x = -40; x < -20; x++) for (int z = 1; z < 16; z++) cells.put(new Cell(x, y, z), STONE); // left over
+        for (int x = 1; x < 40; x++) for (int z = 0; z < 40; z++) cells.put(new Cell(x, 113, z), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 6; i++) b.add("b" + i, new Cell(-50, 65, 2 * i), Map.of(STONE, 64));
+        b.start();
+        b.run(3);
+        long there = cells.keySet().stream().filter(c -> c.y() == 113 && c.x() > 0).map(c -> b.job.crew().supplies.owner(c)).distinct().count();
+        assertTrue(there >= 5, "bots of the platform: " + there);
+    }
+
+    /**
      * In the gap of a double floor, under a hole in the upper one: one block to step on and it is out, but every block in its bag was one the
      * tower still needs. A bot stood there for 25 minutes (live tower, December 30). A player puts one down and fetches it again.
      */

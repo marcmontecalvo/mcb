@@ -293,7 +293,10 @@ final class Crew {
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
         rules.unwaited(this::stuck);
-        if (wide()) for (PlaceRules r : List.of(rules, wholeRules)) r.layersHeld(LAYERS_HELD);
+        if (wide()) for (PlaceRules r : List.of(rules, wholeRules)) {
+            r.layersHeld(LAYERS_HELD);
+            r.detailsUnder(() -> phase == Phase.STRUCTURE ? supplies.finished() : Integer.MIN_VALUE);
+        }
         wholeRules.unwaited(this::stuck); // or no tower would go up for the details, which are held back in there
         this.pulses = new PulseWork(this);
         this.rails = new RailWork(this);

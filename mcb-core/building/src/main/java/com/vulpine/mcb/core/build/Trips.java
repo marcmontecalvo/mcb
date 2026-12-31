@@ -102,38 +102,16 @@ final class Trips {
         return (held ? 0.5 : 1) * (BLOCK * (n + opens) + (leftOver ? 0 : LAYER)) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
     }
 
-    /** Ticks a visit to the boxes takes at them, and each block of a load to place where they lie together. */
-    private static final double AT_THE_BOXES = 600, LAID = 10;
-    /** A load for so many blocks in one place is worth a way of its own. */
-    static final int LOAD = 48;
-    private static final int MOST_OF_A_LOAD = 512;
-    /** The parts of the site in which blocks lie together: a wall two storeys high and as wide. */
-    private static final int TOGETHER = 16;
-    /** Fetching comes first when it brings this much more a tick than the walk. */
-    private static final double MUCH_MORE = 4;
+    /** A round of the boxes comes first when it brings this much more a tick than the walk. */
+    private static final double MUCH_MORE = 2;
 
     /**
-     * The boxes come before a walk of {@code way} for {@code blocks}: what the body is to fetch goes in side by side somewhere, and brings
-     * several times as much. It did all it carried something for first, and ten bots with 150 such blocks each, one here and one there, a hundred
-     * steps apart, placed 20 a minute while walls of glass waited for one visit to the boxes (live tower, December 30).
+     * The boxes come before a walk of {@code way} for the {@code blocks} the body carries for a zone. It did all it carried something for first,
+     * and ten bots with 150 such blocks each, one here and one there, a hundred steps apart, placed 20 a minute while walls of glass waited for
+     * one visit to the boxes (live tower, December 30).
      */
-    static boolean fetchFirst(int blocks, double way, Cell feet, List<Assignment.Want> fetches) {
-        Map<Cell, Integer> parts = new HashMap<>();
-        Cell best = null;
-        int most = LOAD - 1;
-        for (Assignment.Want w : fetches) {
-            if (w.later()) continue;
-            Cell c = w.cell(), part = new Cell(Math.floorDiv(c.x(), TOGETHER), Math.floorDiv(c.y(), TOGETHER), Math.floorDiv(c.z(), TOGETHER));
-            int n = parts.merge(part, 1, Integer::sum);
-            if (n > most) {
-                most = n;
-                best = c;
-            }
-        }
-        if (best == null) return false;
-        int load = Math.min(most, MOST_OF_A_LOAD);
-        double fetched = load / (2 * way(feet, best) / Scout.WALK_BLOCKS_PER_TICK + AT_THE_BOXES + LAID * load);
-        return fetched > MUCH_MORE * blocks / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * blocks + SET_OFF);
+    static boolean fetchFirst(Tour round, int blocks, double way) {
+        return round.rate() > MUCH_MORE * blocks / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * blocks + SET_OFF);
     }
 
     /** Blocks to walk to {@code to}, the stairs with it. */

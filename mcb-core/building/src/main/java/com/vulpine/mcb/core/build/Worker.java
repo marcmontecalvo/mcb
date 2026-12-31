@@ -523,7 +523,7 @@ final class Worker implements Route {
         if (stow != null) {
             if (stow.tick(tick) == Task.Status.RUNNING) return WorkerStats.Use.FETCH;
             boolean moved = !stow.stowed().isEmpty();
-            crew.supplies.end(id, errand, moved);
+            crew.supplies.end(id, errand, moved, tick);
             stow = null;
             if (moved) stall.progress(tick, body.pose());
         }
@@ -1289,11 +1289,11 @@ final class Worker implements Route {
     private WorkerStats.Use load(Scout.Load l, long tick) {
         holdZone(l.zone(), tick);
         errand = l.want();
-        crew.supplies.begin(id, errand);
+        crew.supplies.begin(id, errand, l.from());
         fetch = (l.spareOnly()
             ? crew.ledger().fetch(body, Map.of()).spare(now -> l.want())
             : crew.ledger().fetch(body, l.want()).spare(now -> crew.supplies.footholds(body, l.want(), now))
-        ).foodAlong().keep(Unpack.boxes(crew, body)).freeSlots(Supplies.SPARE_SLOTS);
+        ).only(l.from().keySet(), l.want().keySet()).foodAlong().keep(Unpack.boxes(crew, body)).freeSlots(Supplies.SPARE_SLOTS);
         stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";
@@ -1515,7 +1515,7 @@ final class Worker implements Route {
         Fetch f = fetch;
         fetch = null;
         boolean gained = !f.result().got().isEmpty();
-        crew.supplies.end(id, errand, gained);
+        crew.supplies.end(id, errand, gained, tick);
         if (!gained) stats.emptyFetches++;
         // a chest whose only way crosses another job's cells is waited for, not given up on
         boolean waiting = !f.othersCells().isEmpty() && crew.supplies.waitOnOthers(id, f.othersCells());

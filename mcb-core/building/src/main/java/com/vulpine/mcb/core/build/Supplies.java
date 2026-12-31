@@ -75,6 +75,10 @@ final class Supplies {
     private final Regions regions = new Regions();
     /** What each running fetch is to bring back: spoken for, though nobody carries it yet. */
     private final Map<String, Map<String, Integer>> underway = new HashMap<>();
+    /** What each body on such a round takes out of which box; those not {@link #underway} are over. */
+    private final Map<String, Map<Cell, Map<String, Integer>>> rounds = new HashMap<>();
+    /** Whose last round brought nothing, and until when it makes no other: the boxes change all the time on a site of ten bodies, its bag does not. */
+    private final Map<String, Long> inVain = new HashMap<>();
     /** Bodies the stall rule stopped, putting their load away: they take nothing on any more. */
     private final Set<String> leaving = new HashSet<>();
     /**
@@ -175,6 +179,16 @@ final class Supplies {
         return Math.min(front, highest());
     }
 
+    /**
+     * The floors under this height are left with single blocks of their structure: they are furnished and glazed while the crew's front is two
+     * storeys on. For a house the order of all the structure before any detail is right; the live tower held 46,000 blocks of 34 floors back for
+     * its roof, and ten bots went about for the few that were not (December 30).
+     */
+    int finished() {
+        int front = front();
+        return front == Integer.MAX_VALUE || front <= NOTHING ? Integer.MIN_VALUE : front - 2 * Trips.FLOOR;
+    }
+
     private int standing() {
         Map<Integer, Integer> built = new TreeMap<>(Comparator.reverseOrder());
         for (int i = 0; i < crew.board.size(); i++) {
@@ -211,6 +225,32 @@ final class Supplies {
         return out;
     }
 
+    /** On a wide site a bot is given other ground at most this often: it has a bag full for the ground it has. */
+    private static final int CUT_AGAIN = 600;
+    /** What can go in now counts for so many of what comes after it. */
+    private static final int NOW = 10;
+    private Crew.Work nowOf;
+    private Map<Column, Integer> now = Map.of();
+
+    /**
+     * What there is to do on each column of a wide site, by which the ground is shared out. All that is left on it was the measure, the windows
+     * of forty floors that are held back to the end and the floors nobody gets to yet among it: a platform with most of what could go in at the
+     * time was one bot's, and nine went about for single blocks (live tower, December 30).
+     */
+    private Map<Column, Integer> now(Crew.Work work) {
+        if (work == nowOf) return now;
+        nowOf = work;
+        int front = front();
+        Map<Column, Integer> out = new LinkedHashMap<>();
+        for (PlaceCell p : work.plan().places()) {
+            if (p.status() != PlaceStatus.READY && (!p.structure() || Trips.leftOver(p.cell().y(), front))) continue;
+            int counts = p.status() == PlaceStatus.READY ? NOW : p.status() == PlaceStatus.GATED || p.status() == PlaceStatus.ABOVE_LAYER ? 1 : 0;
+            if (counts > 0) out.merge(Column.of(p.cell()), counts, Integer::sum);
+        }
+        now = out.isEmpty() ? work.left() : out;
+        return now;
+    }
+
     /** Who pays for which cell, worked out again when anything it depends on changed. */
     Assignment assignment(Crew.Work work, long tick) {
         Map<String, Cell> at = new LinkedHashMap<>();
@@ -220,7 +260,8 @@ final class Supplies {
             at.put(id, b.pose().cell());
             purses.put(id, b.inventory().counts());
         });
-        boolean cut = regions.update(at, work.left(), crew.phase(), tick);
+        boolean cut = crew.wide() && crew.phase() == Phase.STRUCTURE ? regions.update(at, now(work), crew.phase(), tick, CUT_AGAIN)
+            : regions.update(at, work.left(), crew.phase(), tick);
         Map<String, Integer> stored = crew.ledger().stored();
         if (work != assigned || !crew.parts.wishes().equals(wishes)) {
             wishes = crew.parts.wishes();
@@ -299,7 +340,9 @@ final class Supplies {
         Predicate<Map<String, Integer>> fits = items -> fits(carried, frag, items);
         // One visit takes it all: what the chests hold and, on top of it, what the crafting table can make of what
         // they hold of the cells nobody can pay (Python's refill took the whole phase's bill, not the next cell's).
-        Map<String, Integer> want = crafted(id, a, ahead && !a.carriesLater(id), a.load(id, ahead, fits), fits, tick);
+        // (on a wide site it goes round the boxes for what it can place, {@link #round}, once they are all read)
+        Map<String, Integer> stored = !ahead && crew.wide() && crew.ledger().containers().stream().allMatch(CrewStock.Container::known) ? Map.of() : a.load(id, ahead, fits);
+        Map<String, Integer> want = crafted(id, a, ahead && !a.carriesLater(id), stored, fits, tick);
         if (!ahead && crew.wide() && !want.isEmpty()) want = worthTheWay(body, a, want, frag, fits);
         if (want.isEmpty()) want = tool(body);
         String helper = crew.rails.lacks(body);
@@ -319,6 +362,54 @@ final class Supplies {
         if (!want.isEmpty() || !scaffoldIsTheStock(body)) want.putAll(footholds(body, want, tick));
         boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
         return lacks && canAsk(id, want) ? want : Map.of();
+    }
+
+    /**
+     * The round of the boxes that is worth most to {@code body} on a wide site, for what can go in now ({@link Tour}); {@link Tour#NONE}: the
+     * boxes have nothing for that, or it was just there in vain. What it holds of the kinds it can place now stays in its bag: a bot spent 1,250
+     * ticks on 384 panes, put them all back into a box and set out for something else (the live tower in the simulator, December 31).
+     *
+     * @param ready what can go in at once: the round is for that alone while there is any. One bot made five rounds in a row for blocks whose
+     *              ground was still missing, and placed none of them
+     */
+    Tour round(Body body, Assignment a, Set<Cell> ready, long tick) {
+        String id = body.id();
+        if (!crew.wide() || waitsForChest(id, tick) || tick < inVain.getOrDefault(id, 0L)) return Tour.NONE;
+        List<Want> next = a.fetches(id).stream().filter(w -> !w.later()).toList();
+        List<Want> now = next.stream().filter(w -> ready.contains(w.cell())).toList(), cells = now.isEmpty() ? next : now;
+        if (cells.isEmpty()) return Tour.NONE;
+        var facts = crew.ledger().facts();
+        Set<String> used = new HashSet<>();
+        for (Want w : cells) used.addAll(w.cost().keySet());
+        Map<String, Integer> places = new HashMap<>();
+        for (Want w : a.placeable(id)) if (now.isEmpty() || ready.contains(w.cell())) w.cost().forEach((item, n) -> places.merge(item, n, Integer::sum));
+        List<String> full = Unpack.boxes(crew, body);
+        Map<String, Integer> kept = new TreeMap<>(), held = new TreeMap<>();
+        body.inventory().counts().forEach((item, n) -> {
+            if (Items.essential(item, facts) || full.contains(item)) kept.put(item, n);
+            else if (used.contains(item)) held.put(item, n);
+            else if (places.containsKey(item)) held.put(item, Math.min(n, places.get(item)));
+        });
+        if (scaffoldIsTheStock(body)) scaffolding(body, Map.of()).forEach((item, n) -> kept.merge(item, n, Math::max));
+        Map<Cell, Map<String, Integer>> spoken = new HashMap<>();
+        rounds.forEach((other, from) -> {
+            if (!other.equals(id) && underway.containsKey(other)) from.forEach((c, items) -> items.forEach((item, n) ->
+                spoken.computeIfAbsent(c, k -> new HashMap<>()).merge(item, n, Integer::sum)));
+        });
+        List<Cell> shut = unreachableChests();
+        List<Tour.Box> boxes = new ArrayList<>();
+        for (CrewStock.Container c : crew.ledger().containers()) {
+            if (!c.known() || shut.contains(c.cell())) continue;
+            Map<String, Integer> holds = new TreeMap<>(), taken = spoken.getOrDefault(c.cell(), Map.of());
+            for (String item : c.contents().keySet()) {
+                int n = used.contains(item) ? crew.ledger().available(c.cell(), item, id, tick) - taken.getOrDefault(item, 0) : 0;
+                if (n > 0) holds.put(item, n);
+            }
+            if (!holds.isEmpty()) boxes.add(new Tour.Box(c.cell(), holds));
+        }
+        int frag = fragmentation(body);
+        Tour t = Tour.best(cells, held, body.pose().cell(), boxes, items -> fits(kept, frag, items));
+        return t.none() || gain(body, t.want()) == 0 || !canAsk(id, t.want()) ? Tour.NONE : t;
     }
 
     /** Blocks a load on a wide site has to bring, or it is no trip of its own while the bag is full of other things. */
@@ -583,13 +674,14 @@ final class Supplies {
     }
 
     /** The body sets out with this errand. */
-    void begin(String id, Map<String, Integer> want) {
+    void begin(String id, Map<String, Integer> want, Map<Cell, Map<String, Integer>> from) {
+        rounds.put(id, from);
         underway.put(id, Map.copyOf(want));
     }
 
     /** The errand is over; {@code gained} false: {@code want} is not asked for again while the stores stay as they are. */
-    void end(String id, Map<String, Integer> want, boolean gained) {
-        underway.remove(id);
+    void end(String id, Map<String, Integer> want, boolean gained, long tick) {
+        if (underway.remove(id) != null && !gained && !rounds.getOrDefault(id, Map.of()).isEmpty()) inVain.put(id, tick + LOOK_AGAIN);
         if (gained) {
             futile.remove(id);
             lookInterval = LOOK_AGAIN;

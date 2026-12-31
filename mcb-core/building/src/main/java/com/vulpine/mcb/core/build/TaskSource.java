@@ -32,7 +32,7 @@ public interface TaskSource {
     static Map<Phase, TaskSource> standard() {
         Map<Phase, TaskSource> out = new EnumMap<>(Phase.class);
         CleanupTasks cleanup = new CleanupTasks();
-        out.put(Phase.STRUCTURE, (plan, board, aside, towers, towered) -> towers ? structure(BuildOrder.pool(plan, board.wide())) : BuildOrder.pool(plan, board.wide()));
+        out.put(Phase.STRUCTURE, (plan, board, aside, towers, towered) -> towers ? structure(BuildOrder.pool(plan, board.wide()), board.wide()) : BuildOrder.pool(plan, board.wide()));
         out.put(Phase.DETAILS, (plan, board, aside, towers, towered) -> detailsThenCleanup(plan, board, aside, towers, towered, cleanup));
         out.put(Phase.CLEANUP, (plan, board, aside, towers, towered) -> with(BuildOrder.pool(plan, board.wide()), cleanup.all(board)));
         return out;
@@ -55,10 +55,11 @@ public interface TaskSource {
 
     /**
      * While a tower is still to go up for a structure cell the details wait as they do for any other cell of it, and no
-     * cell gets a temporary block to be placed against: the tower's cell may be the block it goes against.
+     * cell gets a temporary block to be placed against: the tower's cell may be the block it goes against. On a wide site
+     * there is always one to go up somewhere, and the details of the floors that are done are nothing to it.
      */
-    private static Pool structure(Pool pool) {
-        return new Pool(pool.version(), pool.tasks().stream().filter(t -> !t.detail() && !t.door() && !temporary(t)).toList(), pool.needs(), pool.needScaffoldItem());
+    private static Pool structure(Pool pool, boolean wide) {
+        return new Pool(pool.version(), pool.tasks().stream().filter(t -> (wide || !t.detail()) && !t.door() && !temporary(t)).toList(), pool.needs(), pool.needScaffoldItem());
     }
 
     /**

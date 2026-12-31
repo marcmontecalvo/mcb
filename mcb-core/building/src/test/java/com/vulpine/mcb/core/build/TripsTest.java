@@ -91,21 +91,13 @@ class TripsTest {
         assertEquals(List.of(), Trips.parts(List.of(), FEET));
     }
 
-    private static List<Assignment.Want> wants(int n, int apart) {
-        List<Assignment.Want> out = new ArrayList<>();
-        for (int i = 0; i < n; i++) out.add(new Assignment.Want(new Cell(16 + i % 16 * apart, 80 + i / 16, 16), Map.of("minecraft:cyan_stained_glass", 1)));
-        return out;
-    }
-
     /** Ten bots of the live tower did their 150 scattered blocks each first, while a wall of glass waited for a visit to the boxes (December 30). */
     @Test
     void aWallToFetchForComesBeforeOneBlockFarOff() {
-        List<Assignment.Want> wall = wants(200, 1);
-        assertTrue(Trips.fetchFirst(1, 120, FEET, wall));
-        assertTrue(Trips.fetchFirst(3, 160, FEET, wall));
-        assertFalse(Trips.fetchFirst(1, 3, FEET, wall), "what is beside it is done in passing");
-        assertFalse(Trips.fetchFirst(24, 60, FEET, wall), "a walk that brings much too");
-        assertFalse(Trips.fetchFirst(1, 120, FEET, wants(200, 16)), "one here and one there is no better");
-        assertFalse(Trips.fetchFirst(1, 120, FEET, wants(20, 1)), "nor is a handful");
+        Tour wall = new Tour(Map.of(), Map.of(FEET, Map.of("minecraft:glass", 256)), 256 / 3600.0);
+        assertTrue(Trips.fetchFirst(wall, 1, 120));
+        assertFalse(Trips.fetchFirst(wall, 3, 3), "what is beside it is done in passing");
+        assertFalse(Trips.fetchFirst(wall, 24, 60), "a walk that brings much too");
+        assertFalse(Trips.fetchFirst(Tour.NONE, 1, 120));
     }
 }

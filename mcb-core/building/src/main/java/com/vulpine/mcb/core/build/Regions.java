@@ -66,9 +66,14 @@ final class Regions {
      * @param left the work left per column
      */
     boolean update(Map<String, Cell> at, Map<Column, Integer> left, Phase now, long tick) {
+        return update(at, left, now, tick, MIN_TICKS);
+    }
+
+    /** As the other, with a new cut for a body with little left at most every {@code every} ticks. */
+    boolean update(Map<String, Cell> at, Map<Column, Integer> left, Phase now, long tick, long every) {
         if (at.isEmpty() || left.isEmpty()) return false;
         boolean same = root != null && members.equals(at.keySet()) && phase == now;
-        if (same && !uneven(at.keySet(), left, tick)) return false;
+        if (same && !uneven(at.keySet(), left, tick, every)) return false;
         Map<Column, String> keep = same && now == Phase.SITE ? finishing(at, left) : Map.of();
         List<Map<Column, Integer>> parts = new ArrayList<>();
         List<Column> columns = new ArrayList<>(left.keySet());
@@ -89,8 +94,8 @@ final class Regions {
         return true;
     }
 
-    private boolean uneven(Set<String> ids, Map<Column, Integer> left, long tick) {
-        if (ids.size() < 2 || tick - since < MIN_TICKS) return false;
+    private boolean uneven(Set<String> ids, Map<Column, Integer> left, long tick, long every) {
+        if (ids.size() < 2 || tick - since < every) return false;
         Map<String, Integer> have = new HashMap<>();
         int total = share(left, have);
         if (total < WORTH * ids.size()) return false;

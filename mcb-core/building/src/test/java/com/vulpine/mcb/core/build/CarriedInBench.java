@@ -105,8 +105,11 @@ final class CarriedInBench {
             b.job.goOn(from.progress);
         }
         b.start();
+        // a crew that goes on remembers its boxes: unread, ten bots took all loads on trust and went by other rules than live
+        if (from != null) for (Cell c : boxes) b.job.crew().ledger().stock().observe(c, b.sim.world().container(c).orElseThrow().snapshot().counts(), 0, "b0");
         Set<String> traced = Set.of(System.getProperty("bench.trace", "").split(","));
         Map<String, String> was = new HashMap<>();
+        Map<String, Map<String, Integer>> bags = new HashMap<>();
         Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
         if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
         System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
@@ -128,6 +131,16 @@ final class CarriedInBench {
                     if (!traced.contains(id)) return;
                     String now = st.state + " " + st.task;
                     if (!now.equals(was.put(id, now))) System.out.println("TR " + b.sim.tick() + " " + id + " at " + at(b, id) + " " + now + " " + st.failed);
+                    if (st.state.equals("fetching") && b.sim.body(id) != null) {
+                        Map<String, Integer> bag = new TreeMap<>(b.sim.body(id).inventory().counts());
+                        Map<String, Integer> before = bags.put(id, bag);
+                        if (before != null && !bag.equals(before)) {
+                            Map<String, Integer> diff = new TreeMap<>(bag);
+                            before.forEach((item, k) -> diff.merge(item, -k, Integer::sum));
+                            diff.values().removeIf(k -> k == 0);
+                            System.out.println("BAG " + b.sim.tick() + " " + id + " at " + at(b, id).text() + " " + diff);
+                        }
+                    } else bags.remove(id);
                 });
             }
             for (String id : System.getProperty("bench.path", "").split(",")) {
@@ -269,6 +282,17 @@ final class CarriedInBench {
         System.out.println("ASK pours " + pours + " scoops " + work.plan().scoops() + " buckets " + crew.stock().entrySet().stream().filter(e -> e.getKey().contains("bucket")).toList()
             + " short " + work.plan().shortfall());
         work.plan().pours().stream().filter(c -> !c.status().toString().startsWith("WAIT")).limit(12).forEach(c -> System.out.println("ASK pour " + c));
+        // where the open work lies together, who is to do it, how it gets the block, and whether a stand is known
+        Map<Cell, List<BuildTask>> parts = new HashMap<>();
+        open.stream().filter(t -> LocalOrder.layerOk(work, t)).forEach(t -> parts.computeIfAbsent(new Cell(t.cell().x() >> 4, t.cell().y() >> 4, t.cell().z() >> 4), k -> new ArrayList<>()).add(t));
+        System.out.println("ASK parts " + parts.size() + " with " + parts.values().stream().mapToInt(List::size).sum());
+        parts.entrySet().stream().sorted(java.util.Comparator.comparingInt(e -> -e.getValue().size())).limit(30).forEach(e -> {
+            Map<String, Integer> who = new TreeMap<>(), what = new TreeMap<>();
+            e.getValue().forEach(t -> who.merge(a.due(t.cell()) == null ? "nobody" : a.due(t.cell()).body() + " " + a.due(t.cell()).how(), 1, Integer::sum));
+            e.getValue().forEach(t -> what.merge(String.valueOf(t.item()), 1, Integer::sum));
+            WorkReach.Spots s = crew.reach().spots(e.getValue().getFirst().cell(), e.getValue().stream().limit(40).toList(), Set.of());
+            System.out.println("ASK part " + e.getKey().x() * 16 + "," + e.getKey().y() * 16 + "," + e.getKey().z() * 16 + " " + e.getValue().size() + " " + who + " " + what);
+        });
         // zones by what waits above their layer, and what of the layer is still to come
         Map<Object, List<PlaceCell>> zones = new HashMap<>();
         work.plan().places().forEach(c -> { if (c.structure()) zones.computeIfAbsent(c.zone(), k -> new ArrayList<>()).add(c); });

@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.TreeSet;
 
@@ -55,6 +56,9 @@ public final class PlaceRules {
     private final boolean[] openAt;
     private final int lowestY, height;
     private int layersHeld = Integer.MAX_VALUE;
+    /** Under this height the structure is up, and the details go in while it goes on above. */
+    private IntSupplier detailsUnder = () -> Integer.MIN_VALUE;
+    private int under = Integer.MIN_VALUE;
     private Set<Cell> sealedCells = Set.of();
     private Set<Cell> pourAnyway = Set.of();
     private Set<Cell> heldBack = Set.of(), wasHeldBack = Set.of();
@@ -141,6 +145,11 @@ public final class PlaceRules {
         layersHeld = layers;
     }
 
+    /** The details under this height do not wait for the structure over it; asked at each plan. */
+    public void detailsUnder(IntSupplier height) {
+        detailsUnder = height;
+    }
+
     /** Cells of the structure that nothing waits for, neither the details nor what is above them, since nobody finds a way to them. */
     public void unwaited(Predicate<Cell> cells) {
         unwaited = cells;
@@ -171,6 +180,7 @@ public final class PlaceRules {
 
     /** The plan at the board's current version for a job that can obtain {@code stock}. */
     public Plan plan(Stock stock, Set<Cell> deferred, Set<Cell> scaffolds) {
+        under = detailsUnder.getAsInt();
         if (columns == null) columns = new ColumnMemo(board.world(), board.facts(), table.facts.footless());
         if (!board.changedSince(columnsAt, columns::changed)) columns.clear();
         columnsAt = board.version();
@@ -433,7 +443,7 @@ public final class PlaceRules {
         // keeps no door out (run 20261118T070135016043Z).
         if (othersLeft && table.is(r, PlaceTable.DOOR)) return PlaceStatus.DOOR_HELD;
         boolean detail = table.is(r, PlaceTable.DETAIL);
-        if (structureLeft && detail) return PlaceStatus.DETAIL_HELD;
+        if (structureLeft && detail && table.y[r] >= under) return PlaceStatus.DETAIL_HELD;
         if (sealed[r]) return PlaceStatus.SEALED_BLOCKER;
         if (shortCost[table.cost[r]]) return PlaceStatus.SHORT;
         if (rows.gate[r] != null) return PlaceStatus.GATED;
