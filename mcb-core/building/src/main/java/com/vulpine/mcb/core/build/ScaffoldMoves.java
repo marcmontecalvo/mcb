@@ -110,7 +110,10 @@ final class ScaffoldMoves {
         long tick = look.tick;
         if (crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
-        if (early) lost.removeIf(t -> crew.members().values().stream().noneMatch(b -> LocalOrder.affordable(t, b.inventory())));
+        if (early) {
+            List<Inventory> bags = crew.members().values().stream().map(b -> b.inventory()).toList(); // read once: there may be thousands of cells
+            lost.removeIf(t -> bags.stream().noneMatch(bag -> LocalOrder.affordable(t, bag)));
+        }
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         if (crew.wide()) lost.removeIf(t -> !comesFor(crew, self, look.feet, t.cell()));
         // a job that gave the house up raises only what takes its own temporary blocks down

@@ -65,6 +65,25 @@ def test_a_closed_cave_in_the_hill_is_not_dug():
     assert (4, 2, 18) in left(made((22, 12, 22), cave))
 
 
+def test_a_closed_cave_somebody_only_lit_is_not_dug_either():
+    """A torch keeps monsters away; nobody is ever to see the cave it stands in."""
+    lit = {(4, 2, 18): "minecraft:torch", (5, 2, 18): None, (5, 3, 18): None}
+
+    def cave(x, y, z):
+        return lit[x, y, z] if (x, y, z) in lit else hill(x, y, z)
+
+    assert set(lit) <= left(made((22, 12, 22), cave))
+
+
+def test_a_lit_room_with_something_built_in_it_stays():
+    room = {(4, 2, 18): "minecraft:torch", (5, 2, 18): None, (6, 2, 18): CHEST}
+
+    def cellar(x, y, z):
+        return room[x, y, z] if (x, y, z) in room else hill(x, y, z)
+
+    assert not set(room) & left(made((22, 12, 22), cellar))
+
+
 def test_a_hill_goes_and_the_house_with_its_cellar_stays():
     gone = left(HILL)
     assert terrain.left_out(HILL)[1] == 5
@@ -112,6 +131,18 @@ def test_a_valley_is_left_open_but_the_ditch_at_the_wall_is_dug():
 
     gone = left(made(HILL.size, valley))
     assert (1, 4, 11) in gone and (7, 4, 11) not in gone or (6, 4, 11) not in gone
+
+
+def test_a_torch_in_a_valley_goes_with_it():
+    """Kept, it would stand in a room of its own in the flat ground."""
+
+    def valley(x, y, z):
+        if (x, y, z) == (2, 2, 11):
+            return "minecraft:torch"
+        return None if x <= 4 and 2 <= y <= 5 else hill(x, y, z)
+
+    near = {(x, y, z) for x in range(5) for y in (2, 3, 4) for z in range(9, 14)}
+    assert near <= left(made(HILL.size, valley))
 
 
 def test_no_ground_no_answer():
