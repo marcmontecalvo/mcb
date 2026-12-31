@@ -465,6 +465,25 @@ class WideSiteTest {
     }
 
     /**
+     * The hole for the base dome was dug, and each of ten bags held 1,900 dirt: 48 trips to the boxes in a row brought nothing, and no bot
+     * placed a block (simulator, December 30).
+     */
+    @Test
+    void aBagFullOfDugGroundIsEmptiedBeforeTheBuildingBegins() {
+        SimWorld w = field(70).drops(SimWorld.DropMode.ENTITIES);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 12; x++) for (int z = 0; z < 12; z++) cells.put(new Cell(x, 65, z), "minecraft:bookshelf");
+        cells.put(new Cell(20, 65, 0), "minecraft:dirt");
+        Cell box = new Cell(-6, 65, -6);
+        w.putContainer(box, "minecraft:chest", Map.of("minecraft:bookshelf", 144, STONE, 2, "minecraft:dirt", 64));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-3, 65, 2 * i), Map.of("minecraft:diamond_shovel", 1, "minecraft:iron_pickaxe", 1, "minecraft:dirt", 34 * 64));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
+    /**
      * Two bots of the live tower stood shut in for 25 minutes (December 30). A few of the cells nobody had a stand for were looked at in a
      * decision, 600 there were, and each block a teammate set made all of them a new question: the way out had its turn after them, never.
      */

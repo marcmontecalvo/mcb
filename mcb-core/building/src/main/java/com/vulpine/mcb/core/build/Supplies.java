@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.crew.CrewStock;
@@ -754,6 +755,26 @@ final class Supplies {
     Map<String, Integer> junk(Body body) {
         Map<String, Integer> held = body.inventory().counts();
         return SupplyRules.junk(held, crew.ledger().need(), crew.ledger().facts(), held.containsKey(ScaffoldPlans.ITEM));
+    }
+
+    /** Of the ground it dug a body keeps so much whatever is needed, to stand and climb on. */
+    private static final int GROUND_KEPT = 128;
+
+    /**
+     * What a body on a wide site throws away once the hole is dug: what the job has no use for, and of the ground it dug
+     * what is more than twice its share of what is still to be filled with it. Only with a bag that is full, and never
+     * what the crew then lacks.
+     */
+    Map<String, Integer> surplus(Body body) {
+        if (!crew.wide() || crew.phase() == Phase.SITE) return Map.of();
+        Map<String, Integer> held = body.inventory().counts(), left = crew.whole().unbuilt(), out = new TreeMap<>();
+        junk(body).forEach((item, n) -> { if (!SiteRules.FILLERS.contains(item)) out.put(item, n); });
+        for (String item : SiteRules.FILLERS) {
+            int share = 2 * left.getOrDefault(item, 0) / Math.max(1, crew.members().size());
+            int over = Math.min(held.getOrDefault(item, 0) - Math.max(GROUND_KEPT, share), crew.spare(item));
+            if (over > 0) out.put(item, over);
+        }
+        return out;
     }
 
     /** Everything the body carries that the job still has to place (a stalled body must not take it along). */

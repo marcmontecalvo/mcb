@@ -81,7 +81,7 @@ final class CarriedInBench {
         int bodies = Integer.parseInt(args[1]);
         long limit = Long.parseLong(args[2]);
         Template template = args.length > 3 && !args[3].isBlank() ? piece(whole, args[3]) : whole;
-        SimWorld world = new SimWorld();
+        SimWorld world = new SimWorld().drops(Boolean.getBoolean("bench.direct") ? SimWorld.DropMode.DIRECT : SimWorld.DropMode.ENTITIES);
         world.rest(c -> c.y() < FLOOR - 1 ? "minecraft:dirt" : c.y() == FLOOR - 1 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Saved from = System.getProperty("bench.from") == null ? null : Saved.read(Path.of(System.getProperty("bench.from")));
         String[] give = System.getProperty("bench.give", "").split("=");

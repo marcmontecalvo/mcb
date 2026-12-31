@@ -101,6 +101,9 @@ final class Worker implements Route {
     private Restocked restocked;
     /** An animal it brings to a finished build ({@link com.vulpine.mcb.core.build.herd.Herd}). */
     private Task chore;
+    /** When it may next throw away what nobody needs: a throw that does not work is not tried on and on. */
+    private long emptiesAt;
+    private static final int EMPTIES_AGAIN = 600;
     /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
     private Task smelt;
     private Stow stow;
@@ -669,6 +672,13 @@ final class Worker implements Route {
      * until the walk was over (live 2-bot house-large, tick 12557: 150 ticks).
      */
     private WorkerStats.Use decideOrPickUp(long tick) {
+        if (tick >= emptiesAt && crew.wide() && body.inventory().freeSlots() < Supplies.SPARE_SLOTS && !crew.supplies.surplus(body).isEmpty()) {
+            emptiesAt = tick + EMPTIES_AGAIN;
+            chore = new ThrowAway(crew, body);
+            stats.state = "working";
+            stats.task = "throw away what is not needed";
+            return WorkerStats.Use.ACT;
+        }
         WorkerStats.Use use = decide(tick);
         if (!outOfWork || pickUp != null || stopReason != null) return use;
         if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
