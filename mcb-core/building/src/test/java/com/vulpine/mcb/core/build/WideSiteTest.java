@@ -161,6 +161,49 @@ class WideSiteTest {
         assertTrue(reach.spots(feet, tasks, Set.of()).spots().stream().noneMatch(s -> s.covers().contains(tasks.getFirst())), "nothing is kept past it");
     }
 
+    /**
+     * From one floor to the next it is the way to the stairs and back. Only the difference of the two ways from outside was counted, which is
+     * nothing for two cells one over the other, and bots went from floor to floor and back for a block or two each time (live tower, December 30).
+     */
+    @Test
+    void aCellOnTheNextFloorIsAsFarOffAsTheStairs() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y : new int[] {69, 74}) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 0 || z != 0) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= 75; y++) w.set(new Cell(0, y, 0), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        crew.siteWalks.at(0);
+        Cell low = new Cell(65, 70, 60), high = new Cell(65, 75, 60);
+        assertNotNull(crew.siteWalks.way(low, high));
+        assertTrue(crew.siteWalks.walk(low, high) >= 250, "there and back: " + crew.siteWalks.walk(low, high));
+        assertTrue(crew.siteWalks.walk(low, new Cell(65, 70, 50)) <= 12, "on one floor: " + crew.siteWalks.walk(low, new Cell(65, 70, 50)));
+    }
+
+    /**
+     * For the next row of a floor a bot puts a scaffold up from the floor below and goes on along the row. Others came 70 blocks up for that one
+     * scaffold and went away again, since the one who was there had the row (live tower, December 30).
+     */
+    @Test
+    void nobodyComesFromAnotherFloorForATowerWhereATeammateIs() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y : new int[] {69, 79}) for (int x = 0; x < 70; x++) for (int z = 0; z < 20; z++) if (x != 0 || z != 0) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= 80; y++) w.set(new Cell(0, y, 0), ReachWork.SCAFFOLD);
+        Cell lamp = new Cell(5, 84, 5);
+        cells.put(lamp, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        Map<String, Integer> bag = Map.of(STONE, 4, ScaffoldingTest.SCAFFOLDING, 32);
+        SimBody under = b.add("under", new Cell(8, 65, 8), bag);
+        b.start();
+        assertTrue(ScaffoldMoves.comesFor(crew, "under", under.feet(), lamp), "alone it goes");
+        b.job.join(b.add("there", new Cell(40, 80, 10), bag));
+        assertTrue(!ScaffoldMoves.comesFor(crew, "under", under.feet(), lamp));
+        assertTrue(ScaffoldMoves.comesFor(crew, "there", new Cell(40, 80, 10), lamp));
+    }
+
     /** One map of the site serves every body that can walk out and in again, for a while also after a change. */
     @Test
     void theCrewSharesWhatItKnowsOfTheWalks() {

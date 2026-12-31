@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * The job's materials as its workers ask for them: which cells are whose ({@link Regions}), who pays for
@@ -273,7 +274,12 @@ final class Supplies {
             want.merge(helper, 1, Math::max);
         }
         want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
-        if (!ahead && crew.haul.up(tick)) want = atHand(body, want);
+        if (!ahead && crew.haul.up(tick)) {
+            want = atHand(body, want);
+            Map<String, Integer> near = near(front());
+            var facts = crew.ledger().facts();
+            want = byTheStack(want, body.inventory().counts(), near, crew.ledger().stored(), crew.whole().unbuilt(), facts::stackSize, fits);
+        }
         // Scaffolding rides a visit the job calls for, never one of its own (Python's _scaffold_topup rode the restock):
         // on its own it took all three bodies off a site's open fills together, their dirt still in hand.
         if (!want.isEmpty() || !scaffoldIsTheStock(body)) want.putAll(footholds(body, want, tick));
@@ -314,17 +320,42 @@ final class Supplies {
      * 40% of the crew's walking was that (live tower, December 30).
      */
     private Map<String, Integer> atHand(Body body, Map<String, Integer> want) {
-        int floor = front();
-        Map<String, Integer> near = new HashMap<>();
-        for (CrewStock.Container c : crew.ledger().containers()) {
-            if (Math.abs(c.cell().y() - floor) < Haul.UP) c.contents().forEach((item, n) -> near.merge(item, n, Integer::sum));
-        }
+        Map<String, Integer> near = near(front());
         Map<String, Integer> out = new LinkedHashMap<>();
         want.forEach((item, n) -> {
             int there = Math.min(n, body.inventory().count(item) + near.getOrDefault(item, 0));
             if (there > 0) out.put(item, there);
         });
         return gain(body, out) >= AT_HAND ? out : want;
+    }
+
+    /** What the boxes about the height of {@code floor} hold. */
+    private Map<String, Integer> near(int floor) {
+        Map<String, Integer> near = new HashMap<>();
+        for (CrewStock.Container c : crew.ledger().containers()) {
+            if (Math.abs(c.cell().y() - floor) < Haul.UP) c.contents().forEach((item, n) -> near.merge(item, n, Integer::sum));
+        }
+        return near;
+    }
+
+    /**
+     * The load with each item that no box near its floor has enough of filled up to a stack, as far as there is one, the build still takes it and
+     * the bag has room. Bots went 130 blocks down for two planks out of 231, and the next floor sent the next one for two more (live tower,
+     * December 30).
+     */
+    static Map<String, Integer> byTheStack(Map<String, Integer> want, Map<String, Integer> held, Map<String, Integer> near, Map<String, Integer> stored,
+                                           Map<String, Integer> unbuilt, ToIntFunction<String> size, Predicate<Map<String, Integer>> fits) {
+        Map<String, Integer> out = new LinkedHashMap<>(want);
+        want.forEach((item, n) -> {
+            int has = held.getOrDefault(item, 0);
+            if (n <= has + near.getOrDefault(item, 0)) return;
+            int most = Math.min(has + stored.getOrDefault(item, 0), unbuilt.getOrDefault(item, 0));
+            int full = Math.min(most, Math.ceilDiv(n, size.applyAsInt(item)) * size.applyAsInt(item));
+            if (full <= n) return;
+            out.put(item, full);
+            if (!fits.test(out)) out.put(item, n);
+        });
+        return out;
     }
 
     /** How many things the load brings that the body has not got. */

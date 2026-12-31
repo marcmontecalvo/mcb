@@ -207,6 +207,18 @@ public final class WalkFlood {
         return List.copyOf(route);
     }
 
+    /** What it costs to go from one cell back to where the walks to the two part, and from there to the other; -1 when the flood did not reach both. */
+    public int joined(Cell a, Cell b) {
+        if (cost(a) < 0 || cost(b) < 0) return -1;
+        Cell p = a, q = b;
+        while (!p.equals(q)) {
+            if (cost.get(p) >= cost.get(q)) p = parents.get(p);
+            else q = parents.get(q);
+            if (p == null || q == null) return -1;
+        }
+        return cost.get(a) + cost.get(b) - 2 * cost.get(p);
+    }
+
     /**
      * A short walk from one cell of the flood to another, both included, over cells of the flood only; null when one of them is
      * none of its cells or no walk leads there. The world is read only where a step goes up or down, so that on a flood of a
