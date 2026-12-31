@@ -48,7 +48,7 @@ final class Ledges {
             Cell c = t.cell();
             if (Math.abs(c.y() + 1 - feet.y()) > Trips.FLOOR / 2) continue;
             double off = Scout.flat(feet, c);
-            if (off > nearest || off == nearest && best != null && best.cell().compareTo(c) < 0 || !fits(self, t, inv, tick)) continue;
+            if (off > nearest || off == nearest && best != null && best.cell().compareTo(c) < 0 || !fits(self, feet, t, inv, tick)) continue;
             best = t;
             nearest = off;
         }
@@ -59,7 +59,7 @@ final class Ledges {
         return new Scout.Dig(target, Goal.standOn(target.offset(0, 1, 0)), rules(best, inv, tick));
     }
 
-    private boolean fits(String self, BuildTask t, Inventory inv, long tick) {
+    private boolean fits(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         Cell c = t.cell();
         String target = crew.board.template().cells().get(c);
         // a plain block, which stands the same however it is put down
@@ -75,9 +75,20 @@ final class Ledges {
         for (int[] d : SIDES) {
             Cell floor = c.offset(d[0], 0, d[1]);
             String under = crew.board.world().state(floor);
-            if (under != null && States.isSolid(under, crew.board.facts()) && open(floor.offset(0, 1, 0)) && open(floor.offset(0, 2, 0))) return true;
+            if (under != null && States.isSolid(under, crew.board.facts()) && open(floor.offset(0, 1, 0)) && open(floor.offset(0, 2, 0))
+                && walkedTo(feet, floor.offset(0, 1, 0))) return true;
         }
         return false;
+    }
+
+    /**
+     * The body gets to the edge on foot, and not by a long way round. For a piece of floor that nothing led to yet it searched six seconds,
+     * found nothing, and went on with the next block of the same piece (live tower, December 30).
+     */
+    private boolean walkedTo(Cell feet, Cell edge) {
+        if (feet.y() == edge.y() && Math.abs(feet.x() - edge.x()) + Math.abs(feet.z() - edge.z()) <= 2) return true; // what it has just laid is on no map yet
+        int way = crew.siteWalks.walk(feet, edge);
+        return way >= 0 && way <= 2 * NEAR;
     }
 
     private boolean open(Cell c) {

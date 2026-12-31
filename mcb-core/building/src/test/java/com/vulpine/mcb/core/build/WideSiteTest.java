@@ -161,6 +161,26 @@ class WideSiteTest {
         assertTrue(reach.spots(feet, tasks, Set.of()).spots().stream().noneMatch(s -> s.covers().contains(tasks.getFirst())), "nothing is kept past it");
     }
 
+    /** Columns had run 25 blocks ahead of a floor with 5,300 blocks to go, and that floor counted as left over (live tower, December 30). */
+    @Test
+    void theFrontIsTheFloorWithMuchToDoNotTheHighestBlock() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y : new int[] {72, 80}) cells.put(new Cell(x, y, z), STONE);
+        for (int y = 65; y < 120; y++) cells.put(new Cell(0, y, 0), STONE);
+        cells.forEach((c, state) -> { if (c.y() != 80 && c.x() + c.z() > 0 || c.x() + c.z() == 0 && c.y() < 110) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(20, 73, 20), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        crew.supplies.placed(new Cell(0, 110, 0));
+        assertEquals(87, crew.supplies.front());
+        assertTrue(Trips.aside(110, crew.supplies.front()) && !Trips.aside(80, crew.supplies.front()));
+        crew.supplies.placed(new Cell(0, 111, 0));
+        assertEquals(87, crew.supplies.front());
+    }
+
     /** With its twentieth floor the tower had more cells than the crew's map would take, and each bot searched it for itself again (live, December 30). */
     @Test
     void theMapHoldsAllTheFloorsOfATowerAndGrowsWithIt() {
@@ -236,6 +256,29 @@ class WideSiteTest {
         assertTrue(b.sim.bodies().stream().allMatch(x -> x.feet().y() == 81), "nobody fell");
     }
 
+    /** Next to its own floor lay a piece of another that nothing led to: six seconds of search for each block of it (live tower, December 30). */
+    @Test
+    void nobodyStepsOutFromAPieceOfFloorThatNothingLeadsTo() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 30; x++) for (int z = 0; z < 6; z++) if (x < 10 || x > 14) cells.put(new Cell(x, 80, z), STONE);
+        for (int i = 0; i <= 15; i++) cells.put(new Cell(-1 - i, 80 - i, 1), STONE);
+        cells.forEach((c, state) -> { if (c.y() != 80 || c.z() < 5) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        SimBody body = b.add("b0", new Cell(8, 81, 2), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        crew.siteWalks.at(b.sim.tick());
+        List<BuildTask> tasks = new java.util.ArrayList<>(crew.work(b.sim.tick()).pool().tasks());
+        tasks.addAll(crew.stanceless(b.sim.tick()));
+        Cell here = new Cell(8, 80, 5), there = new Cell(16, 80, 5);
+        java.util.function.Function<Cell, List<BuildTask>> of = c -> tasks.stream().filter(t -> t.cell().equals(c)).toList();
+        assertEquals(1, of.apply(there).size());
+        assertNull(crew.ledges.make("b0", body.feet(), of.apply(there), body.inventory(), 24, b.sim.tick()));
+        assertNotNull(crew.ledges.make("b0", body.feet(), of.apply(here), body.inventory(), 24, b.sim.tick()));
+    }
+
     /** The block it is to step out on was spent on the way there, on a step up to the floor, 14 times out of 23 (live tower, December 30). */
     @Test
     void theBlockToStepOutOnIsNotSpentOnTheWay() {
@@ -244,6 +287,7 @@ class WideSiteTest {
         // a floor a jump and more over the one the body is on: a block on the way would get it up there
         for (int x = 0; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 68, z), STONE);
         for (int x = 0; x < 20; x++) cells.put(new Cell(x, 68, 4), STONE);
+        for (int i = 0; i < 4; i++) cells.put(new Cell(-1 - i, 68 - i, 1), STONE); // the way up
         cells.forEach((c, state) -> { if (c.z() != 4 || c.y() != 68) w.set(c, state); });
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
         SimBody body = b.add("b0", new Cell(2, 65, 6), Map.of(STONE, 64));
@@ -252,6 +296,7 @@ class WideSiteTest {
         Cell next = new Cell(2, 68, 4);
         BuildTask t = b.job.crew().work(b.sim.tick()).pool().tasks().stream().filter(x -> x.cell().equals(next)).findFirst().orElse(null);
         assertNotNull(t, String.valueOf(b.job.crew().work(b.sim.tick()).pool().tasks()));
+        b.job.crew().siteWalks.at(b.sim.tick());
         Scout.Dig out = b.job.crew().ledges.make("b0", body.feet(), List.of(t), body.inventory(), 24, b.sim.tick());
         assertNotNull(out);
         assertTrue(!out.rules().others().test(next), "there it may");

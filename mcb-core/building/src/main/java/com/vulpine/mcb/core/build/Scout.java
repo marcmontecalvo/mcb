@@ -311,7 +311,7 @@ final class Scout {
             }
             WorkReach.Spot spot = found.walk().spot();
             double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
-                waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.leftOver(t.cell().y(), look.crew.supplies.front())));
+                waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front())));
             if (best != null && is <= most) continue;
             best = found.walk();
             most = is;

@@ -75,7 +75,7 @@ final class Haul {
      * December 30).
      */
     private int height(long tick) {
-        if (height != null && tick - looked < EVERY) return height;
+        if (height != null && tick - looked < EVERY && (height > ground() || crew.supplies.front() <= ground())) return height;
         if (height == null) height = ground();
         looked = tick;
         if (crew.supplies.front() > ground()) return height = crew.supplies.front() - CLOSE;

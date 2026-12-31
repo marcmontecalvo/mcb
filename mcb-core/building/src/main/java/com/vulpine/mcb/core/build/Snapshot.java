@@ -111,19 +111,19 @@ final class Snapshot {
         return m;
     }
 
-    /** Heights that are told together, and how many of them, from the highest block down. */
+    /** Heights that are told together, and how many of them, from the one under the front of the work up. */
     private static final int BAND = 8, BANDS = 5;
 
-    /** On a wide site, what the cells of the structure under the highest block wait for: lowest height of each band to status to count. */
+    /** On a wide site, what the cells of the structure round the front of the work wait for: lowest height of each band to status to count. */
     private static Map<String, Object> front(Crew crew) {
         Map<String, Object> out = new java.util.TreeMap<>();
         Crew.Work work = crew.wide() ? crew.known() : null;
         if (work == null) return out;
-        int top = Math.floorDiv(crew.supplies.front(), BAND) * BAND;
+        int low = Math.floorDiv(crew.supplies.front(), BAND) * BAND - BAND;
         Map<Integer, Map<String, Integer>> bands = new java.util.TreeMap<>();
         for (var p : work.plan().places()) {
             int band = Math.floorDiv(p.cell().y(), BAND) * BAND;
-            if (!p.structure() || band <= top - BAND * BANDS) continue;
+            if (!p.structure() || band < low || band >= low + BAND * BANDS) continue;
             bands.computeIfAbsent(band, k -> new java.util.TreeMap<>()).merge(p.status().name().toLowerCase(java.util.Locale.ROOT), 1, Integer::sum);
         }
         bands.forEach((band, n) -> out.put(String.valueOf(band), n));

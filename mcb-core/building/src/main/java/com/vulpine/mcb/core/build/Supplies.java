@@ -2,6 +2,8 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.Assignment.Want;
+import com.vulpine.mcb.core.build.order.PlaceCell;
+import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.rules.States;
@@ -117,7 +119,17 @@ final class Supplies {
         return BuildBoard.box(crew.board.template()).near(c, HERE) && crew.board.index(c) < 0 && !crew.ownedByOther(c);
     }
     /** The highest the crew has placed something at; null: nothing yet. */
-    private Integer front;
+    private Integer highest;
+    private static final int NOTHING = Integer.MIN_VALUE / 2;
+    /** Blocks that stood when {@link #highest} was last looked for in vain. */
+    private int seenThen;
+    /** Cells of the structure still to come within a storey that make it a floor to be built, not what was left over of one. */
+    private static final int A_FLOOR = 400;
+    /** What there is nothing for, or nobody gets to, keeps no crew on a floor. */
+    private static final Set<PlaceStatus> WAITS = Set.of(PlaceStatus.SHORT, PlaceStatus.SHORT_BELOW, PlaceStatus.DEFERRED);
+    /** The work {@link #front} was last worked out from, and the height it found. */
+    private Crew.Work frontOf;
+    private int front;
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -132,13 +144,34 @@ final class Supplies {
 
     /** Something was placed at {@code c}. */
     void placed(Cell c) {
-        if (c.y() > front()) front = c.y();
+        if (c.y() > highest()) highest = c.y();
     }
 
     /** The highest the crew has built, what stood already with it; far below everything while that is nothing. */
+    private int highest() {
+        // a job taken up again asks before it has seen what stands: that is no answer to keep
+        int seen = highest == null || highest == NOTHING ? crew.board.count(Verdict.OK) : 0;
+        if (highest == null || highest == NOTHING && seen > 2 * seenThen + A_LAYER) {
+            highest = standing();
+            seenThen = seen;
+        }
+        return highest;
+    }
+
+    /**
+     * The height the work is at: the top of the lowest storey with much still to come, or the highest the crew has built where that is lower.
+     * A few columns were 25 blocks ahead of a floor with 5,300 blocks to go, which then counted as left over (live tower, December 30).
+     */
     int front() {
-        if (front == null) front = standing();
-        return front;
+        Crew.Work work = crew.wide() ? crew.known() : null;
+        if (work == null) return highest();
+        if (work != frontOf) {
+            frontOf = work;
+            TreeMap<Integer, Integer> left = new TreeMap<>();
+            for (PlaceCell p : work.plan().places()) if (p.structure() && !WAITS.contains(p.status())) left.merge(Math.floorDiv(p.cell().y(), Trips.FLOOR), 1, Integer::sum);
+            front = left.entrySet().stream().filter(e -> e.getValue() >= A_FLOOR).findFirst().map(e -> (e.getKey() + 1) * Trips.FLOOR - 1).orElse(Integer.MAX_VALUE);
+        }
+        return Math.min(front, highest());
     }
 
     private int standing() {
@@ -146,7 +179,7 @@ final class Supplies {
         for (int i = 0; i < crew.board.size(); i++) {
             if (crew.board.verdictAt(i) == Verdict.OK && States.isStructure(crew.board.target(i))) built.merge(crew.board.cell(i).y(), 1, Integer::sum);
         }
-        return built.entrySet().stream().filter(e -> e.getValue() >= A_LAYER).findFirst().map(Map.Entry::getKey).orElse(Integer.MIN_VALUE / 2);
+        return built.entrySet().stream().filter(e -> e.getValue() >= A_LAYER).findFirst().map(Map.Entry::getKey).orElse(NOTHING);
     }
 
     /** The cell is on the floors that are going up, which all the bodies work at. */

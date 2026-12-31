@@ -71,6 +71,11 @@ final class Trips {
         return y < front - 2 * FLOOR;
     }
 
+    /** It is not on the floors the crew is at: left over below them, or a column that has run ahead of them, which opens nothing up there yet. */
+    static boolean aside(int y, int front) {
+        return leftOver(y, front) || y > front + 2 * FLOOR;
+    }
+
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
     static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front) {
         double way = Double.MAX_VALUE;
@@ -81,7 +86,7 @@ final class Trips {
             way = w;
             next = t.cell();
         }
-        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, leftOver(next.y(), front));
+        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, aside(next.y(), front));
     }
 
     /**

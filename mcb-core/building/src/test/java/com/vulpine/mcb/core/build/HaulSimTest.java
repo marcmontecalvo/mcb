@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -59,6 +60,27 @@ class HaulSimTest {
         b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of("minecraft:iron_pickaxe", 1));
         b.start().run(j -> "structure".equals(j.snapshot().get("phase")), 200);
         assertEquals(java.util.Set.of(rare, food), java.util.Set.copyOf(b.job.crew().haul.choose(b.sim.body("a"), b.sim.tick())));
+    }
+
+    /** After each restart two bots climbed 200 blocks down the tower to smelt something, and one fell on the way (live tower, December 30). */
+    @Test
+    void nobodyGoesDownATowerToSmelt() {
+        String smooth = "minecraft:smooth_stone";
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, state) -> { if (!state.equals(BRICKS)) all.put(c, state); });
+        for (int x = 0; x < 20; x++) all.put(new Cell(x, FLOOR + 1, 4), smooth);
+        Cell box = new Cell(LONG + 24, GROUND + 1, 13);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of(box));
+        Map<String, Integer> in = Map.of(STONE, 64, "minecraft:coal", 8, "minecraft:furnace", 1);
+        w.putContainer(box, BOX, in);
+        b.rig.ledger.observe(box, in, 0, "a");
+        SimBody up = b.add("up", new Cell(30, FLOOR + 1, 5), Map.of("minecraft:iron_pickaxe", 1, "minecraft:dirt", 128));
+        b.start();
+        b.job.crew().supplies.placed(new Cell(5, FLOOR + 1, 0));
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        assertTrue(up.feet().y() > FLOOR);
+        assertTrue(b.job.crew().smelting.next(up, b.sim.tick()).isEmpty());
     }
 
     /** Bots went 130 blocks down for two planks out of 231, floor after floor (live tower, December 30). */
