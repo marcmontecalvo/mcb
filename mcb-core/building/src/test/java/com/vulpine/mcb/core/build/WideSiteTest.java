@@ -509,6 +509,31 @@ class WideSiteTest {
     }
 
     /**
+     * A room high up without a door, its walls too hard for it: through the floor it is seven blocks down, which costs a body two hearts, and on a
+     * wide site only a walk counted (two bots of the live tower stood in such a room for half an hour, December 31).
+     */
+    @Test
+    void aBodyInARoomWithoutADoorLeavesThroughTheFloor() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends(), room = new LinkedHashMap<>();
+        shell(room, new Cell(0, 71, 0), OBSIDIAN);
+        for (int x = 1; x < 4; x++) for (int z = 1; z < 4; z++) room.put(new Cell(x, 71, z), STONE);
+        cells.putAll(room);
+        for (int x = 0; x < 8; x++) cells.put(new Cell(x, 65, 20), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        room.forEach((c, state) -> {
+            b.job.crew().board.expect(c, state, "in", 0);
+            w.set(c, state);
+        });
+        b.add("in", new Cell(2, 72, 2), Map.of("minecraft:oak_planks", 8, STONE, 8, "minecraft:iron_pickaxe", 1, "minecraft:scaffolding", 64));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("in").feet()), "and it is not inside");
+    }
+
+    /**
      * The hole for the base dome was dug, and each of ten bags held 1,900 dirt: 48 trips to the boxes in a row brought nothing, and no bot
      * placed a block (simulator, December 30).
      */

@@ -90,8 +90,16 @@ final class Egress {
      * has to leave the planner's enclosure radius around it instead, or to come to the room where it is cut off from it.
      */
     Predicate<Cell> past(Cell feet) {
-        if (room.contains(feet)) return c -> !room.contains(c);
+        if (room.contains(feet)) return crew.wide() ? c -> !room.contains(c) || known(c) : c -> !room.contains(c);
         return cutOff(feet) ? room::contains : c -> WalkFlood.pastEnclosure(feet, c);
+    }
+
+    /**
+     * The crew knows a way out from there: far up a wide site no fall and no walk comes to the edge of it in one search, but the room under the
+     * floor has a stair. Two bots stood in a room without a door for half an hour, over such a room (live tower, December 31).
+     */
+    private boolean known(Cell c) {
+        return !crew.waysOut.pockets().contains(c) && crew.waysOut.from(c, Map.of()) != null;
     }
 
     /**

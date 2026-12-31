@@ -47,6 +47,9 @@ final class BreakOut {
     /** Blocks looked at, the nearest to the body: a pocket can be all the space under a mansion. */
     private static final int LOOKED_AT = 400;
 
+    /** Pieces of scaffolding that reach the floor of the next storey. */
+    private static final int A_TOWER = 16;
+
     private final Crew crew;
     private final Body body;
     private final Cell feet;
@@ -160,7 +163,12 @@ final class BreakOut {
     /** A way out from {@code from} with {@code placed} in the world: a walk, or a fall the body survives. */
     private List<Cell> way(Map<Cell, String> placed, Cell from) {
         // no search from the middle of a wide site gets to its edge: what the crew knows of the ways out does
-        if (knownWays) return crew.waysOut.from(from, placed);
+        if (knownWays) {
+            List<Cell> walk = crew.waysOut.from(from, placed);
+            if (walk != null || fellShort) return walk;
+            // or through the floor, into a room that has one
+            return crew.reach().dropOut(from, placed, past, body.vitals().health());
+        }
         List<Cell> down = crew.reach().dropOut(from, placed, past, body.vitals().health());
         if (!fellShort || down == null) return down;
         List<Cell> walk = crew.reach().wayOut(from, placed, past);
@@ -242,13 +250,19 @@ final class BreakOut {
         if (knownWays) {
             // the way the crew knows of ends at the edge of the site, too far off to put the blocks back from: the first cell that is out will do
             Set<Cell> shut = Set.copyOf(crew.waysOut.pockets());
-            return crew.reach().beyond(pocket, air(w.blocks()), Set.of(), LOOKED_AT * 10,
+            Cell near = crew.reach().beyond(pocket, air(w.blocks()), Set.of(), LOOKED_AT * 10,
                 c -> !behind.contains(c) && !shut.contains(c) && way(Map.of(), c) != null);
+            if (near != null) return near; // else it falls further than a walk does: where the way has it land
         }
         for (Cell c : w.route()) {
             if (!behind.contains(c) && way(Map.of(), c) != null) return c;
         }
         return null;
+    }
+
+    /** The crew of a wide site puts a block that is out of reach from below back by a tower, as any other of the build. */
+    private boolean byScaffold() {
+        return knownWays && crew.stock().getOrDefault(ScaffoldPlans.ITEM, 0) >= A_TOWER;
     }
 
     /** From outside, the blocks can go back in, the lower first. */
@@ -260,7 +274,7 @@ final class BreakOut {
             String target = crew.board.template().cells().get(c);
             BuildTask back = new BuildTask(BuildTask.Kind.PLACE, c, States.placeState(target), null,
                 Materials.cost(target, crew.board.facts()), null, false, 0, true, false, false, false);
-            if (crew.reach().with(air(low.subList(i, low.size()))).spots(exit, List.of(back), pocket).spots().isEmpty()) return false;
+            if (crew.reach().with(air(low.subList(i, low.size()))).spots(exit, List.of(back), pocket).spots().isEmpty()) return byScaffold();
         }
         return true;
     }
