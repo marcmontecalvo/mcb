@@ -70,7 +70,7 @@ final class PlaceSearch {
         // CeilingHangingSignBlock does too: only one that is not sneaking hangs a sign on two chains.
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
-            lands(sight, source, face, sneak, scaffolding, target) && !doubles(sight, source, face, wanted) && joins(sight, source, target, state) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
+            lands(sight, source, face, sneak, scaffolding, target) && !doubles(sight, source, face, wanted) && joins(sight, source, target, state) && ClickRules.makes(ClickRules.onto(sight.state(source.cell()), state, face), face, hit.y() - target.y(), sneak)
                 && ClickRules.looks(state, eye, hit) && DoorHinge.made(sight, target, wanted, hit));
         return outcome(scan, unknown[0]);
     }
@@ -99,7 +99,7 @@ final class PlaceSearch {
         if (takesClicks(sight, target, state)) sources.add(new Source(target, List.of(Face.values())));
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Accept accepts = (source, face, hit, sneak) -> lands(sight, source, face, sneak, scaffolding, target)
-            && !doubles(sight, source, face, wanted) && joins(sight, source, target, state) && ClickRules.makes(state, face, hit.y() - target.y(), sneak);
+            && !doubles(sight, source, face, wanted) && joins(sight, source, target, state) && ClickRules.makes(ClickRules.onto(sight.state(source.cell()), state, face), face, hit.y() - target.y(), sneak);
         return sources.stream().filter(source -> holds(sight, source, scaffolding, sneaks, accepts))
             .map(Source::cell).distinct().toList();
     }
