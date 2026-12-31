@@ -581,6 +581,18 @@ final class Openings {
 
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
+        if (returnedAt != crew.workedAt()) {
+            returned.clear();
+            returnedAt = crew.workedAt();
+        }
+        return returned.computeIfAbsent(List.of(block, item), k -> comesBack(block, item));
+    }
+
+    /** What {@link #returned} said this tick: a look at one cell asks it of a hundred blocks, each time of all bags and boxes. */
+    private final Map<List<String>, Boolean> returned = new HashMap<>();
+    private long returnedAt = Long.MIN_VALUE;
+
+    private boolean comesBack(String block, String item) {
         return dropsItself(block, item) || crew.spare(item) > 0
             || crew.wide() && dropsForATool(block, item) && crew.reach().harvests(block, crew.stock().keySet())
             || block.endsWith("_leaves") && crew.stock().getOrDefault(Tools.SHEARS, 0) > 0; // sheared, they come off whole
