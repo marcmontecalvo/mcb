@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.testing.Facts;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.item.ItemFacts;
