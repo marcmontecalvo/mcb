@@ -229,6 +229,8 @@ class WideSiteTest {
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
         for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(3 + 5 * i, 81, 1), Map.of(STONE, 128));
         b.start();
+        b.run(j -> !((Map<?, ?>) j.snapshot().get("front")).isEmpty(), 200);
+        assertTrue(((Map<?, ?>) b.job.snapshot().get("front")).containsKey("80"), "what the floor waits for is told: " + b.job.snapshot().get("front"));
         b.run(j -> cells.keySet().stream().allMatch(c -> STONE.equals(w.state(c))), 3_000);
         assertEquals(0, cells.keySet().stream().filter(c -> !STONE.equals(w.state(c))).count(), String.valueOf(b.job.snapshot()));
         assertTrue(b.sim.bodies().stream().allMatch(x -> x.feet().y() == 81), "nobody fell");

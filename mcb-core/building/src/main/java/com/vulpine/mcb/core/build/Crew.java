@@ -776,6 +776,11 @@ final class Crew {
         return work != null && workPhase == phase && wide() && tick >= workAt && tick - workAt < LATELY ? work : work(tick);
     }
 
+    /** The work as it was last made out, or null before that. */
+    Work known() {
+        return work;
+    }
+
     Work work(long tick) {
         workAt = tick;
         if (phase == Phase.SITE) {

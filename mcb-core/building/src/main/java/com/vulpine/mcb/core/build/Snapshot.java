@@ -107,6 +107,26 @@ final class Snapshot {
         var stops = job.longStops();
         m.put("long_stops", stops.stream().skip(Math.max(0, stops.size() - STOP_SAMPLE)).toList());
         m.put("plans", crew.plans());
+        m.put("front", front(crew));
         return m;
+    }
+
+    /** Heights that are told together, and how many of them, from the highest block down. */
+    private static final int BAND = 8, BANDS = 5;
+
+    /** On a wide site, what the cells of the structure under the highest block wait for: lowest height of each band to status to count. */
+    private static Map<String, Object> front(Crew crew) {
+        Map<String, Object> out = new java.util.TreeMap<>();
+        Crew.Work work = crew.wide() ? crew.known() : null;
+        if (work == null) return out;
+        int top = Math.floorDiv(crew.supplies.front(), BAND) * BAND;
+        Map<Integer, Map<String, Integer>> bands = new java.util.TreeMap<>();
+        for (var p : work.plan().places()) {
+            int band = Math.floorDiv(p.cell().y(), BAND) * BAND;
+            if (!p.structure() || band <= top - BAND * BANDS) continue;
+            bands.computeIfAbsent(band, k -> new java.util.TreeMap<>()).merge(p.status().name().toLowerCase(java.util.Locale.ROOT), 1, Integer::sum);
+        }
+        bands.forEach((band, n) -> out.put(String.valueOf(band), n));
+        return out;
     }
 }
