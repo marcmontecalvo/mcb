@@ -47,6 +47,11 @@ final class Openings {
     static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
     private final Crew crew;
+    /**
+     * On a wide site: who opened a pane on its way ({@link #onFoot}), and the block that is to go back in. That body sees it through before it goes
+     * on: left to whoever came by, an opening stayed for minutes and kept all the others round it shut.
+     */
+    private final Map<String, Opening> doing = new HashMap<>();
     /** One at a time, but on a wide site one in each part of it. */
     private final List<Opening> all = new ArrayList<>();
     /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
@@ -225,11 +230,24 @@ final class Openings {
             Cell n = t.cell().offset(d[0], d[1], d[2]);
             if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(n, t) || !walked(self, feet, t, n, tick)) continue;
             crew.scaffolding.unsettle(t.cell());
-            all.add(new Opening(t.cell(), n, false));
+            Opening o = new Opening(t.cell(), n, false);
+            all.add(o);
+            doing.put(self, o);
             version++;
             return true;
         }
         return false;
+    }
+
+    /** The cells of the opening the body has begun: the block that comes out, the cell behind it, and the block again until it is back. */
+    Set<Cell> begun(String self) {
+        Opening o = doing.get(self);
+        if (o == null) return Set.of();
+        if (!all.contains(o) && standing(o.block())) {
+            doing.remove(self);
+            return Set.of();
+        }
+        return Set.of(o.block(), o.target());
     }
 
     private boolean walked(String self, Cell feet, BuildTask t, Cell n, long tick) {

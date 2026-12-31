@@ -104,18 +104,18 @@ final class ScaffoldMoves {
         return look.crew.ledges.make(look.self, look.feet, look.crew.stanceless(look.tick), inv, walk / 2, look.tick);
     }
 
-    /** So far along a glass front a body goes for the next pane, and a longer walk to other work comes after it. */
-    private static final double FRONT = 24;
+    /** So far along a glass front a body goes for the next pane: there are more of them where it is, and one block where the other work is. */
+    private static final double FRONT = 64;
 
     /**
-     * On a wide site a block behind glass close by, at the outer side of it, comes before a walk of twice as far: the pane in the way is taken
+     * On a wide site a block behind glass, at the outer side of it, comes before other work that is further off: the pane in the way is taken
      * out, and the next one a step on. Those cells were nobody's until nothing else was left, 3,400 of them on the tower, and ten bots climbed a
      * hundred blocks for each single block they could get at (live, December 31).
      */
     static boolean pane(Scout.Search look, Inventory inv, double walk) {
         Crew crew = look.crew;
-        double within = Math.min(FRONT, walk / 2);
-        if (!crew.wide() || look.marooned || crew.abandoned() || within < SHORT_WALK / 2) return false;
+        double within = Math.min(FRONT, walk);
+        if (!crew.wide() || look.marooned || crew.abandoned() || within < SHORT_WALK) return false;
         List<BuildTask> lost = crew.stanceless(look.tick);
         lost.removeIf(t -> t.kind() != BuildTask.Kind.PLACE || Trips.way(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         lost.sort(Comparator.comparingDouble((BuildTask t) -> Trips.way(look.feet, t.cell())).thenComparing(BuildTask::cell));

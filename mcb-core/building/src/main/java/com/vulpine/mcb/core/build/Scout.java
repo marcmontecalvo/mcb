@@ -190,6 +190,12 @@ final class Scout {
         missed.at(feet);
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
+        Set<Cell> begun = look.marooned ? Set.of() : crew.openings.begun(self);
+        if (!begun.isEmpty()) {
+            List<BuildTask> next = open.stream().filter(t -> begun.contains(t.cell()) && LocalOrder.affordable(t, inv)).toList();
+            Walk through = next.isEmpty() ? null : spot(work, next, crew.zoneOf(next.getFirst()), look);
+            if (through != null) return through;
+        }
         Map<String, Integer> later = look.marooned ? Map.of() : crew.supplies.room(body, assignment);
         if (!later.isEmpty()) return new Store(later);
         if (trips) {
@@ -198,6 +204,10 @@ final class Scout {
             if (trip.best() != null) {
                 // a round of the boxes comes before a few blocks far off
                 WorkReach.Spot to = trip.best().spot();
+                if (ScaffoldMoves.pane(look, inv, to.walk())) {
+                    missed.over();
+                    return new Planned();
+                }
                 if (!look.marooned) {
                     Tour round = crew.supplies.round(body, assignment, now, tick);
                     int there = Math.min(2 * trip.best().covers().size(), worth.getOrDefault(trip.best().zone(), List.of()).size()); // it and one like it
@@ -338,10 +348,6 @@ final class Scout {
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
         Move out = ScaffoldMoves.ledge(look, inv, far.spot().walk(), far.covers().size());
         if (out != null) return out;
-        if (ScaffoldMoves.pane(look, inv, far.spot().walk())) {
-            missed.over();
-            return new Planned();
-        }
         Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
         if (tower == null) return far;
         missed.over(); // its first cell is work in a zone that had none
