@@ -113,6 +113,27 @@ class WalkFloodTest {
         }
     }
 
+    /**
+     * An open trapdoor stands upright at one side of its cell, a sofa's armrest say: nobody walks through it, though there is room in the cell on
+     * either side. Four of the tower's ten bots stood in such a sofa, free to leave to the crew (live, December 31).
+     */
+    @Test
+    void anOpenTrapdoorIsAWallAtTheSideItStandsOn() {
+        String open = "minecraft:dark_oak_trapdoor[facing=%s,half=bottom,open=true,powered=false,waterlogged=false]";
+        for (int y = 0; y <= 1; y++) {
+            var w = flat();
+            for (int h = 64; h <= 65; h++) for (int[] c : new int[][] {{-1, 0}, {0, 1}, {0, -1}}) w.set(new Cell(c[0], h, c[1]), "minecraft:stone");
+            Cell beside = new Cell(1, 64, 0);
+            w.set(beside.offset(0, y, 0), open.formatted("east"));
+            assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside), "at the near side, height " + y);
+            w.set(beside.offset(0, y, 0), open.formatted("north"));
+            assertTrue(walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside) > 0, "along the way, height " + y);
+            w.set(beside.offset(0, y, 0), "minecraft:air");
+            w.set(HERE.offset(0, y, 0), open.formatted("west"));
+            assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(beside), "at the far side of its own cell, height " + y);
+        }
+    }
+
     @Test
     void aStepUpRisesABlockAtMost() {
         var w = flat();

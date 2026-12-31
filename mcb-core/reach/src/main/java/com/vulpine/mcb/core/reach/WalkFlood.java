@@ -400,7 +400,7 @@ public final class WalkFlood {
 
     /** A step up from {@code at} onto {@code node}: the jump clears and the new floor is at most a block over the old. */
     static boolean stepsUp(ReachWorld world, Cell at, Cell node) {
-        return rises(world, at, node) && rim(world, node) <= feet(world, at) + 1 + 1e-6 && leaps(world, at, node);
+        return open(world, at, node) && rises(world, at, node) && rim(world, node) <= feet(world, at) + 1 + 1e-6 && leaps(world, at, node);
     }
 
     /** What the feet have to get over to stand in {@code node}: its floor, or the rim round it where that is higher (a hopper). */
@@ -422,10 +422,27 @@ public final class WalkFlood {
      * from; down, over where it goes, which it gets to with its head still as high as it was.
      */
     static boolean room(ReachWorld world, Cell at, Cell node) {
+        if (!open(world, at, node)) return false;
         double feet = feet(world, at), to = feet(world, node);
         if (to > feet) return node.y() > at.y() || world.clear(at, feet + 1.8, to + 1.8);
         double over = Math.max(to, at.y());
         return !(feet > over) || world.clear(node, over + 1.8, feet + 1.8);
+    }
+
+    /** No open trapdoor stands upright between the two cells: that is thin enough to leave room to stand on either side of it. */
+    private static boolean open(ReachWorld world, Cell at, Cell node) {
+        double bottom = Math.max(feet(world, at), feet(world, node));
+        for (int y = (int) Math.floor(bottom); y < bottom + 1.8; y++) {
+            if (upright(world, new Cell(at.x(), y, at.z())) || upright(world, new Cell(node.x(), y, node.z()))) {
+                return world.clear((at.x() + node.x() + 1) / 2.0, (at.z() + node.z() + 1) / 2.0, bottom, bottom + 1.8);
+            }
+        }
+        return true;
+    }
+
+    private static boolean upright(ReachWorld world, Cell c) {
+        String state = world.state(c);
+        return state != null && state.contains("_trapdoor[") && state.contains("open=true");
     }
 
     private static String name(ReachWorld world, Cell c) {

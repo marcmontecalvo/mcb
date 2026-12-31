@@ -280,6 +280,11 @@ public final class ReachWorld {
         return geometry().clear(column.x() + 0.5, column.z() + 0.5, bottom, top);
     }
 
+    /** The same for a body whose middle is at {@code x}, {@code z}. */
+    boolean clear(double x, double z, double bottom, double top) {
+        return geometry().clear(x, z, bottom, top);
+    }
+
     private RouteGeometry geometry() {
         if (geometry == null) geometry = new RouteGeometry((x, y, z) -> routeFacts(new Cell(x, y, z)));
         return geometry;
