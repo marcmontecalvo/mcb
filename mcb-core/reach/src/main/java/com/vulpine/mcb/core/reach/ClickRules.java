@@ -130,6 +130,14 @@ public final class ClickRules {
         return true;
     }
 
+    /** What {@code state} comes to as a click on a plain block: on the end of a rod another faces the other way (EndRodBlock.getStateForPlacement). */
+    static String onto(String clicked, String state, Face face) {
+        if (state == null || !state.startsWith("minecraft:end_rod") || clicked == null || !clicked.startsWith("minecraft:end_rod")) return state;
+        Face facing = Face.of(BlockState.parse(state).property("facing"));
+        if (facing == null || Face.of(BlockState.parse(clicked).property("facing")) != face) return state;
+        return state.replace("facing=" + facing.id(), "facing=" + facing.opposite().id());
+    }
+
     /** A hanging sign on two chains, straight under a full block: sneaking hangs it on one point instead. */
     static boolean freeHanging(BlockState state) {
         return state.name().endsWith("_hanging_sign") && "false".equals(state.property("attached"));

@@ -198,7 +198,7 @@ class WideSiteTest {
         Crew crew = b.job.crew();
         crew.supplies.placed(new Cell(0, 119, 0));
         assertEquals(87, crew.supplies.front(), "it is still where most of the work is");
-        assertEquals(119 - 2 * Trips.FLOOR, crew.supplies.finished(), "but what is over it is furnished");
+        assertTrue(crew.supplies.finished() >= 119 - 2 * Trips.FLOOR, "but what is over it is furnished");
     }
 
     /** With its twentieth floor the tower had more cells than the crew's map would take, and each bot searched it for itself again (live, December 30). */
@@ -766,6 +766,61 @@ class WideSiteTest {
         assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * On that floor lie slabs, and under part of it the ceiling is two blocks thick: 280 of the last 434 blocks of the tower's ceiling. The slabs come
+     * up and go back when the ceiling is in (live, December 31).
+     */
+    @Test
+    void aCeilingUnderAFloorWithSlabsOnItGoesInFromAbove() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete", slab = "minecraft:polished_deepslate_slab[type=bottom,waterlogged=false]";
+        List<Cell> missing = new ArrayList<>();
+        for (int x = -42; x <= -34; x++) for (int z = -4; z <= 10; z++) {
+            if (z < 10) cells.put(new Cell(x, 101, z), slab);
+            cells.put(new Cell(x, 100, z), floor);
+            for (int y = 99; y >= (z < 0 ? 98 : 99); y--) {
+                cells.put(new Cell(x, y, z), ceiling);
+                if (x > -42) missing.add(new Cell(x, y, z));
+            }
+        }
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-37, 100 - k, 11 + k), OBSIDIAN); // the stairs of the rest of the building
+        Cell far = new Cell(40, 65, 5); // other work, a long walk off
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!missing.contains(c) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-40 + 3 * i, 101, 10), Map.of(STONE, 1, ceiling, 96, floor, 8, "minecraft:polished_deepslate_slab", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(j -> missing.stream().allMatch(c -> ceiling.equals(w.state(c))), 12000);
+        assertEquals(List.of(), missing.stream().filter(c -> !ceiling.equals(w.state(c))).toList(), String.valueOf(b.job.snapshot()));
+        b.run(j -> cells.entrySet().stream().allMatch(e -> e.getValue().equals(w.state(e.getKey()))), 3000);
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
+    /** The upper layer of a ceiling two blocks thick is in, the lower is not: the floor and that layer come out, one after the other, and go back so. */
+    @Test
+    void theLowerLayerOfACeilingGoesInThroughTwoBlocks() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String floor = "minecraft:smooth_stone", ceiling = "minecraft:gray_concrete";
+        List<Cell> missing = new ArrayList<>();
+        for (int x = -42; x <= -36; x++) for (int z = 5; z <= 9; z++) {
+            cells.put(new Cell(x, 100, z), floor);
+            cells.put(new Cell(x, 99, z), ceiling);
+            cells.put(new Cell(x, 98, z), ceiling);
+            if (x > -42 && x < -36 && z > 5 && z < 9) missing.add(new Cell(x, 98, z));
+        }
+        for (int k = 0; k < 36; k++) cells.put(new Cell(-39, 100 - k, 10 + k), OBSIDIAN); // the stairs of the rest of the building
+        Cell far = new Cell(40, 65, 5); // other work, a long walk off
+        cells.put(far, STONE);
+        cells.forEach((c, state) -> { if (!missing.contains(c) && !c.equals(far)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-39, 101, 8), Map.of(STONE, 1, ceiling, 32, floor, 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(j -> STONE.equals(w.state(far)), 8000);
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), "before the long walk: " + c.text()));
+    }
+
     @Test
     void theFloorUnderATeammateIsNotOpened() {
         SimWorld w = field(70);
@@ -778,9 +833,9 @@ class WideSiteTest {
         b.start();
         BuildTask below = new BuildTask(BuildTask.Kind.PLACE, target, "minecraft:gray_concrete", null, Map.of("minecraft:gray_concrete", 1), null, false, 0, true, false, false, false);
         Openings openings = b.job.crew().openings;
-        assertEquals(over, openings.shutters(below, 0).getFirst(), "from above first");
+        assertEquals(over, openings.shutters(below, 0).getFirst().block(), "from above first");
         b.sim.body("b0").setFeet(over.offset(0, 1, 0));
-        assertTrue(!openings.shutters(below, 0).contains(over));
+        assertTrue(openings.shutters(below, 0).stream().noneMatch(cut -> cut.block().equals(over)));
     }
 
     @Test
@@ -847,6 +902,27 @@ class WideSiteTest {
         climbsOut(2, 2, y -> y == 66, Map.of("minecraft:scaffolding", 8));
     }
 
+    /**
+     * Ten bots of the giant base walked for 70% of the time, some for a minute to place one block: 5,500 blocks where they were waited for something
+     * missing up to four layers under them (live, December 31).
+     */
+    @Test
+    void aMissingBlockHoldsOnlyTheLayerOverIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -40; x <= -36; x++) for (int y = 65; y <= 69; y++) cells.put(new Cell(x, y, 5), STONE);
+        Cell low = new Cell(-38, 66, 5), over = low.offset(0, 1, 0), higher = low.offset(0, 3, 0);
+        cells.forEach((c, state) -> { if (!List.of(low, over, higher).contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(40, 65, 2), Map.of(STONE, 8));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var plan = b.job.crew().work(b.sim.tick()).plan();
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(low).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.ABOVE_LAYER, plan.place(over).status());
+        assertEquals(com.vulpine.mcb.core.build.order.PlaceStatus.READY, plan.place(higher).status());
+    }
+
     /** Twelve hundred pots of the tower stood empty while any scaffold was left to take out, and there always was one (live, December 31). */
     @Test
     void aPotIsPlantedThoughSomethingIsStillToComeOut() {
@@ -867,6 +943,42 @@ class WideSiteTest {
         assertTrue(b.job.crew().work(b.sim.tick()).pool().tasks().stream().anyMatch(t -> t.kind() == BuildTask.Kind.USE && t.cell().equals(pot))
             || "minecraft:potted_poppy".equals(w.state(pot)), String.valueOf(b.job.snapshot()));
         assertTrue(!b.job.crew().work(b.sim.tick()).plan().breaks().isEmpty(), "and there is something to take out");
+    }
+
+    /** Bots of the nearly finished tower climbed a thousand ticks to take six old scaffolds down, with 3,000 blocks still to place (live, December 31). */
+    @Test
+    void whatIsInNobodysWayIsNotWalkedForWhileThereIsSomethingToBuild() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(45, 65, 0);
+        List<Cell> left = new ArrayList<>();
+        for (int x = -15; x <= -13; x++) for (int z = -1; z <= 1; z++) left.add(new Cell(x, 65, z));
+        left.forEach(c -> cells.put(c, "minecraft:air"));
+        w.set(new Cell(-45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), Map.of(STONE, 4));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        left.forEach(c -> w.set(c, "minecraft:dirt"));
+        b.run(j -> STONE.equals(w.state(block)), 2000);
+        assertEquals(STONE, w.state(block), String.valueOf(b.job.snapshot()));
+        assertTrue(left.stream().allMatch(c -> "minecraft:dirt".equals(w.state(c))), "the block first");
+        b.run(j -> false, 2000);
+        assertTrue(left.stream().allMatch(c -> "minecraft:air".equals(w.state(c))), "and then those");
+    }
+
+    /** With no storey left with much to do 850 details and panes under the tower's roof still waited for its last blocks (live, December 31). */
+    @Test
+    void underAFinishedRoofNothingWaits() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 40; x++) for (int z = 0; z < 40; z++) for (int y = 80; y < 84; y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach((c, state) -> { if (c.y() != 83 || c.x() + c.z() > 5) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(20, 84, 35), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        assertEquals(Integer.MAX_VALUE, b.job.crew().supplies.finished());
     }
 
     /** Laid first the inner pane shuts the outer one out for good. */

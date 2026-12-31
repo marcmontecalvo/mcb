@@ -6,7 +6,9 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
+import java.util.Set;
 
 /**
  * One body walks to a fallen block of scaffolding and picks it up by standing at it, as a player does. Done once it no
@@ -47,7 +49,11 @@ final class PickUp implements Task {
             if (walk != null && walk.status() == Action.Status.RUNNING) body.cancel();
             return end(Status.DONE, "");
         }
-        if (walk == null) walk = body.goTo(Goal.standOn(fallen.stands(drop)), rules);
+        if (walk == null) {
+            Set<Cell> stands = fallen.stands(drop);
+            if (stands.isEmpty()) return end(Status.DONE, ""); // the floor there has just been opened
+            walk = body.goTo(Goal.standOn(stands), rules);
+        }
         switch (walk.status()) {
             case RUNNING -> {
                 return status;

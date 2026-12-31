@@ -212,7 +212,9 @@ final class Supplies {
     int finished() {
         front();
         int at = Math.min(furnished, highest());
-        return frontOf == null || at <= NOTHING ? Integer.MIN_VALUE : at - 2 * Trips.FLOOR;
+        if (frontOf == null || at <= NOTHING) return Integer.MIN_VALUE;
+        // no storey is left with much, up to the roof: nothing waits any more
+        return furnished == Integer.MAX_VALUE && highest() >= storeys().entrySet().stream().filter(e -> e.getValue() >= A_FLOOR).mapToInt(Map.Entry::getKey).max().orElse(0) * Trips.FLOOR ? Integer.MAX_VALUE : at - 2 * Trips.FLOOR;
     }
 
     private int standing() {

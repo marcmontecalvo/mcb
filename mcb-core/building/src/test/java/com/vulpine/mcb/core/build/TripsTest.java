@@ -23,6 +23,15 @@ class TripsTest {
             above, 0, false, true, false, false);
     }
 
+    /** Blocks that hang in the air, or are far over the layer, do not go in for it: they made the last block of a layer worth a walk of a minute. */
+    @Test
+    void onlyWhatWaitsForTheLayerCountsAsWaiting() {
+        List<BuildTask> zone = new ArrayList<>(row(2, 5, 80));
+        assertEquals(0, Trips.waiting(zone));
+        zone.add(block(new Cell(5, 81, 0), true));
+        assertEquals(1, Trips.waiting(zone));
+    }
+
     private static List<BuildTask> row(int blocks, int x, int y) {
         List<BuildTask> out = new ArrayList<>();
         for (int i = 0; i < blocks; i++) out.add(block(new Cell(x, y, i), false));

@@ -87,6 +87,19 @@ class FallenTest {
         assertEquals("below", fallen.claim("a", Puppet.at(new Cell(0, 70, 0)), 1).uuid());
     }
 
+    @Test
+    void nobodyGoesIntoAHoleInTheFloorForAnItem() {
+        Cell hole = new Cell(3, 65, 0);
+        fell(hole, scaffolding("inside", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        fallen.notInto(c -> true);
+        assertNull(fallen.claim("a", AT, 1), "no place beside it");
+        fallen.notInto(hole::equals);
+        assertEquals("inside", fallen.claim("a", AT, 1).uuid());
+        assertFalse(fallen.stands(there.getFirst()).contains(hole));
+        assertTrue(fallen.goneFor(hole));
+        assertFalse(fallen.goneFor(new Cell(9, 65, 0)));
+    }
+
     /** With ten bodies at work something lies somewhere at any time, and no idle tower came down for another one (live tower, December 30). */
     @Test
     void onlyScaffoldingCloseByIsWaitedFor() {

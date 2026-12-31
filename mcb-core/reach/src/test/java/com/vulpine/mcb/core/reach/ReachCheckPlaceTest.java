@@ -52,6 +52,17 @@ class ReachCheckPlaceTest {
         assertEquals(List.of(east), holders(w.set(east, "minecraft:stone"), at, hopper));
     }
 
+    /** Two lamps tip to tip in a stairwell, 69 pairs on the tower: the second has no block behind it, but on the tip of a rod the game turns it round. */
+    @Test
+    void anEndRodGoesOntoTheTipOfAnother() {
+        Cell at = new Cell(4, 70, 4), beside = new Cell(3, 70, 4);
+        String west = "minecraft:end_rod[facing=west]", east = "minecraft:end_rod[facing=east]";
+        assertEquals(List.of(beside), holders(flat().set(beside, east), at, west));
+        assertEquals(List.of(), holders(flat().set(beside, east), at, east));
+        assertEquals(List.of(beside), holders(flat().set(beside, "minecraft:stone"), at, east));
+        assertTrue(place(flat().set(new Cell(0, 65, 2), "minecraft:end_rod[facing=south]"), new Vec(1.5, 65.62, 3.5), new Cell(0, 65, 3), "minecraft:end_rod[facing=north]").ok());
+    }
+
     @Test
     void aTopSlabHoldsOnlyATopSlabBesideIt() {
         Cell at = new Cell(4, 70, 4);

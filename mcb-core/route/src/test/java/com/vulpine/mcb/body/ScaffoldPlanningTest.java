@@ -36,6 +36,21 @@ class ScaffoldPlanningTest {
                 () -> "level walk through the scaffold corridor: " + result.route());
     }
 
+    /**
+     * In a pit whose only way out is a scaffolding column five bots stood on the shut fence gate beside its foot, a block and a half high, and were held
+     * to be nowhere: the planner opens gates, and what it opens has no top (live base, December 31).
+     */
+    @Test
+    void fromAFenceGateABodyGetsIntoTheScaffoldingBeside() {
+        var world = new TestWorld(0, 4, 0, 8, 0, 3).fill("minecraft:stone", 0, 4, 0, 4, 0, 3).clear(1, 2, 2, 4, 1, 1).clear(1, 1, 1, 1, 1, 1);
+        var gate = Map.<String, Object>of("block", "minecraft:spruce_fence_gate", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(), "properties", Map.of("open", "false", "facing", "north"));
+        RouteGeometry.Reader cells = (x, y, z) -> x == 2 && z == 1 && y >= 2 && y <= 4 ? SCAFFOLD : x == 1 && y == 1 && z == 1 ? gate : world.cell(x, y, z);
+        var result = new RoutePlanner(cells, new RoutePlanner.Node(1, 2.5, 1), new RoutePlanner.Node(4, 5, 1), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertEquals("reached", result.status());
+    }
+
     @Test
     void thePlateIsTheBottomStateAndNothingInferred() {
         var plated = Map.<String, Object>of("block", "minecraft:scaffolding", "collision_boxes", List.of(),

@@ -157,9 +157,11 @@ where the drawing has air and all four sides stay open. They are temporary block
 ### What a missing block holds up
 
 A zone (8 by 8) goes up layer by layer: what is missing low down goes in before what is above it. On a wide site a missing block holds only
-the four layers over it, and only while it can be placed itself (`PlaceRules.layersHeld`). One that nobody found a way to three times holds
-nothing. A walk to the last blocks of a layer counts what waits for them (`Trips.walk`). Before that, 149 blocks of the live tower were open to
-ten bots while 3,695 waited for one to four leftovers far below (December 30).
+the layer right over it, and only while it can be placed itself (`PlaceRules.layersHeld`). One that nobody found a way to three times holds
+nothing. A walk to the last blocks of a layer counts what goes in as soon as they are there (`Trips.waiting`), not what still hangs in the air over them. Before that, 149 blocks of the live tower were open to
+ten bots while 3,695 waited for one to four leftovers far below (December 30). With four layers held the bots of the giant
+base still walked for 70% of their time, some a minute for one block; with one, and the shorter count, they place twice as much in the simulator
+(December 31).
 
 ### A bag full of what goes in later
 

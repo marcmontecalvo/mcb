@@ -327,6 +327,7 @@ final class Crew {
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(i -> (uses.contains(i) || PulseWork.gives(i)) && !plenty(i)).toList());
         fallen.onItsFloor(() -> wide() && phase == Phase.STRUCTURE);
+        fallen.notInto(c -> openings.hole(c));
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
         Set<String> fillers = Set.copyOf(SiteRules.FILLERS);
@@ -1243,8 +1244,11 @@ final class Crew {
             || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && scaffolding.pending(t.cell(), members.keySet()));
     }
 
-    /** Layers over a missing block that wait for it on a wide site: what a body on the floor under them reaches. */
-    private static final int LAYERS_HELD = 4;
+    /**
+     * Layers over a missing block that wait for it on a wide site. With four, what a body on the floor under them reaches, bodies walked past
+     * thousands of blocks to single ones far off.
+     */
+    private static final int LAYERS_HELD = 1;
 
     boolean wide() {
         return board.wide();

@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -147,9 +148,11 @@ final class Scout {
         }
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         boolean kept = crew.wide() && egress.shut(feet); // shut in: the other end of the site is no concern of its
+        boolean toBuild = crew.wide() && crew.phase() == Phase.STRUCTURE && open.stream().anyMatch(t -> t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE);
         for (BuildTask t : open) {
             if (kept && !inPocket(feet, t.cell())) continue;
             // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it
+            if (toBuild && inNobodysWay(crew, t, inv) && Trips.way(feet, t.cell()) > IN_PASSING) continue;
             if (LocalOrder.layerOk(work, t)) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
         }
         Set<Cell> now = new HashSet<>();
@@ -166,7 +169,7 @@ final class Scout {
                 // whoever carries a block and is near does it: held to the part each has, bots passed what a teammate was to do for one block 200 steps on
                 List<BuildTask> can = ready.getOrDefault(z, List.of()).stream().filter(t -> LocalOrder.affordable(t, inv)).toList();
                 worth.put(z, can);
-                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can), crew.supplies.front()));
+                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), Trips.waiting(can), crew.supplies.front()));
             } else score.put(z, zoneScore(crew, work, ready.get(z), z, self, feet, own, tick));
         }
         ranked.sort(Comparator.<Zone>comparingDouble(score::get).thenComparingInt(Zone::x).thenComparingInt(Zone::z));
@@ -349,7 +352,7 @@ final class Scout {
                 }
                 WorkReach.Spot spot = found.walk().spot();
                 known = new Found(found.walk(), Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
-                    waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front()))));
+                    Trips.waiting(mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front()))));
                 missed.found.put(z, known);
             }
             if (best != null && known.worth() <= most) continue;
@@ -357,12 +360,6 @@ final class Scout {
             most = known.worth();
         }
         return new Trip(best, false);
-    }
-
-    /** Blocks of the zone's structure that are not in reach of the order yet: they wait for {@code ready}. */
-    private static int waiting(Crew.Work work, Zone z, List<BuildTask> ready) {
-        Crew.ZoneLeft left = work.zones().get(z);
-        return left == null || !left.structureLeft() ? 0 : Math.max(0, left.cells().size() - ready.size());
     }
 
     /** The walk, or a block that goes in through an opening nearer by ({@link ScaffoldMoves#pane}). */
@@ -377,6 +374,23 @@ final class Scout {
         if (tower == null) return far;
         missed.over(); // its first cell is work in a zone that had none
         return tower;
+    }
+
+    /** What only stands where the drawing has air is taken out no further off than this (blocks) while there is something to build. */
+    private static final double IN_PASSING = 10;
+    /** Pieces of scaffolding in the bag that do for the next tower. */
+    private static final int A_TOWER = 16;
+
+    /**
+     * To be taken out some time, and nothing waits for it. With 3,000 blocks to go the tower had 9,400 scaffolds standing: ten bots climbed a thousand ticks
+     * for six of those, and put up new ones on the way to the next block (live, December 31).
+     */
+    private static boolean inNobodysWay(Crew crew, BuildTask t, Inventory inv) {
+        if (t.kind() != BuildTask.Kind.BREAK) return false;
+        // short of scaffolding itself it takes it from where it is needed no more
+        if (crew.board.scaffolds().containsKey(t.cell()) && inv.count(ScaffoldPlans.ITEM) < A_TOWER) return false;
+        String drawn = crew.board.template().cells().get(t.cell());
+        return drawn == null || BlockState.isAir(drawn);
     }
 
     /** On a wide site a body that cannot walk out of where it is does nothing further off than this. */

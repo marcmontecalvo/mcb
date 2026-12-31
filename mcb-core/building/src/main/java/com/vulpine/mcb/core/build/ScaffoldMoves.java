@@ -124,7 +124,7 @@ final class ScaffoldMoves {
         int looks = 0;
         for (BuildTask t : lost) {
             // of a ceiling under a floor only the row beside what stands goes in, and it is seldom the nearest: those that are out of the question are no look
-            List<Cell> blocks = crew.openings.shutters(t, look.tick);
+            List<Openings.Cut> blocks = crew.openings.shutters(t, look.tick);
             if (blocks.isEmpty()) continue;
             if (looks++ >= LOOKS / 2) return false;
             if (crew.openings.onFoot(look.self, look.feet, t, blocks, look.tick)) return true;
@@ -184,6 +184,7 @@ final class ScaffoldMoves {
             }
             return null;
         }
+        if (pane(look, inv, within)) return new Scout.Planned(); // no tower gets there: on foot as long as somebody can walk to it
         // a tower came down for the one it wants: it picks the pieces up, and does not open a wall or go for a teammate's blocks instead
         if (crew.wide() && !lost.isEmpty() && crew.fallen.scaffoldsRound(look.feet, tick)) return new Scout.Idle("waiting_for_scaffolds");
         // what nothing can be put up for may be shut in by what is already built

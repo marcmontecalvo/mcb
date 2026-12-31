@@ -348,6 +348,31 @@ public final class RoutePlanner {
         return climb && integral(n.y) && heldUp(n) && climbable(at(n.x, n.y - 1, n.z)) && empty(at(n.x, n.y, n.z)) && openOrClimb(at(n.x, n.y + 1, n.z));
     }
 
+    /**
+     * The body stands on a shut fence gate, half a block over the cells beside it: to the planner a gate is a way through, which it opens, and has no
+     * top, but the body gets off it. In a pit whose only way out was the scaffolding beside the gate five of ten bots were held to be nowhere (live base, December 31).
+     */
+    private boolean onGate(Node n) {
+        double low = Math.floor(n.y);
+        var under = cell(n.x, (int) low - 1, n.z);
+        if (n.y - low != .5 || under == null || !openOrClimb(at(n.x, low, n.z)) || !openOrClimb(at(n.x, low + 1, n.z))) return false;
+        return String.valueOf(under.get("block")).endsWith("_fence_gate") && under.get("properties") instanceof Map<?, ?> how && "false".equals(how.get("open"));
+    }
+
+    /** Off the top of the gate: up or down onto the floor beside, or into the ladder or scaffolding there. */
+    private void offGate(Node node, List<Move> out) {
+        double low = Math.floor(node.y);
+        for (var d : DIRECTIONS) {
+            int x = node.x + d[0], z = node.z + d[1];
+            if (!openOrClimb(at(x, low + 1, z)) || !openOrClimb(at(x, low + 2, z))) continue;
+            var up = new Node(x, low + 1, z);
+            if (openOrClimb(at(node.x, low + 2, node.z)) && stance(up)) out.add(new Move(up, heightCost(up.y - node.y)));
+            if (!openOrClimb(at(x, low, z))) continue;
+            var beside = new Node(x, low, z);
+            if (climbable(at(x, low, z)) || stance(beside)) out.add(new Move(beside, heightCost(low - node.y)));
+        }
+    }
+
     /** The block under the start comes up to its height somewhere. */
     private boolean heldUp(Node n) {
         var under = cell(n.x, (int) n.y - 1, n.z);
@@ -577,7 +602,7 @@ public final class RoutePlanner {
                     if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                     goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
                 }
-                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart() && !onLadderEnd(start)) {
+                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart() && !onLadderEnd(start) && !onGate(start)) {
                     stranded = true;
                     return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
                 }
@@ -2110,6 +2135,7 @@ public final class RoutePlanner {
                     if (stance(beside)) out.add(new Move(beside, heightCost(dy)));
                 }
             }
+            if (onGate(node)) offGate(node, out);
             if (canRecoverStart()) for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++)
                 addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), state, out);
             return out;

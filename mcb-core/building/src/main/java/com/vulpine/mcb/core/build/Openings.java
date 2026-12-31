@@ -32,8 +32,22 @@ import java.util.function.Predicate;
  * nothing hangs on it, and if the cell can be placed (and both cells reached) once it is out.
  */
 final class Openings {
-    /** The cell it is for and the block that is out, or coming out; {@code filling}: the cell is a container to put items into. */
-    private record Opening(Cell target, Cell block, boolean filling) {}
+    /**
+     * The cell it is for and the block that is out, or coming out; {@code lid}: the block on that one, which comes out before it and goes back after
+     * it, or null; {@code filling}: the cell is a container to put items into.
+     */
+    private record Opening(Cell target, Cell block, Cell lid, boolean filling) {
+        List<Cell> blocks() {
+            return lid == null ? List.of(block) : List.of(lid, block);
+        }
+    }
+
+    /** What could come out for a cell: the block, and the one on it ({@code lid}) or null. */
+    record Cut(Cell block, Cell lid) {
+        private Map<Cell, String> out() {
+            return lid == null ? Map.of(block, BlockState.AIR) : Map.of(block, BlockState.AIR, lid, BlockState.AIR);
+        }
+    }
 
     /** A way to open a cell: the block, the scaffolding that takes and how far or how much that is. */
     private record Way(Cell block, List<Cell> scaffolding, double cost) {}
@@ -44,6 +58,10 @@ final class Openings {
     private static final int NEAR = 4;
     /** On a wide site what goes on further than this many blocks off is another part's. */
     private static final int PART = 12;
+    /** So many missing blocks of a ceiling lie between its lowest and the floor over it. */
+    private static final int THICK = 2;
+    /** What lies on a floor comes up this far round a hole in it, for a body to stand there. */
+    private static final int ROOM = 2;
     static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
     /** The floor over a ceiling before the ceiling's own blocks beside it, which have only just gone in. */
@@ -69,6 +87,14 @@ final class Openings {
     /** The targets scaffolding would reach if there were enough of it: what they lack is scaffolding. */
     private final Set<Cell> inReach = new HashSet<>();
     private List<Object> askedAt = List.of();
+    /**
+     * What comes up from a floor for the ceiling under it, by the ceiling's cell: where slabs lie on it there is no stand and no way to the block of
+     * the floor. It stays up until the ceiling round there is in, and goes back by the ordinary rules.
+     */
+    private final Map<Cell, List<Cell>> lifted = new HashMap<>();
+    private Set<Cell> up = Set.of();
+    /** What nobody could get in although the floor was bare: not lifted for again. */
+    private final Set<Cell> liftedInVain = new HashSet<>();
     private long version;
 
     Openings(Crew crew) {
@@ -83,7 +109,8 @@ final class Openings {
     /** The block that is out (or coming out): nobody places it, and it holds up no layer. */
     Set<Cell> held() {
         Set<Cell> out = new HashSet<>();
-        for (Opening o : all) out.add(o.block());
+        for (Opening o : all) out.addAll(o.blocks());
+        out.addAll(up);
         return out;
     }
 
@@ -94,12 +121,12 @@ final class Openings {
 
     /** As {@link #live()}, for one of these targets. */
     boolean live(Predicate<Cell> targets) {
-        return all.stream().anyMatch(o -> targets.test(o.target()));
+        return all.stream().anyMatch(o -> targets.test(o.target())) || lifted.keySet().stream().anyMatch(targets);
     }
 
     /** This block comes out although it is what the template wants. */
     boolean opens(Cell c) {
-        return all.stream().anyMatch(o -> o.block().equals(c));
+        return up.contains(c) || all.stream().anyMatch(o -> o.blocks().contains(c));
     }
 
     /** Nothing goes on near the cell that this would disturb, and nothing else is left to do there. */
@@ -115,12 +142,34 @@ final class Openings {
 
     /** The task to take it out; none once it is out. */
     List<BuildTask> tasks(long tick) {
-        return all.stream().filter(o -> standing(o.block()) && !crew.deferrals.deferred(o.block(), tick) && !stoodOn(o.block())).map(o -> breaking(o.block())).toList();
+        List<BuildTask> out = new ArrayList<>();
+        for (Opening o : all) if (comesOut(first(o), tick) && o.blocks().stream().noneMatch(c -> stoodOn(c, tick))) out.add(breaking(first(o)));
+        for (Cell c : up) if (comesOut(c, tick)) out.add(breaking(c)); // under the feet too: the floor is right under it
+        return out;
     }
 
-    /** Somebody has the block under the feet: one fell 110 blocks through a floor that a teammate opened under it (simulator, December 31). */
-    private boolean stoodOn(Cell block) {
-        return crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(block));
+    /** The one to come out now: the lid while it is there. */
+    private Cell first(Opening o) {
+        return o.lid() != null && standing(o.lid()) ? o.lid() : o.block();
+    }
+
+    private boolean comesOut(Cell c, long tick) {
+        return standing(c) && !crew.deferrals.deferred(c, tick);
+    }
+
+    /**
+     * Somebody has the block under the feet, or is on the way to stand on it: one fell 110 blocks through a floor that a teammate opened under it,
+     * another walked onto one that was about to come out (simulator, December 31).
+     */
+    private boolean stoodOn(Cell block, long tick) {
+        Cell on = block.offset(0, 1, 0);
+        return crew.taken("", tick).contains(on) || crew.fallen.goneFor(on);
+    }
+
+    /** Where the floor is out, or coming out: no place to stand in, and none on it. */
+    boolean hole(Cell c) {
+        Cell under = c.offset(0, -1, 0);
+        return all.stream().anyMatch(o -> o.target().equals(c) || o.target().equals(under) || o.blocks().contains(c) || o.blocks().contains(under));
     }
 
     static BuildTask breaking(Cell c) {
@@ -137,10 +186,57 @@ final class Openings {
             if (o.filling() ? crew.board.done(o.target()) : standing(o.target())) {
                 tried.remove(o.target());
                 close(o);
-            } else if (standing(o.block()) ? crew.deferrals.stanceless(o.block(), tick) : lost(o, tick)) {
+            } else if (standing(first(o)) ? crew.deferrals.stanceless(first(o), tick) : lost(o, tick)) {
                 abandon(o);
             }
         }
+        if (lifted.keySet().removeIf(this::standing)) relay();
+    }
+
+    private void relay() {
+        Set<Cell> now = new HashSet<>();
+        lifted.values().forEach(now::addAll);
+        if (now.equals(up)) return;
+        up = now;
+        version++;
+    }
+
+    /** The ceiling's cells round {@code t}, all that nobody reaches: what lies on the floor over them comes up. */
+    private void lift(BuildTask t, long tick) {
+        if (lids(t.cell()).isEmpty()) return;
+        for (BuildTask o : crew.stanceless(tick)) {
+            Cell c = o.cell();
+            if (o.kind() != BuildTask.Kind.PLACE || !near(c, t.cell()) || lifted.containsKey(c) || liftedInVain.contains(c)) continue;
+            List<Cell> lids = lids(c);
+            if (!lids.isEmpty()) lifted.put(c, lids);
+        }
+        relay();
+    }
+
+    /** What lies on the floor over a ceiling's cell, there and round it; none where the floor is bare or something else is over the cell. */
+    private List<Cell> lids(Cell c) {
+        Cell floor = over(c), on = floor.offset(0, 1, 0);
+        if (removable(on) && !lid(on)) { // the ceiling's own upper layer stands
+            floor = on;
+            on = floor.offset(0, 1, 0);
+        }
+        if (!removable(floor) || !lid(on)) return List.of();
+        List<Cell> out = new ArrayList<>();
+        for (int x = -ROOM; x <= ROOM; x++) for (int z = -ROOM; z <= ROOM; z++) if (lid(on.offset(x, 0, z))) out.add(on.offset(x, 0, z));
+        return out;
+    }
+
+    /** A block of the drawing on which there is no stand, such as a slab, and that can come up. */
+    private boolean lid(Cell c) {
+        return up.contains(c) || removable(c) && !crew.reach().world().standable(c) && !crew.reach().world().standable(c.offset(0, 1, 0))
+            && crew.reach().with(Map.of(c, BlockState.AIR)).world().standable(c);
+    }
+
+    /** The block over the cell; of a ceiling two blocks thick with both missing, the floor over both. */
+    private Cell over(Cell c) {
+        Cell n = c.offset(0, 1, 0);
+        for (int k = 0; k < THICK && crew.board.template().cells().containsKey(n) && BlockState.isAir(crew.board.world().state(n)); k++) n = n.offset(0, 1, 0);
+        return n;
     }
 
     /** The block is out and the cell is no nearer: nothing reaches it, or its item is gone. */
@@ -155,8 +251,13 @@ final class Openings {
 
     /** Lets the blocks go back (or stay) without their cells; false when none is out. */
     boolean abandon() {
-        if (all.isEmpty()) return false;
-        List.copyOf(all).forEach(this::abandon);
+        if (all.isEmpty() && lifted.isEmpty()) return false;
+        for (Opening o : all) tried.computeIfAbsent(o.target(), k -> new HashSet<>()).add(o.block());
+        all.clear();
+        version++;
+        liftedInVain.addAll(lifted.keySet());
+        lifted.clear();
+        relay();
         return true;
     }
 
@@ -167,6 +268,11 @@ final class Openings {
 
     private void close(Opening o) {
         all.remove(o);
+        if (o.lid() != null && !standing(o.lid()) && !standing(o.block())) { // back first, the lid would shut out the block under it
+            Opening back = new Opening(o.block(), o.lid(), null, false);
+            all.add(back);
+            doing.replaceAll((who, was) -> was.equals(o) ? back : was);
+        }
         version++;
     }
 
@@ -241,35 +347,40 @@ final class Openings {
         if (!way.scaffolding().isEmpty()
             && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t, way.scaffolding()), tick)) return false;
         crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
-        all.add(new Opening(t.cell(), way.block(), t.kind() == BuildTask.Kind.FILL));
+        all.add(new Opening(t.cell(), way.block(), null, t.kind() == BuildTask.Kind.FILL));
         version++;
         return true;
     }
 
     /** The blocks that could come out for {@code t} as things are, whoever gets to them: asked of the board alone, so it takes next to nothing. */
-    List<Cell> shutters(BuildTask t, long tick) {
+    List<Cut> shutters(BuildTask t, long tick) {
         if (tick < notOnFoot.getOrDefault(t.cell(), 0L) || inReach.contains(t.cell()) || !apart(t.cell()) || !quietAt(t, tick)) return List.of();
-        List<Cell> out = new ArrayList<>();
-        for (int[] d : FROM_ABOVE) {
-            Cell n = t.cell().offset(d[0], d[1], d[2]);
-            if (!tried.getOrDefault(t.cell(), Set.of()).contains(n) && removable(n) && !stoodOn(n) && fits(n, t)) out.add(n);
-        }
+        List<Cut> out = new ArrayList<>();
+        for (int[] d : FROM_ABOVE) offer(out, new Cut(d[1] > 0 ? over(t.cell()) : t.cell().offset(d[0], d[1], d[2]), null), t, tick);
+        Cell over = over(t.cell()), on = over.offset(0, 1, 0);
+        if (removable(on)) offer(out, new Cut(over, on), t, tick);
         return out;
     }
 
-    /** As {@link #make}, only where the body walks to both one of the {@code blocks} and the cell behind it: no tower is as near, so none is looked for first. */
-    boolean onFoot(String self, Cell feet, BuildTask t, List<Cell> blocks, long tick) {
+    private void offer(List<Cut> out, Cut cut, BuildTask t, long tick) {
+        if (tried.getOrDefault(t.cell(), Set.of()).contains(cut.block()) || !removable(cut.block()) || !fits(cut, t)) return;
+        if (!stoodOn(cut.block(), tick) && (cut.lid() == null || !stoodOn(cut.lid(), tick))) out.add(cut);
+    }
+
+    /** As {@link #make}, only where the body walks to both one of the {@code cuts} and the cell behind it: no tower is as near, so none is looked for first. */
+    boolean onFoot(String self, Cell feet, BuildTask t, List<Cut> cuts, long tick) {
         // since it was last found without a stance the blocks round it have gone in: on top of a wall each next block was put in through the last one
         if (!crew.deferrals.stanceless(t.cell(), tick) && !crew.reach().spots(feet, List.of(t), crew.taken(self, tick)).spots().isEmpty()) return false;
-        for (Cell n : blocks) {
-            if (!walked(self, feet, t, n, tick)) continue;
+        for (Cut cut : cuts) {
+            if (!walked(self, feet, t, cut, tick)) continue;
             crew.scaffolding.unsettle(t.cell());
-            Opening o = new Opening(t.cell(), n, false);
+            Opening o = new Opening(t.cell(), cut.block(), cut.lid(), false);
             all.add(o);
             doing.put(self, o);
             version++;
             return true;
         }
+        lift(t, tick);
         notOnFoot.put(t.cell(), tick + LOOK_AGAIN);
         return false;
     }
@@ -283,7 +394,9 @@ final class Openings {
             next.add(self);
             return Set.of();
         }
-        return Set.of(o.block(), o.target());
+        Set<Cell> cells = new HashSet<>(o.blocks());
+        cells.add(o.target());
+        return cells;
     }
 
     /** The body has just closed an opening of its own: asked once for each. */
@@ -291,10 +404,12 @@ final class Openings {
         return next.remove(self);
     }
 
-    private boolean walked(String self, Cell feet, BuildTask t, Cell n, long tick) {
+    private boolean walked(String self, Cell feet, BuildTask t, Cut cut, long tick) {
         Set<Cell> taken = crew.taken(self, tick);
-        return !crew.reach().spots(feet, List.of(breaking(n)), taken).spots().isEmpty()
-            && !crew.reach().with(Map.of(n, BlockState.AIR)).spots(feet, List.of(t), taken).spots().isEmpty();
+        if (cut.lid() != null && crew.reach().spots(feet, List.of(breaking(cut.lid())), taken).spots().isEmpty()) return false;
+        WorkReach open = cut.lid() == null ? crew.reach() : crew.reach().with(Map.of(cut.lid(), BlockState.AIR));
+        return !open.spots(feet, List.of(breaking(cut.block())), taken).spots().isEmpty()
+            && !crew.reach().with(cut.out()).spots(feet, List.of(t), taken).spots().isEmpty();
     }
 
     /**
@@ -310,7 +425,7 @@ final class Openings {
         Way best = null;
         for (int[] d : FACES) {
             Cell n = t.cell().offset(d[0], d[1], d[2]);
-            if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(n, t)) continue;
+            if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(new Cut(n, null), t)) continue;
             Way w = way(self, feet, t, n, inv, tick);
             if (w != null && (best == null || w.cost() < best.cost())) best = w;
         }
@@ -362,11 +477,12 @@ final class Openings {
         return GamePack.vanilla().drops().of(block, tier).equals(List.of(Loot.one(item)));
     }
 
-    /** With the block out the cell can be placed (if it does not stand), with the cell in the block can, and nothing round it falls. */
-    private boolean fits(Cell n, BuildTask t) {
+    /** With the block (and its lid) out the cell can be placed (if it does not stand), with the cell in the block can, then the lid, and nothing round them falls. */
+    private boolean fits(Cut cut, BuildTask t) {
+        Cell n = cut.block(), lid = cut.lid();
         BlockFacts facts = crew.board.facts();
         WorldView world = crew.board.world();
-        WorldView out = over(world, Map.of(n, BlockState.AIR));
+        WorldView out = over(world, cut.out());
         String back = States.placeState(crew.board.template().cells().get(n));
         String in = switch (t.kind()) {
             case FILL -> world.state(t.cell());
@@ -375,11 +491,12 @@ final class Openings {
         };
         boolean stands = t.kind() == BuildTask.Kind.FILL || BlockState.isAir(in);
         if (!stands && !goesIn(t.cell(), in, out, facts)
-            || !goesIn(n, back, over(world, Map.of(n, BlockState.AIR, t.cell(), in)), facts)) return false;
-        for (int[] d : FACES) {
-            Cell m = n.offset(d[0], d[1], d[2]);
+            || !goesIn(n, back, over(out, Map.of(t.cell(), in)), facts)
+            || lid != null && !goesIn(lid, States.placeState(crew.board.template().cells().get(lid)), over(out, Map.of(t.cell(), in, n, back)), facts)) return false;
+        for (Cell gone : cut.out().keySet()) for (int[] d : FACES) {
+            Cell m = gone.offset(d[0], d[1], d[2]);
             String state = world.state(m);
-            if (m.equals(t.cell()) || state == null || States.REPLACEABLE.contains(States.parse(state).name())) continue;
+            if (m.equals(t.cell()) || cut.out().containsKey(m) || state == null || States.REPLACEABLE.contains(States.parse(state).name())) continue;
             if (Gate.check(m, state, world, facts) == null && Gate.check(m, state, out, facts) != null) return false;
         }
         return true;

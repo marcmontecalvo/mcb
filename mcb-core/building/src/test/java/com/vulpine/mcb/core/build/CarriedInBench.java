@@ -106,13 +106,21 @@ final class CarriedInBench {
         else {
             from.bodies.forEach((id, at) -> {
                 String slab = world.state(cell(at)); // the simulator starts nobody on one: it is put under the body again
-                boolean onSlab = slab != null && slab.contains("_slab[type=bottom");
+                boolean onSlab = slab != null && (slab.contains("_slab[type=bottom") || slab.contains("cauldron"));
                 if (onSlab) world.set(cell(at), "minecraft:air");
+                Cell under = cell(at).offset(0, -1, 0);
+                String gate = world.state(under); // half a block into the cell over it, like a slab in that cell
+                boolean onGate = gate != null && gate.contains("fence_gate") && gate.contains("open=false");
+                if (onGate) world.set(under, "minecraft:stone");
                 boolean stands = b.sim.rules().standable(world, cell(at)) && b.sim.bodies().stream().noneMatch(x -> x.feet().distanceSquared(cell(at)) <= 2);
                 if (!stands) System.out.println("MOVED " + id + " from " + cell(at) + " on " + world.state(cell(at).offset(0, -1, 0)) + " in " + world.state(cell(at)));
                 b.add(id, stands ? cell(at) : new Cell(low.x() - 20, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
                 if (onSlab) {
                     world.set(cell(at), slab);
+                    b.sim.body(id).setPose(cell(at).x() + 0.5, cell(at).y() + (slab.contains("cauldron") ? 0.25 : 0.5), cell(at).z() + 0.5);
+                }
+                if (onGate) {
+                    world.set(under, gate);
                     b.sim.body(id).setPose(cell(at).x() + 0.5, cell(at).y() + 0.5, cell(at).z() + 0.5);
                 }
             });

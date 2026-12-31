@@ -78,6 +78,11 @@ final class Trips {
         return leftOver(y, front) || y > front + 2 * FLOOR;
     }
 
+    /** The blocks of a zone that go in as soon as the layer under them is there: not those that hang in the air yet, which wait for other things too. */
+    static int waiting(List<BuildTask> tasks) {
+        return (int) tasks.stream().filter(BuildTask::reachOnly).count();
+    }
+
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
     static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front) {
         double way = Double.MAX_VALUE;
