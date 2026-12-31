@@ -230,6 +230,25 @@ class BreakOutTest {
         assertEquals(List.of(TOP), room.broken, "the top one is enough to step out over");
     }
 
+    /** What it reaches from half a block up it does not see from the ground of the same cell: it stood on for good (giant base, December 31). */
+    @Test
+    void aBodyOnASlabBreaksWhatItReachesFromThere() {
+        Cell here = new Cell(1, 65, 1);
+        Map<Cell, String> walls = ring(BEDROCK, 4, 2);
+        List<Cell> door = List.of(new Cell(0, 66, 1), new Cell(0, 67, 1));
+        door.forEach(c -> walls.put(c, PLANKS));
+        Room room = new Room(walls, Set.of());
+        room.begin = here;
+        String slab = "minecraft:stone_brick_slab[type=bottom,waterlogged=false]";
+        room.template.put(here, slab);
+        room.start(Map.of(PLANKS, 1));
+        room.world.set(here, slab);
+        room.build.sim.body("b0").setPose(1.5, 65.5, 1.5);
+        room.build.run(3000);
+        assertEquals(Set.copyOf(door), Set.copyOf(room.broken));
+        room.assertFinished();
+    }
+
     @Test
     void aSecondBodyBehindTheSameWallFollowsTheFirstOut() {
         Room room = new Room(ring(PLANKS, 2), Set.of()).roofed();

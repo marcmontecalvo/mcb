@@ -251,7 +251,9 @@ final class BreakOut {
     private boolean breakableInTurn(List<Cell> blocks) {
         for (int i = 0; i < blocks.size(); i++) {
             WorkReach then = crew.reach().with(air(blocks.subList(0, i)));
-            if (then.spots(feet, List.of(Openings.breaking(blocks.get(i))), Set.of()).spots().isEmpty()) return false;
+            BuildTask breaking = Openings.breaking(blocks.get(i));
+            // from right where it is, as ShutIn does it: on a slab in a gap a body stands in no spot anybody would choose
+            if (then.check(body.pose(), breaking) != null && then.spots(feet, List.of(breaking), Set.of()).spots().isEmpty()) return false;
         }
         return true;
     }

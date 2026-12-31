@@ -105,9 +105,16 @@ final class CarriedInBench {
         if (from == null) for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(low.x() - 8, FLOOR, low.z() + 2 * i), kit());
         else {
             from.bodies.forEach((id, at) -> {
+                String slab = world.state(cell(at)); // the simulator starts nobody on one: it is put under the body again
+                boolean onSlab = slab != null && slab.contains("_slab[type=bottom");
+                if (onSlab) world.set(cell(at), "minecraft:air");
                 boolean stands = b.sim.rules().standable(world, cell(at)) && b.sim.bodies().stream().noneMatch(x -> x.feet().distanceSquared(cell(at)) <= 2);
                 if (!stands) System.out.println("MOVED " + id + " from " + cell(at) + " on " + world.state(cell(at).offset(0, -1, 0)) + " in " + world.state(cell(at)));
                 b.add(id, stands ? cell(at) : new Cell(low.x() - 20, FLOOR, low.z() + 2 * from.bodies.headMap(id).size()), from.bags.get(id));
+                if (onSlab) {
+                    world.set(cell(at), slab);
+                    b.sim.body(id).setPose(cell(at).x() + 0.5, cell(at).y() + 0.5, cell(at).z() + 0.5);
+                }
             });
             b.job.goOn(from.progress);
         }
