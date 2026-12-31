@@ -53,6 +53,14 @@ class StartNodeTest {
         assertEquals(new Node(1, 64 + 11 / 16.0, 1), start(1.61, 65, 1.5));
     }
 
+    /** Giant base, December 31: a bot stood on the rim with its middle over the gap where the next hopper was still missing. */
+    @Test
+    void onTheRimOfAHopperBesideAGapTheStartIsTheBowlBeside() {
+        world.set(new Cell(1, 64, 1), "minecraft:hopper[enabled=true,facing=east]");
+        for (int y = 62; y <= 64; y++) world.set(new Cell(1, y, 2), "minecraft:air");
+        assertEquals(new Node(1, 64 + 11 / 16.0, 1), start(1.51, 65, 2.13));
+    }
+
     /** Live tower, December 30: 0.02 of a bot rested on a slab that carries a wall's post, the rest of it over the floor beside. */
     @Test
     void onTheEdgeOfASlabWithAPostOnItTheStartIsTheFloorBeside() {
