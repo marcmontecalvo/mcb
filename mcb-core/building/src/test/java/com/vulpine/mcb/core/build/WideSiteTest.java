@@ -847,6 +847,28 @@ class WideSiteTest {
         climbsOut(2, 2, y -> y == 66, Map.of("minecraft:scaffolding", 8));
     }
 
+    /** Twelve hundred pots of the tower stood empty while any scaffold was left to take out, and there always was one (live, December 31). */
+    @Test
+    void aPotIsPlantedThoughSomethingIsStillToComeOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell pot = new Cell(-30, 65, 5), wrong = new Cell(30, 65, 5);
+        cells.put(pot, "minecraft:potted_poppy");
+        cells.put(new Cell(29, 65, 5), STONE);
+        cells.put(wrong, "minecraft:air");
+        cells.keySet().stream().filter(c -> c.z() == 0).toList().forEach(c -> w.set(c, STONE));
+        w.set(pot, "minecraft:flower_pot");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-28, 65, 5), Map.of("minecraft:poppy", 1, STONE, 1));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        w.set(wrong, "minecraft:dirt");
+        b.run(j -> !b.job.crew().work(b.sim.tick()).plan().breaks().isEmpty(), 60);
+        assertTrue(b.job.crew().work(b.sim.tick()).pool().tasks().stream().anyMatch(t -> t.kind() == BuildTask.Kind.USE && t.cell().equals(pot))
+            || "minecraft:potted_poppy".equals(w.state(pot)), String.valueOf(b.job.snapshot()));
+        assertTrue(!b.job.crew().work(b.sim.tick()).plan().breaks().isEmpty(), "and there is something to take out");
+    }
+
     /** Laid first the inner pane shuts the outer one out for good. */
     @Test
     void theOuterGlassOfAFrontGoesInFirst() {
