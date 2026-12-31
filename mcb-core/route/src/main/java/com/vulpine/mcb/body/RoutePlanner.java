@@ -339,6 +339,14 @@ public final class RoutePlanner {
         return stance(on) ? on : null;
     }
 
+    /**
+     * The body stands on the end of a ladder that goes on no further: its thin top is no stance, but it gets down the ladder or off to the side.
+     * Two bots were held to be nowhere there, gave up after four tries and left the crew (live tower, December 30).
+     */
+    private boolean onLadderEnd(Node n) {
+        return climb && integral(n.y) && heldUp(n) && climbable(at(n.x, n.y - 1, n.z)) && empty(at(n.x, n.y, n.z)) && openOrClimb(at(n.x, n.y + 1, n.z));
+    }
+
     /** The block under the start comes up to its height somewhere. */
     private boolean heldUp(Node n) {
         var under = cell(n.x, (int) n.y - 1, n.z);
@@ -568,7 +576,7 @@ public final class RoutePlanner {
                     if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                     goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
                 }
-                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart()) {
+                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart() && !onLadderEnd(start)) {
                     stranded = true;
                     return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
                 }
@@ -2084,6 +2092,13 @@ public final class RoutePlanner {
         if (node.equals(start) && !stance(start) && !(climb && climbOnly(node))) {
             var rail = rail();
             if (rail != null) out.add(new Move(rail, heightCost(rail.y - y)));
+            if (onLadderEnd(node)) {
+                out.add(new Move(new Node(x, y - 1, z), ticks ? LADDER_DOWN : 1.4));
+                for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++) {
+                    var beside = new Node(x + d[0], y + dy, z + d[1]);
+                    if (stance(beside)) out.add(new Move(beside, heightCost(dy)));
+                }
+            }
             if (canRecoverStart()) for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++)
                 addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), state, out);
             return out;

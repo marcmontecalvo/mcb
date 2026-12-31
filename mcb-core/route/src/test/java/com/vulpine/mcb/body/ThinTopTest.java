@@ -35,6 +35,15 @@ class ThinTopTest {
         assertEquals("reached", plan(lane(2, 3), new RoutePlanner.Node(2, 1, 0), new RoutePlanner.Node(0, 1, 0)));
     }
 
+    /** Two bots stood on the end of a ladder still being built and were held to be nowhere (live tower, December 30). */
+    @Test
+    void aBodyOnTheEndOfALadderGetsDownItOrOffToTheSide() {
+        var world = new TestWorld(0, 6, 0, 10, 0, 2).fill("minecraft:stone", 0, 6, 0, 0, 0, 2).ladder(2, 1, 4, 1);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(2, 5, 1), new RoutePlanner.Node(5, 1, 1)), "down");
+        world.fill("minecraft:stone", 3, 6, 4, 4, 0, 2);
+        assertEquals("reached", plan(world, new RoutePlanner.Node(2, 5, 1), new RoutePlanner.Node(5, 5, 1)), "to the side");
+    }
+
     /** All four corners of a body on a pane hang over nothing; it was held to be nowhere, and no step off it was allowed. */
     @Test
     void aBodyOffTheMiddleOfAPaneMayStepBackAndAway() {

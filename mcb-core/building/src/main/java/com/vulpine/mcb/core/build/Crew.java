@@ -1289,12 +1289,13 @@ final class Crew {
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
         boolean wait = scaffoldsWait();
+        BreakCheck breakers = breakers();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
             if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
-                && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || harvestable(t.cell()))) out.add(t);
+                && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
         }
         return out;
     }
@@ -1305,8 +1306,9 @@ final class Crew {
         if (candidates.isEmpty()) return new ArrayList<>();
         Set<Cell> keep = ownInSite();
         List<BuildTask> out = new ArrayList<>();
+        BreakCheck breakers = breakers(); // for each cell anew it read every bag: a second a tick at a hole with 2,000 of them (the dome, simulator)
         for (BuildTask t : site.stancelessBreaks(board.world(), keep, candidates, felling::open)) {
-            if (harvestable(t.cell())) {
+            if (breakers.can(t.cell())) {
                 out.add(t);
             }
         }
