@@ -213,7 +213,7 @@ public final class ReachWork implements WorkReach {
     }
 
     private boolean drops(Cell feet, BuildTask task) {
-        return task.kind() == BuildTask.Kind.BREAK && States.isScaffolding(world.state(task.cell())) && Footing.drops(world, feet, task.cell());
+        return task.kind() == BuildTask.Kind.BREAK && Footing.drops(world, feet, task.cell());
     }
 
     @Override

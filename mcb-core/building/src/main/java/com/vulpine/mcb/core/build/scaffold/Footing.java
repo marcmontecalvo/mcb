@@ -8,7 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Whether a body on scaffolding comes down with it when a piece of it is broken. */
+/** Whether a body on scaffolding comes down with it when a piece of it is broken, or the block it stands on. */
 public final class Footing {
     /** A fall of so many blocks does not hurt. */
     private static final int HARMLESS = 3;
@@ -32,7 +32,7 @@ public final class Footing {
     }
 
     /**
-     * The scaffolding a body with its feet in {@code feet} stands on or hangs in, and what that hangs from: with any other piece gone it still holds.
+     * The scaffolding a body with its feet in {@code feet} stands on or hangs in, and what that hangs from, down to the block that carries it all: with any other gone it still holds.
      * Empty when it stands on no scaffolding.
      */
     public static Set<Cell> leansOn(WorldView world, Cell feet) {
@@ -55,8 +55,9 @@ public final class Footing {
                     Cell under = p.offset(0, -1, 0);
                     String state = world.state(under);
                     if (States.isScaffolding(state)) continue;
-                    if (solid(state)) return true;
-                    break;
+                    if (seen.contains(under) || !solid(state)) break;
+                    seen.add(under);
+                    return true;
                 }
             }
             level = next;

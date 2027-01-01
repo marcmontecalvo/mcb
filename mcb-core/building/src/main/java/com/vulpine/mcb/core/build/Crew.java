@@ -576,8 +576,9 @@ final class Crew {
      * could collapse the support from under that teammate.
      */
     boolean scaffoldBusy(Cell c, String self) {
-        if (active.isEmpty() || !board.scaffolds().containsKey(c)) return false;
+        if (active.isEmpty()) return false;
         if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null && leansOn(id, members.get(id).pose(), c));
+        if (!board.scaffolds().containsKey(c)) return false;
         Set<Cell> roots = new HashSet<>();
         for (String id : active) {
             if (id.equals(self)) continue;

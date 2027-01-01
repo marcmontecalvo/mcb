@@ -536,6 +536,7 @@ class WideSiteTest {
         }
         assertTrue(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "his own column");
         assertFalse(crew.scaffoldBusy(new Cell(27, 66, 20), "b1"), "his own holds without the other end of the bridge");
+        assertTrue(crew.scaffoldBusy(new Cell(20, 65, 20), "b1"), "the floor under his column");
     }
 
     /** Nine bots of the tower broke the foot of the scaffolding they stood on and fell to their deaths in one night (live, January 1). */
@@ -552,6 +553,7 @@ class WideSiteTest {
         assertNull(reach.check(ledge, cut));
         var spots = reach.spots(hanging, List.of(cut), Set.of()).spots();
         assertEquals(List.of(new Cell(30, 92, 20)), spots.stream().map(WorkReach.Spot::stand).toList(), "from there it is a step down");
+        assertEquals("own_footing", reach.check(hanging, Openings.breaking(new Cell(30, 90, 20))), "nor the block it all stands on");
         w.set(new Cell(31, 90, 20), STONE);
         assertNull(reach.check(hanging, cut), "the other column stands by itself now");
     }
