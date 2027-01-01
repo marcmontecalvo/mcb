@@ -812,7 +812,7 @@ final class Worker implements Route {
      */
     private boolean walkStandTaken() {
         if (walk == null || abandoned || !standWasFree) return false;
-        return !crew.reach().world().standable(walk.spot().stand());
+        return !crew.reach().world().walkable(walk.spot().stand());
     }
 
     /** Its own code threw: it stops what it can and goes no further; leaving does not stop it again. */
@@ -1246,7 +1246,7 @@ final class Worker implements Route {
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
         walkTick = tick;
-        standWasFree = crew.reach().world().standable(w.spot().stand());
+        standWasFree = crew.reach().world().walkable(w.spot().stand());
         reached = null;
         crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));
         task = null;

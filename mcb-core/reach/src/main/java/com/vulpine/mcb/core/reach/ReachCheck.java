@@ -42,6 +42,8 @@ public final class ReachCheck {
         this.anyPoint = anyPoint;
     }
 
+    ReachWorld world() { return world; }
+
     /** The real eye of a body at {@code pose}. */
     public static Vec eye(Pose pose) { return new Vec(pose.x(), pose.y() + EYE_HEIGHT, pose.z()); }
 

@@ -157,7 +157,7 @@ public final class ReachWork implements WorkReach {
     /** Arrival as the executor sees it: the real eye, not crowding a place target. */
     @Override
     public String check(Cell feet, BuildTask task) {
-        return check(new Pose(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0, true), task);
+        return check(reachWorld().at(feet), task);
     }
 
     @Override

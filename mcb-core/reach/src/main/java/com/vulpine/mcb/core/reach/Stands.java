@@ -40,21 +40,26 @@ final class Stands {
 
     /**
      * No collision box in the feet cell (scaffolding does not count: the body climbs through it).
-     * A stand in a carpet or a slab makes the body step up first, so it ranks behind clean ones.
+     * A stand in a carpet makes the body step up first, so it ranks behind clean ones; on a slab that fills the cell
+     * from side to side it stands as on any floor.
      */
     static boolean cleanFeet(ReachWorld world, Cell feet) {
         String state = world.state(feet);
-        return state == null || isScaffolding(state) || world.collision(feet).isEmpty();
+        return state == null || isScaffolding(state) || world.collision(feet).isEmpty()
+            || !world.standable(feet) && world.walkable(feet);
     }
 
     /** The goal still works from all four eyes {@link Spots#SOUND_OFFSET} off the centre of the stand. */
     static boolean sound(ReachCheck check, Cell stand, Goal.Reach goal, Set<Cell> supports) {
-        return sound(stand, eye -> check.check(eye, goal, supports).ok());
+        return sound(check.world().eyeAt(stand), eye -> check.check(eye, goal, supports).ok());
     }
 
     /** As {@link #sound(ReachCheck, Cell, Goal.Reach, Set)} for any test of an eye. */
     static boolean sound(Cell stand, java.util.function.Predicate<Vec> works) {
-        Vec centre = ReachCheck.eyeAt(stand);
+        return sound(ReachCheck.eyeAt(stand), works);
+    }
+
+    static boolean sound(Vec centre, java.util.function.Predicate<Vec> works) {
         for (double[] o : OFFSETS) {
             if (!works.test(centre.add(o[0] * Spots.SOUND_OFFSET, 0, o[1] * Spots.SOUND_OFFSET))) return false;
         }

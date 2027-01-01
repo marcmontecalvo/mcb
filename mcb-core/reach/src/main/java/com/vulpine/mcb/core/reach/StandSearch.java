@@ -169,7 +169,7 @@ final class StandSearch {
 
     private SpotSearch standing(Cell stand, Set<Cell> avoid) {
         if (standing.containsKey(stand)) return standing.get(stand);
-        SpotSearch place = open(stand, avoid) && world.standable(stand) ? search : null;
+        SpotSearch place = open(stand, avoid) && world.walkable(stand) ? search : null;
         standing.put(stand, place);
         return place;
     }

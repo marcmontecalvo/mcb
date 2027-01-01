@@ -452,6 +452,7 @@ final class Scout {
         if (t.kind() != BuildTask.Kind.BREAK) return false;
         // short of scaffolding itself it takes it from where it is needed no more
         if (crew.board.scaffolds().containsKey(t.cell()) && inv.count(ScaffoldPlans.ITEM) < A_TOWER) return false;
+        if (crew.board.verdict(t.cell().offset(0, -1, 0)) == Verdict.USE) return false; // the ground under it waits for the shovel
         String drawn = crew.board.template().cells().get(t.cell());
         if (drawn != null && crew.board.sealedAir().contains(t.cell()) && crew.keepsOpen(t.cell())) return false; // a pane waits for it
         return drawn == null || BlockState.isAir(drawn);
