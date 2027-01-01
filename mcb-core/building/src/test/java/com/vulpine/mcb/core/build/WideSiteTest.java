@@ -1071,6 +1071,33 @@ class WideSiteTest {
     }
 
     /**
+     * The only place to set a dropper from that is to face up is a niche with a scaffold in it, and out of the scaffold the click does not show. The bot stood in
+     * it, looked, and went away again, a dozen times (live base, January 1). A player breaks the scaffold he stands in first.
+     */
+    @Test
+    void whoStandsInAScaffoldTakesItOutWhenTheWorkNeedsIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell dropper = new Cell(0, 66, 0), niche = new Cell(1, 66, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y <= 69; y++) {
+            boolean open = z == 0 && (x == 1 || x == 2) && (y == 66 || y == 67);
+            if (!open && !new Cell(x, y, z).equals(dropper)) cells.put(new Cell(x, y, z), OBSIDIAN);
+        }
+        cells.put(new Cell(0, 65, 0), "minecraft:air");
+        for (int z : new int[] {-1, 1}) cells.put(new Cell(0, 66, z), "minecraft:hopper[enabled=true,facing=south]");
+        cells.forEach(w::set);
+        cells.put(dropper, "minecraft:dropper[facing=up,triggered=false]");
+        cells.put(new Cell(8, 65, 8), "minecraft:gold_block"); // nobody has one: the scaffolds stay up meanwhile
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", niche, Map.of("minecraft:dropper", 1, STONE, 8, "minecraft:scaffolding", 16, "minecraft:iron_pickaxe", 1));
+        b.job.crew().board.expectScaffold(niche, ReachWork.SCAFFOLD, "b0", 0);
+        w.set(niche, ReachWork.SCAFFOLD);
+        b.start();
+        b.run(j -> w.state(dropper).contains("dropper") || j.crew().phase() == Phase.DETAILS, 300); // the details take the scaffolding out anyway
+        assertTrue(w.state(dropper).startsWith("minecraft:dropper[facing=up"), w.state(dropper) + " " + b.job.snapshot());
+    }
+
+    /**
      * The ground is shared out by what can go in now. The live tower had 1,200 blocks of a platform to lay on one side and thousands that wait on
      * the other: the platform was one bot's, and nine went about for single blocks (December 30).
      */

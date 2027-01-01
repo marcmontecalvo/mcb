@@ -995,6 +995,8 @@ final class Worker implements Route {
             Optional<BuildTask> it = open.stream().filter(t -> t.cell().equals(wanted) && LocalOrder.affordable(t, body.inventory())
                 && crew.reach().check(body.pose(), t) == null).findFirst();
             if (it.isPresent()) return edit(it.get(), tick);
+            BuildTask hides = inItsWay(open, wanted);
+            if (hides != null) return edit(hides, tick);
             if (dugFor != null) { // set free only now, the next plan has it
                 stats.state = "working";
                 stats.task = "look at what it dug in for";
@@ -1021,6 +1023,21 @@ final class Worker implements Route {
         Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
+    }
+
+    /**
+     * The scaffolding it stands in, when that is what hides the click for the cell it came in for: its upper plate lies before the eyes of who looks
+     * down past his feet. The bot stood in it, looked, and went away again, a dozen times (live base, January 1).
+     */
+    private BuildTask inItsWay(List<BuildTask> open, Cell wanted) {
+        Cell feet = body.pose().cell();
+        for (Cell c : List.of(feet, feet.offset(0, 1, 0))) {
+            if (!crew.board.scaffolds().containsKey(c)) continue;
+            WorkReach without = crew.reach().with(Map.of(c, BlockState.AIR));
+            if (!without.world().standable(feet)) continue; // it is what it stands on
+            if (open.stream().anyMatch(t -> t.cell().equals(wanted) && LocalOrder.affordable(t, body.inventory()) && without.check(body.pose(), t) == null)) return Openings.breaking(c);
+        }
+        return null;
     }
 
     /**

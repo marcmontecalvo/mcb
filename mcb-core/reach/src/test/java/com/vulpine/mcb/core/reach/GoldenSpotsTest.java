@@ -48,6 +48,7 @@ class GoldenSpotsTest {
     private static Map<String, Set<Integer>> pinned() {
         // each category's reason is checked per case in Run.category / compareWalk / compareFields; the ids are the recording's
         var out = new TreeMap<String, Set<Integer>>();
+        out.put("aim_point_python_did_not_have", Set.of(95));
         out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 40, 45, 50, 59, 64, 69, 74, 79, 93, 98, 108, 113, 118));
         out.put("none_target_is_air_to_place_and_solid_to_walk", Set.of(6));
         out.put("sound_at_the_reach_limit", Set.of(100));
@@ -151,6 +152,10 @@ class GoldenSpotsTest {
             tally.differ(works ? "stands_more_than_one_above" : "high_stand_that_does_not_work", i, c.get("source") + " " + high);
         }
 
+        private static boolean edge(Verdict v) {
+            return v.ok() && GoldenReach.onASideEdge(v.click());
+        }
+
         /** null when the lists agree; otherwise the named reason, or "stances_differ" when nothing explains it. */
         String category() {
             if (python.equals(java)) return null;
@@ -165,6 +170,12 @@ class GoldenSpotsTest {
             if (viaStrict != null) return viaStrict;
             String viaAir = explain(javaAir);
             if (viaAir != null) return "unlisted_cells_are_unknown+" + viaAir;
+            var more = new ArrayList<>(java);
+            more.removeAll(python);
+            var rest = new ArrayList<>(java);
+            rest.retainAll(python);
+            var check = new ReachCheck(strict, reach);
+            if (place && rest.equals(python) && more.stream().allMatch(s -> edge(check.check(ReachCheck.eyeAt(s), request.goal(), request.supports())))) return "aim_point_python_did_not_have";
             return "stances_differ";
         }
 

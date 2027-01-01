@@ -101,4 +101,14 @@ final class GoldenReach {
         for (String s : list.split(",")) out.add(Integer.parseInt(s.trim()));
         return out;
     }
+
+    /** The click is on one of the four points Python's grid of 19 did not have: near a side edge, a quarter up or down. */
+    static boolean onASideEdge(Click click) {
+        Vec at = click.hit();
+        Cell block = click.source();
+        boolean flat = click.face() == Face.UP || click.face() == Face.DOWN;
+        double across = Math.abs((click.face() == Face.EAST || click.face() == Face.WEST ? at.z() - block.z() : at.x() - block.x()) - 0.5);
+        double along = Math.abs((flat ? at.z() - block.z() : at.y() - block.y()) - 0.5);
+        return Math.abs(across - 0.44) < 0.005 && Math.abs(along - 0.25) < 0.005;
+    }
 }

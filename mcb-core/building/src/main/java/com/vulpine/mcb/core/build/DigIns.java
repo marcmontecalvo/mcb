@@ -257,7 +257,7 @@ final class DigIns {
 
     /** Nothing in the way, or something that may come out. */
     private boolean passable(Cell c) {
-        if (open(c)) return true;
+        if (open(c) || climbed(c)) return true;
         if (crew.board.template().cells().get(c) == null) return natural(c);
         return crew.board.verdict(c) != Verdict.OK || crew.openings.removable(c);
     }
@@ -270,8 +270,13 @@ final class DigIns {
 
     /** A body stays there: on a block, in water, or on something it climbs. */
     private boolean footing(Cell feet) {
-        String in = crew.board.world().state(feet);
-        return !open(feet.offset(0, -1, 0)) || in != null && CLIMBED.contains(States.parse(in).name());
+        return !open(feet.offset(0, -1, 0)) || climbed(feet);
+    }
+
+    /** A body is in there as in the open: what it wants to do from the middle of its own scaffolding it does once that is out ({@link Worker}). */
+    private boolean climbed(Cell c) {
+        String in = crew.board.world().state(c);
+        return in != null && CLIMBED.contains(States.parse(in).name());
     }
 
     private boolean open(Cell c) {

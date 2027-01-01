@@ -318,11 +318,21 @@ final class CarriedInBench {
         for (Cell feet : new Box(target.offset(-5, -7, -5), target.offset(5, 5, 5))) {
             String no = crew.reach().check(feet, t);
             why.merge(String.valueOf(no), 1, Integer::sum);
+            Cell over = feet.offset(0, 1, 0);
+            String once = no == null ? no : crew.reach().with(Map.of(feet, com.vulpine.mcb.core.world.BlockState.AIR, over, com.vulpine.mcb.core.world.BlockState.AIR)).check(feet, t);
+            if (no != null && once == null) System.out.println("LOOK    with its two cells open from " + feet.text() + " in " + crew.board.world().state(feet) + " head in " + crew.board.world().state(over)
+                + " over " + crew.board.world().state(feet.offset(0, -1, 0)) + ", now " + no);
             if (no != null) continue;
             System.out.println("LOOK    from " + feet.text() + " in " + crew.board.world().state(feet) + " over " + crew.board.world().state(feet.offset(0, -1, 0))
                 + " stands " + crew.reach().world().standable(feet) + " walk " + crew.siteWalks.walk(new Cell(40, FLOOR, -14), feet));
         }
         System.out.println("LOOK    " + why);
+        for (int[] d : new int[][] {{1, 0, 0}, {1, -1, 0}, {1, 1, 0}, {2, 0, 0}}) {
+            Cell feet = target.offset(d[0], d[1], d[2]), over = feet.offset(0, 1, 0);
+            String air = com.vulpine.mcb.core.world.BlockState.AIR;
+            System.out.println("LOOK    beside " + feet.text() + " " + crew.board.world().state(feet) + " scaffold " + crew.board.scaffolds().get(feet) + " now " + crew.reach().check(feet, t) + " in air "
+                + crew.reach().with(Map.of(feet, air, over, air)).check(feet, t));
+        }
         List<Cell> up = Scaffolder.cells(crew, t, crew.reach(), crew.board.world(), new Cell(40, FLOOR, -14), any -> true, b.job.now());
         System.out.println("LOOK    tower " + up.stream().map(Cell::text).toList());
         for (int y = target.y() + 2; y >= FLOOR - 1; y--) {

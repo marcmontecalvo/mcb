@@ -447,6 +447,19 @@ class ReachCheckPlaceTest {
         assertEquals("state_unreachable", place(flat(), new Cell(0, 64, 1), down).reason());
     }
 
+    /**
+     * Between two hoppers, over a gap and under a dispenser: of the hoppers only the near end of the upper rim shows from the one place beside it, and
+     * only from there does the eye look down more than across. None of the 19 points lay on that (live base, January 1).
+     */
+    @Test
+    void aDropperIsClickedOntoTheNearEndOfAHoppersRim() {
+        var row = flat().set(new Cell(1, 63, 0), "minecraft:air").set(new Cell(1, 65, 0), "minecraft:obsidian").set(new Cell(2, 64, 0), "minecraft:obsidian");
+        for (int z : new int[] {-1, 1}) row.set(new Cell(1, 64, z), "minecraft:hopper[enabled=true,facing=south]");
+        var made = place(row, new Cell(1, 64, 0), "minecraft:dropper[facing=up,triggered=false]");
+        assertTrue(made.ok(), made.reason());
+        assertTrue(made.click().source().z() != 0, made.click().toString());
+    }
+
     @Test
     void ignoredPropertiesDoNotMatter() {
         assertTrue(place(flat(), AHEAD, "minecraft:oak_fence[east=true,north=true,south=true,waterlogged=true,west=true]").ok());

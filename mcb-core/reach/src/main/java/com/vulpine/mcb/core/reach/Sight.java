@@ -18,7 +18,9 @@ final class Sight {
         // near the top edge: scaffolding is only a slab on four posts, solid just there
         {0, 0.44}, {0.25, 0.44}, {-0.25, 0.44},
         // near the other edges: a face seen past a neighbour's rim shows only a strip at its far edge
-        {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44}};
+        {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44},
+        // between the corners of a side edge: the near end of a hopper's rim, which is all that shows of it past the block over the cell
+        {0.44, 0.25}, {-0.44, 0.25}, {0.44, -0.25}, {-0.44, -0.25}};
 
     /** The ray enters this outline face of {@code cell} at {@code point}; {@code inside}: it starts inside the shape. */
     record Hit(Cell cell, Face face, Vec point, boolean inside) {}

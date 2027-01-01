@@ -177,7 +177,9 @@ final class PlacementLogic {
             {0, 0.44}, {0.25, 0.44}, {-0.25, 0.44},
             // near the other edges: a face seen past a neighbour's rim shows only a strip at
             // its far edge (a floor hole seen from beside it: run 20261102T220055011884Z)
-            {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44}};
+            {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44},
+            // between the corners of a side edge: the near end of a hopper's rim, which is all that shows of it past the block over the cell
+            {0.44, 0.25}, {-0.44, 0.25}, {0.44, -0.25}, {-0.44, -0.25}};
 
     /** Vector from a block's centre to a point on the given face: centre of the face plus (u, v). */
     static double[] facePoint(String face, double u, double v) {

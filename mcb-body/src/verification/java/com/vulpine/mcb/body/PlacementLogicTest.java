@@ -74,7 +74,7 @@ public final class PlacementLogicTest {
         check(PlacementLogic.now(single, "minecraft:chest[facing=south,type=single]").equals(single)
                 && PlacementLogic.sneaks(single).length == 1, "a single chest stays single");
 
-        check(PlacementLogic.HIT_OFFSETS.length == 19 && PlacementLogic.HIT_OFFSETS[0][0] == 0, "hit grid");
+        check(PlacementLogic.HIT_OFFSETS.length == 23 && PlacementLogic.HIT_OFFSETS[0][0] == 0, "hit grid");
         for (String face : new String[] {"up", "down", "north", "south", "east", "west"}) {
             double[] centre = PlacementLogic.facePoint(face, 0, 0);
             double[] quarter = PlacementLogic.facePoint(face, 0.25, -0.25);
