@@ -167,4 +167,32 @@ class StrokesTest {
         column(world, piston("piston", false), SLIME, AIR, AIR);
         assertEquals(List.of(), moved());
     }
+
+    private static Cell at(int x, int z) {
+        return new Cell(x, 0, z);
+    }
+
+    /**
+     * One row of the tower's hidden door, from above, drawn shut: a piston at (2, 3) holds another out at (0, 3), that one the wall's block at (0, 5),
+     * and a third, at (2, 4), takes the block aside when it has come back. Open, the wall is a block short and there is one where a head is drawn:
+     * the bots took that out and put the wall back, all night (live, January 1).
+     */
+    @Test
+    void aDoorWhosePistonsMoveOneAnotherStandsOpen() {
+        String west = "minecraft:sticky_piston[extended=%s,facing=west]", south = "minecraft:sticky_piston[extended=%s,facing=south]";
+        String wall = "minecraft:gray_concrete", head = "minecraft:piston_head[facing=%s,short=false,type=sticky]";
+        plan.putAll(Map.of(at(2, 3), west.formatted(true), at(1, 3), head.formatted("west"), at(0, 3), south.formatted(true), at(0, 4), head.formatted("south"),
+            at(0, 5), wall, at(2, 4), west.formatted(true), at(1, 4), head.formatted("west")));
+        world.putAll(Map.of(at(2, 3), west.formatted(false), at(1, 3), south.formatted(false), at(0, 3), AIR, at(0, 4), AIR, at(0, 5), AIR,
+            at(2, 4), west.formatted(false), at(1, 4), wall));
+        Strokes strokes = new Strokes(plan);
+        for (Cell c : List.of(at(1, 3), at(0, 3), at(0, 4), at(0, 5), at(1, 4))) assertTrue(strokes.moved(c, world::get), c.text());
+        assertTrue(strokes.with(at(1, 4)).contains(at(0, 5)));
+
+        world.put(at(1, 4), AIR); // the block is gone: the wall lacks one
+        assertFalse(strokes.moved(at(0, 5), world::get));
+        world.put(at(1, 4), wall);
+        world.put(at(1, 3), AIR); // so is a piston: nothing of this is its doing
+        assertFalse(strokes.moved(at(0, 5), world::get));
+    }
 }
