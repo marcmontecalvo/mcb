@@ -55,7 +55,7 @@ def test_a_server_that_misses_an_answer_is_asked_again(monkeypatch):
         return answer
 
     build = SimpleNamespace(
-        args=SimpleNamespace(stop_at=None, kill_at=None),
+        args=SimpleNamespace(stop_at=None, kill_at=None, survival=False),
         bots=[],
         snapshot=snapshot,
         hand_out=lambda: None,
@@ -137,3 +137,29 @@ def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
     monkeypatch.setattr(build, "snapshot", lambda: snap, raising=False)
     assert build.back()["status"] == "RUNNING"
     assert entries == [False, False, True, True]
+
+
+def test_who_has_worn_out_a_tool_is_given_a_new_one(monkeypatch):
+    """15 of 20 bots had no pickaxe left, and stone dug by hand drops nothing."""
+    live = _driver(monkeypatch)
+
+    def bot(name, *items):
+        state = {"body": {"inventory": [{"item": i, "count": 1} for i in items]}}
+        return SimpleNamespace(name=name, bridge=SimpleNamespace(state=lambda: state))
+
+    bots = [
+        bot("B0", "minecraft:iron_axe", "minecraft:diamond_shovel", "minecraft:dirt"),
+        bot("B1", "minecraft:iron_axe", "minecraft:stone_pickaxe"),
+        bot(
+            "B2",
+            "minecraft:iron_axe",
+            "minecraft:diamond_shovel",
+            "minecraft:iron_pickaxe",
+        ),
+    ]
+    said = []
+    live.replace_tools(bots, said.append)
+    assert [s.split("[")[0] for s in said] == [
+        "give B0 minecraft:diamond_pickaxe",
+        "give B1 minecraft:diamond_shovel",
+    ]

@@ -150,6 +150,8 @@ final class CarriedInBench {
             return;
         }
         System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
+        Set<String> told = Set.of(System.getProperty("bench.events", "").split(",")); // these kinds of events are printed
+        long[] heard = {0};
         watch(Thread.currentThread());
         long began = System.nanoTime(), slowest = 0, spent = 0;
         Object last = null;
@@ -196,6 +198,10 @@ final class CarriedInBench {
                 for (String at : System.getProperty("bench.look").split(";")) looked(b, at);
             }
             if (System.getProperty("bench.save") != null && t > 0 && t % 5000 == 0) Saved.of(b, template, boxes).write(Path.of(System.getProperty("bench.save") + "-" + t));
+            if (!told.contains("")) for (var e : b.sim.hub().events(heard[0])) {
+                heard[0] = Math.max(heard[0], e.seq());
+                if (told.contains(e.type())) System.out.println("EV " + t + " " + e.type() + " " + e.data());
+            }
             if (t % 1000 != 0) continue;
             Map<String, Object> now = b.job.snapshot();
             int broken = b.job.stats().values().stream().mapToInt(st -> st.broken).sum(); // ground is dug out long before a block goes in
@@ -240,13 +246,13 @@ final class CarriedInBench {
         Scout.Dig dig = b.job.crew().digIns.make(id, body.feet(), t, 0);
         System.out.println("DIG " + (dig == null ? null : dig.goal()));
         Crew crew = b.job.crew();
-        for (Cell feet : new Box(target.offset(-1, -2, -1), target.offset(1, 1, 1))) {
-            Cell head = feet.offset(0, 1, 0);
-            System.out.println("DIG   stand " + feet.text() + " in " + crew.board.world().state(feet) + (crew.openings.removable(feet) ? " comes out" : " stays") + ", head in "
-                + crew.board.world().state(head) + (crew.openings.removable(head) ? " comes out" : " stays") + ": "
-                + crew.reach().with(Map.of(feet, com.vulpine.mcb.core.world.BlockState.AIR, head, com.vulpine.mcb.core.world.BlockState.AIR)).check(feet, t));
+        BreakOuts.Hold in = crew.breakOuts.of(id);
+        System.out.println("DIG way in " + (in == null ? null : in.in + " out " + in.blocks));
+        for (Cell c : new Box(target.offset(-3, -1, -4), target.offset(3, 4, 4))) {
+            String state = crew.board.world().state(c);
+            if (!com.vulpine.mcb.core.world.BlockState.isAir(String.valueOf(state))) System.out.println("DIG   " + c.text() + " " + state + (WayIn.comesOut(crew, body, c, 0) ? " comes out" : " stays")
+                + (crew.openings.removable(c) ? "" : ", not removable") + (crew.guarded().contains(c) ? ", guarded" : "") + (crew.openings.held().contains(c) ? ", held" : ""));
         }
-        if (dig == null) return;
         var from = body.pose();
         String only = System.getProperty("bench.stand", ""); // x,y,z;x,y,z : these one after the other, each from where the body began
         for (String one : only.split(";")) {
