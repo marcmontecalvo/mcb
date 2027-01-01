@@ -19,7 +19,7 @@ import java.util.function.Predicate;
  * it can walk out and in again; its walk is no longer than that, and it is the navigator that finds it.
  *
  * <p>It is as old as {@link #EVERY} ticks at most. A cell that has come into reach since is looked for by the body
- * itself; a walk that has been closed since ends as any walk does that somebody builds over.
+ * itself; whoever sets out on a walk that has been closed since is told ({@link #closed}).
  */
 final class SiteWalks {
     static final long EVERY = 100;
@@ -39,6 +39,9 @@ final class SiteWalks {
     /** A place one only gets down from (a roof, a ledge) is no wider than this: what lies further off is not on it. */
     private static final int LEDGE = 48;
 
+    /** Cells to look at round one for the step to its neighbour. */
+    private static final int NEXT_TO = 60;
+
     /** Steps over open floor within which a body's own search has come to everything: 2,500 cells are about so many steps each way. */
     private static final int SEARCHED = 35;
 
@@ -49,6 +52,8 @@ final class SiteWalks {
     /** The site has more cells than {@link #MOST}. */
     private boolean tooMany;
     private final Set<Cell> changed = new HashSet<>();
+    /** Every block that changed since the map was made. */
+    private final Set<Cell> built = new HashSet<>();
     private final int most;
     private long since, made;
 
@@ -59,7 +64,34 @@ final class SiteWalks {
     }
 
     void changed(Cell c) {
-        if (within.contains(c)) changed.add(c);
+        if (!within.contains(c)) return;
+        changed.add(c);
+        built.add(c);
+    }
+
+    /**
+     * The map's way from one to the other leads over blocks that closed it since: the map grows by new ways and keeps the old ones. Then it is
+     * made anew on the next ask. Whoever set out all the same searched for a way there until his search was out of nodes.
+     */
+    boolean closed(Cell from, Cell to) {
+        List<Cell> way = built.isEmpty() ? null : across(from, to);
+        if (way == null) return false;
+        for (int i = 1; i < way.size(); i++) {
+            Cell a = way.get(i - 1), b = way.get(i);
+            if (!touched(a, b) || crew.reach().around(a, NEXT_TO).cost(b) >= 0) continue;
+            // round a block on open floor he finds a way by himself
+            if (crew.reach().around(from, WalkFlood.LIMIT).cost(to) >= 0) return false;
+            renew();
+            return true;
+        }
+        return false;
+    }
+
+    private boolean touched(Cell a, Cell b) {
+        for (int y = Math.min(a.y(), b.y()) - 2; y <= Math.max(a.y(), b.y()) + 3; y++) {
+            if (built.contains(new Cell(a.x(), y, a.z())) || built.contains(new Cell(b.x(), y, b.z()))) return true;
+        }
+        return false;
     }
 
     /** What has changed counts at once: there is a new way. */
@@ -148,6 +180,7 @@ final class SiteWalks {
             steps = crew.reach().inside(edge, within, most);
             tooMany = steps == null;
             changed.clear();
+            built.clear();
         }
         return steps != null;
     }

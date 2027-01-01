@@ -63,6 +63,36 @@ class WideSiteTest {
     }
 
     /**
+     * The server starts, the bots are back, and the land round them is not loaded yet: whether a way leads out there nobody can say. Four of
+     * ten bots counted as shut in for good, for that answer was kept (live base, January 1).
+     */
+    @Test
+    void landThatIsNotLoadedYetShutsNobodyIn() {
+        SimWorld w = new SimWorld();
+        for (int x = -48; x < 48; x++) for (int z = -48; z < 48; z++) w.set(new Cell(x, 64, z), STONE);
+        w.rest(c -> c.x() < -48 || c.x() >= 48 || c.z() < -48 || c.z() >= 48 ? null : "minecraft:air"); // whole chunks
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x : new int[] {-60, 60}) for (int z : new int[] {-60, 60}) cells.put(new Cell(x, 65, z), STONE);
+        Crew crew = job(w, cells).crew();
+        Cell middle = new Cell(0, 65, 0);
+        assertNotNull(crew.waysOut.from(middle, Map.of()), "it may well lead out");
+        assertTrue(crew.waysOut.pockets().isEmpty());
+        long before = crew.reach().effort().reads();
+        assertNotNull(crew.waysOut.from(middle, Map.of()));
+        assertEquals(before, crew.reach().effort().reads(), "not looked for again as long as the land is not there");
+
+        // now it is: a wall goes all round, with one gap in it
+        w.rest(c -> "minecraft:air");
+        for (int x = -90; x <= 90; x++) for (int z = -90; z <= 90; z++) w.set(new Cell(x, 64, z), STONE);
+        for (int i = -50; i <= 50; i++) for (int y = 65; y <= 70; y++) for (Cell c : List.of(new Cell(i, y, 50), new Cell(i, y, -50), new Cell(50, y, i), new Cell(-50, y, i))) {
+            if (!c.equals(new Cell(50, 65, 7)) && !c.equals(new Cell(50, 66, 7))) w.set(c, STONE);
+        }
+        List<Cell> way = crew.waysOut.from(middle, Map.of());
+        assertNotNull(way);
+        assertTrue(way.contains(new Cell(50, 65, 7)), "by the gap: " + way);
+    }
+
+    /**
      * From the top of a tower the only way out is at the foot of its stairs. A search that only knew the way to the side of the site looked
      * at every floor on the way down. With the eighteenth floor in it came to its limit, no bot had a way out any more, and the server
      * stood still for a minute over it and shut down (live tower, December 30).
@@ -228,6 +258,39 @@ class WideSiteTest {
         crew.siteWalks.at(SiteWalks.EVERY);
         assertTrue(crew.siteWalks.walk(low, next) > 100, "the new rows are on it");
         assertTrue(crew.reach().effort().reads() - before < 2_000_000, "without making it anew: " + (crew.reach().effort().reads() - before));
+    }
+
+    /**
+     * A bot laid the slabs over the scaffolding it had come up by, and then was sent down there, eleven steps by the crew's map: the map only
+     * ever learned new ways. Three such walks took 5,000 ticks each time and failed (live base, January 1).
+     */
+    @Test
+    void aWayBuiltOverSinceTheMapWasMadeIsNotTaken() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) cells.put(new Cell(x, 69, z), STONE);
+        List<Cell> holes = List.of(new Cell(1, 69, 1), new Cell(60, 69, 60));
+        cells.forEach((c, state) -> { if (!holes.contains(c)) w.set(c, state); });
+        for (Cell h : holes) for (int y = 65; y <= 70; y++) w.set(new Cell(h.x(), y, h.z()), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        crew.siteWalks.at(0);
+        Cell up = new Cell(58, 70, 60), down = new Cell(60, 65, 62);
+        assertTrue(crew.siteWalks.reckoned(up, down) <= 20, "down the hole: " + crew.siteWalks.reckoned(up, down));
+        Cell aside = new Cell(59, 70, 63);
+        w.set(aside, STONE);
+        crew.siteWalks.changed(aside);
+        assertFalse(crew.siteWalks.closed(up, down), "a block beside the way");
+
+        Cell hole = holes.getLast();
+        w.set(hole.offset(0, 1, 0), "minecraft:air");
+        w.set(hole, STONE);
+        crew.siteWalks.changed(hole.offset(0, 1, 0));
+        crew.siteWalks.changed(hole);
+        crew.siteWalks.at(SiteWalks.EVERY);
+        assertTrue(crew.siteWalks.closed(up, down));
+        crew.siteWalks.at(SiteWalks.EVERY);
+        assertTrue(crew.siteWalks.walk(up, down) > 100, "by the other one: " + crew.siteWalks.walk(up, down));
+        assertFalse(crew.siteWalks.closed(up, down));
     }
 
     /**
