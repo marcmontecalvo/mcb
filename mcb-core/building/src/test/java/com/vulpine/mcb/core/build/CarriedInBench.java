@@ -231,6 +231,7 @@ final class CarriedInBench {
 
     private static void walked(SimBuild b, String id, Cell to) {
         SimBody body = b.sim.body(id);
+        b.sim.onNavigation((who, e) -> { if (who.equals(id)) System.out.println("WALK " + e); });
         var walk = body.goTo(com.vulpine.mcb.core.body.Goal.standOn(java.util.Set.of(to)), b.job.crew().walkRules(0));
         for (int t = 0; t < 400 && walk.status() == com.vulpine.mcb.core.body.Action.Status.RUNNING; t++) {
             b.sim.step();

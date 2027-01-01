@@ -660,7 +660,7 @@ final class Worker implements Route {
                 stats.task = "waiting_for_its_things";
                 return WorkerStats.Use.IDLE;
             }
-            Drop due = crew.fallen.claimDue(id, body.pose(), tick, carries());
+            Drop due = tick < digsUntil ? null : crew.fallen.claimDue(id, body.pose(), tick, carries());
             if (due != null) return startPickUp(crew.fallen, due, tick);
             if (crew.collectSiteDrops(tick)) {
                 Predicate<String> fits = item -> crew.hasRoom(body.inventory(), item);
@@ -926,6 +926,12 @@ final class Worker implements Route {
         return !owesThought;
     }
 
+    /** It has dug in, and until then does what it came for before it picks up what it took out on the way. */
+    private long digsUntil;
+    private static final int FIRST = 20;
+    /** The way in it has been brought to the beginning of. */
+    private BreakOuts.Hold broughtTo;
+
     /** The tick up to which it is known whether there was work for it. */
     long decidedUntil() {
         return decidedUntil;
@@ -934,7 +940,10 @@ final class Worker implements Route {
     /** {@code again}: a scaffold plan made during this decision gets one more look at the pool that now holds it. */
     private WorkerStats.Use decide(long tick, boolean again) {
         Cell dugFor = crew.digIns.arrived(id, body.pose().cell());
-        if (dugFor != null) crew.deferrals.release(dugFor); // it is where the cell can be done from
+        if (dugFor != null) { // it is where the cell can be done from
+            crew.deferrals.release(dugFor);
+            digsUntil = tick + FIRST;
+        }
         BreakOuts.Hold breakOut = crew.breakOuts.of(id);
         if (dugFor != null || breakOut == null || breakOut.in == null) crew.digIns.over(id);
         Crew.Work work = crew.work(tick);
@@ -944,6 +953,7 @@ final class Worker implements Route {
         Set<Deferrals.Pair> hitAvoids = new HashSet<>();
         // its own way out through the job's blocks comes before anything else: nobody puts them back meanwhile
         if (breakOut != null && !(breakOut.in != null && dugFor != null)) {
+            if (breakOut.in != null && broughtTo != breakOut) return toItsWayIn(breakOut, tick);
             return follow(shutIn.carryOut(breakOut, tick), assignment, feet, crew.deferrals.generation(), hitAvoids, tick, again);
         }
         Optional<Tree> next = crew.felling.take(crew.trees(), id, feet, tick);
@@ -956,9 +966,10 @@ final class Worker implements Route {
         if (pane != null) return edit(Openings.breaking(pane), tick);
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
-        if (!marooned) crew.digIns.out(id);
+        boolean cameIn = crew.breakOuts.in(id, feet) || tick < digsUntil;
+        if (!marooned && !cameIn) crew.digIns.out(id);
         Cell hole = marooned ? shutIn.itsHole(feet) : null;
-        Cell wanted = hole == null ? dugFor : crew.digIns.wanted(id);
+        Cell wanted = hole == null && !cameIn ? dugFor : crew.digIns.wanted(id);
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
         if (marooned && hole == null && again && Pillars.down(crew, body, tick) == null && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
             return decide(tick, false);
@@ -1083,7 +1094,7 @@ final class Worker implements Route {
                 BreakOuts.Hold in = crew.breakOuts.of(id);
                 if (in != null) {
                     shutIn.begin();
-                    return follow(shutIn.carryOut(in, tick), assignment, feet, generation, hitAvoids, tick, again);
+                    return toItsWayIn(in, tick);
                 }
                 return escape(new ShutIn.Move(d.goal(), d.rules(), ShutIn.Leg.LOOK, "dig in for " + d.target().text()), tick);
             }
@@ -1338,6 +1349,13 @@ final class Worker implements Route {
         boolean ahead = crew.wide() && Pillars.climbed(crew, id, stand) == null && legs.ahead(crew.reach(), feet, stand, crew.siteWalks.across(feet, stand));
         setOut(ahead ? legs.next() : stand, tick);
         return WorkerStats.Use.WALK;
+    }
+
+    /** To where its way in begins it goes as to any stand, by the way the crew knows: from the other end of a site no search of its own gets there. */
+    private WorkerStats.Use toItsWayIn(BreakOuts.Hold in, long tick) {
+        broughtTo = in;
+        Cell feet = body.pose().cell(), from = in.in.getFirst();
+        return walk(new Scout.Walk(Zones.zoneOf(crew.board.template(), from), new WorkReach.Spot(from, Math.sqrt(feet.distanceSquared(from)), List.of()), List.of()), tick);
     }
 
     /** Sends the body to the stand of its walk, or to the end of the next leg of the way there. */

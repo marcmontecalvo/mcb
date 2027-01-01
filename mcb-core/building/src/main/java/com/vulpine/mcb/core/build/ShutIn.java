@@ -292,7 +292,7 @@ final class ShutIn {
         Cell feet = body.pose().cell();
         for (Cell c : hold.blocks) {
             if (crew.board.verdict(c) == Verdict.PLACE) continue; // it is out
-            if (!WayIn.comesOut(crew, body, c, tick)) return giveUp(tick);
+            if (!WayIn.comesOut(crew, body, c, tick)) return noWayIn(c, "stays", tick);
             BuildTask breaking = Openings.breaking(c);
             if (crew.reach().check(body.pose(), breaking) == null) return new Edit(breaking);
             Cell from = null;
@@ -300,11 +300,16 @@ final class ShutIn {
                 if (!crew.reach().world().standable(at)) break;
                 if (crew.reach().check(at, breaking) == null) from = at;
             }
-            if (from == null || from.equals(feet) || from.equals(stood)) return giveUp(tick);
+            if (from == null || from.equals(feet) || from.equals(stood)) return noWayIn(c, String.valueOf(crew.reach().check(body.pose(), breaking)), tick);
             stood = from;
             return new Move(Goal.standOn(from), crew.walkRules(tick), Leg.STAND, "walk " + from.text() + " to open a way in");
         }
         return new Move(Goal.standOn(hold.exit), crew.walkRules(tick), Leg.EXIT, "walk " + hold.exit.text() + " in");
+    }
+
+    private Step noWayIn(Cell block, String why, long tick) {
+        crew.ctx.hub().emit(crew.jobId, "job_no_way_in", Map.of("body", id, "block", block.text(), "feet", body.pose().cell().text(), "why", why));
+        return giveUp(tick);
     }
 
     /** A cell behind the blocks for a body in {@code from} to break one from, one it is not in already first. */

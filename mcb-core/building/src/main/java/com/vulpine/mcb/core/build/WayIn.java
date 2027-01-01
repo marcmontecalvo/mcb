@@ -2,8 +2,8 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.rules.States;
-import com.vulpine.mcb.core.item.TerrainBlocks;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -25,10 +25,14 @@ import java.util.function.Predicate;
  * from the cells before it, and stay out until who dug in has come back out ({@link BreakOuts}).
  */
 final class WayIn {
+    /** So far from the blocks that may come out the way is followed: what is further off is outside or is not. */
+    private static final int AROUND = 3;
     /** The most blocks it takes, and the cells looked at for it. */
-    private static final int MOST = 6, LOOKED_AT = 6000;
+    private static final int MOST = 6, LOOKED_AT = 20_000;
     /** So many ways are tried on the ground as it would be, each with a search of no more cells than this. */
     private static final int TRIED = 12, WALK = 600;
+    /** About so many of the stands are looked at each by itself. */
+    private static final int APART = 8;
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     /** The feet cells from outside to the stand, and the blocks to take out, in their order. */
@@ -54,16 +58,16 @@ final class WayIn {
         this.tick = tick;
     }
 
-    /** The way to one of the {@code stands} through no block but those {@code within}; null when there is none, or a walk finds one by itself. */
+    /** The way to one of the {@code stands} through no block but those {@code within}; null when there is none. */
     static Found find(Crew crew, Body body, Collection<Cell> stands, Predicate<Cell> within, long tick) {
-        Found f = new WayIn(crew, body, within, tick).search(stands);
-        return f == null || f.blocks().stream().noneMatch(c -> piece(crew, c)) ? null : f;
-    }
-
-    /** A block no walk digs through. */
-    private static boolean piece(Crew crew, Cell c) {
-        String name = States.parse(crew.board.world().state(c)).name();
-        return !TerrainBlocks.BREAKABLE.contains(name) || !crew.board.facts().of(name).fullCube();
+        WayIn in = new WayIn(crew, body, within, tick);
+        Found f = in.search(stands, LOOKED_AT);
+        if (f != null || stands.size() == 1) return f;
+        // the way to one stand hides a longer one that leads in to another
+        List<Cell> each = stands.stream().sorted().toList();
+        int step = Math.max(1, each.size() / APART);
+        for (int i = 0; i < each.size() && f == null; i += step) f = in.search(List.of(each.get(i)), LOOKED_AT / APART);
+        return f;
     }
 
     /** The body may take the block out now: one that goes back in as it was, with no water behind it, and that nobody stands on or works at. */
@@ -79,7 +83,7 @@ final class WayIn {
         return crew.reach().harvests(crew.board.world().state(c), body.inventory().counts().keySet());
     }
 
-    private Found search(Collection<Cell> stands) {
+    private Found search(Collection<Cell> stands, int cells) {
         PriorityQueue<At> next = new PriorityQueue<>(Comparator.comparingInt((At a) -> a.out().size()).thenComparingInt(At::steps).thenComparing(At::cell));
         Map<Cell, Integer> best = new HashMap<>();
         for (Cell s : stands) {
@@ -92,19 +96,21 @@ final class WayIn {
         for (At a : next) begun.put(a.cell(), a.cell());
         Set<Cell> done = new LinkedHashSet<>();
         Set<Set<Cell>> tried = new HashSet<>();
-        while (!next.isEmpty() && done.size() < LOOKED_AT) {
+        Found oneWay = null; // who gets in there digs himself out as he can
+        while (!next.isEmpty() && done.size() < cells) {
             At a = next.poll();
             if (!done.add(a.cell())) continue;
             if (!a.out().isEmpty() && outside(a)) {
                 if (!tried.add(a.out())) continue; // from the next cell it is the same
-                if (tried.size() > TRIED) return null;
-                Found f = walked(a, begun.get(a.cell()));
+                if (tried.size() > TRIED) return oneWay;
+                Found f = walked(a, begun.get(a.cell()), true);
                 if (f != null) return f;
+                if (oneWay == null) oneWay = walked(a, begun.get(a.cell()), false);
                 continue; // what is beyond it is outside as well
             }
             for (int[] d : SIDES) for (int dy = -1; dy <= 1; dy++) {
                 Cell n = a.cell().offset(d[0], dy, d[1]);
-                if (done.contains(n)) continue;
+                if (done.contains(n) || !nearby(n)) continue;
                 At to = with(a, n, dy, a.steps() + 1);
                 if (to == null || best.getOrDefault(n, Integer.MAX_VALUE) <= to.out().size()) continue;
                 best.put(n, to.out().size());
@@ -112,7 +118,7 @@ final class WayIn {
                 next.add(to);
             }
         }
-        return null;
+        return oneWay;
     }
 
     /** As {@code a}, a step on to {@code n}: what is in the way of feet and head there, and over the lower of the two when it is a step up, is out too. */
@@ -126,7 +132,21 @@ final class WayIn {
             if (!within.test(c) || !comesOut.computeIfAbsent(c, k -> comesOut(crew, body, k, tick))) return null;
             out.add(c);
         }
-        return out.size() > MOST ? null : new At(n, out, steps);
+        if (out.size() > MOST || steps > 0 && !footing(n, out)) return null;
+        return new At(n, out, steps);
+    }
+
+    /** Something to stand on is left there. */
+    private boolean footing(Cell feet, Set<Cell> out) {
+        Cell under = feet.offset(0, -1, 0);
+        if (crew.digIns.low(feet) && !out.contains(feet) || !open(under) && !out.contains(under)) return true;
+        String in = crew.board.world().state(feet);
+        return in != null && !out.contains(feet) && DigIns.CLIMBED.contains(States.parse(in).name());
+    }
+
+    private boolean nearby(Cell c) {
+        for (int[] d : Openings.FACES) if (within.test(c.offset(d[0] * AROUND, d[1] * AROUND, d[2] * AROUND))) return true;
+        return within.test(c);
     }
 
     private boolean open(Cell c) {
@@ -134,28 +154,41 @@ final class WayIn {
         return s != null && !States.isSolid(s, crew.board.facts()) && !States.FLUIDS.contains(States.parse(s).name());
     }
 
-    /** As things are somebody of the crew gets there. */
+    /** As things are the body gets there. */
     private boolean outside(At a) {
         Cell c = a.cell();
-        return !a.out().contains(c) && !a.out().contains(c.offset(0, 1, 0)) && crew.reach().world().standable(c) && crew.waysOut.from(c, Map.of()) != null;
+        return !a.out().contains(c) && !a.out().contains(c.offset(0, 1, 0)) && crew.reach().world().standable(c) && crew.waysOut.from(c, Map.of()) != null
+            && crew.siteWalks.walk(body.pose().cell(), c) != Batch.NEVER;
     }
 
-    /** With the blocks out a walk leads in, and back out. */
-    private Found walked(At a, Cell stand) {
+    /** With the blocks out a walk leads in, and back out if it has to. */
+    private Found walked(At a, Cell stand, boolean andBack) {
         if (!BreakOut.holdsNothing(crew, List.copyOf(a.out()))) return null;
         Map<Cell, String> air = new LinkedHashMap<>();
         for (Cell c : a.out()) air.put(c, BlockState.AIR);
         List<Cell> in = walk(a.cell(), stand, air);
-        if (in == null || walk(stand, a.cell(), air) == null) return null;
-        List<Cell> order = new ArrayList<>();
-        for (Cell c : in) {
-            for (int up = 2; up >= 0; up--) {
-                Cell block = c.offset(0, up, 0);
-                if (up < 2 && a.out().contains(block) && !order.contains(block)) order.add(block);
+        if (in == null || andBack && walk(stand, a.cell(), air) == null) return null;
+        List<Cell> order = order(in, a.out());
+        return order == null ? null : new Found(in, order);
+    }
+
+    /** One after the other, each got at from the way as far as it is open by then; null when there is one that is not. */
+    private List<Cell> order(List<Cell> route, Set<Cell> blocks) {
+        List<Cell> out = new ArrayList<>(), left = new ArrayList<>(blocks);
+        Map<Cell, String> air = new LinkedHashMap<>();
+        while (!left.isEmpty()) {
+            WorkReach then = crew.reach().with(air);
+            Cell next = null;
+            for (Cell at : route) {
+                if (!then.world().standable(at)) break;
+                for (Cell c : left) if (next == null && then.check(at, Openings.breaking(c)) == null) next = c;
             }
+            if (next == null) return null;
+            left.remove(next);
+            out.add(next);
+            air.put(next, BlockState.AIR);
         }
-        for (Cell c : a.out()) if (!order.contains(c)) order.addFirst(c); // over a step
-        return new Found(in, order);
+        return out;
     }
 
     private List<Cell> walk(Cell from, Cell to, Map<Cell, String> air) {
