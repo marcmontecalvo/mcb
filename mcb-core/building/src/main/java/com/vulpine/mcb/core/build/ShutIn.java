@@ -48,7 +48,7 @@ final class ShutIn {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
-    private enum Look { FALL, WALK, SPEND, DIG, LID, FILL }
+    private enum Look { FALL, WALK, SPEND, DIG, LID, FILL, HOLE }
 
     /** Ticks until the lid of the hole is looked at again. */
     private static final int LID_AGAIN = 200;
@@ -137,6 +137,39 @@ final class ShutIn {
         if (exits.isEmpty()) return null;
         trying = how;
         return new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
+    }
+
+    /**
+     * The bottom of the hole the body dug itself in by: the cell of the build in the pocket it stands in from where the most blocks are out straight
+     * above. Null for one that did not dig in, or has no such hole.
+     */
+    Cell itsHole(Cell feet) {
+        if (!crew.digIns.inside(id)) return null;
+        Set<Cell> pocket = pocket(new Egress(crew), feet);
+        Cell best = null;
+        int most = 1;
+        for (Cell c : pocket == null ? Set.<Cell>of() : new TreeSet<>(pocket)) {
+            if (!inItsHole(c)) continue;
+            int high = 1;
+            while (high < HIGHEST && BlockState.isAir(String.valueOf(crew.board.world().state(c.offset(0, high, 0))))) high++;
+            if (high > most + 1) { // two are what it needs to stand in
+                most = high;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    private static final int HIGHEST = 8;
+
+    /** Done inside, it goes to the hole it came by, and up that ({@link #fillUp}): closed behind it from in there nothing would let it out. */
+    private Move toItsHole(Cell feet, Set<Cell> pocket, long tick) {
+        Cell hole = itsHole(feet);
+        if (hole == null || hole.equals(feet) || hole.x() == feet.x() && hole.z() == feet.z()) return null;
+        List<Object> how = tried(Look.HOLE, pocket);
+        if (!looked.add(how)) return null;
+        trying = how;
+        return new Move(Goal.standOn(hole), crew.digIns.rules(feet, tick), Leg.LOOK, "back to the hole it came by");
     }
 
     /** It stands where a block of the build belongs: what is over it in that column closes only once it is out. */
@@ -348,9 +381,10 @@ final class ShutIn {
         Set<Cell> pocket = pocket(egress, feet);
         if (pocket == null) return null;
         if ((move instanceof Scout.Load || move instanceof Scout.Survey) && chestInside(feet, pocket)) return null;
-        BuildTask dig = Pillars.down(crew, body, tick);
+        BuildTask dig = itsHole(feet) != null ? null : Pillars.down(crew, body, tick); // what it came in over it goes back over
         if (dig != null) return new Edit(dig);
-        Move out = fillUp(feet, pocket, tick);
+        Move out = toItsHole(feet, pocket, tick);
+        if (out == null) out = fillUp(feet, pocket, tick);
         if (out == null) out = drop(egress, feet, pocket, tick);
         if (out == null) out = look(egress, feet, pocket, tick);
         if (out != null) return out;

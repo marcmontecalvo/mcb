@@ -265,6 +265,8 @@ final class Crew {
     private Set<Cell> heldBack = Set.of();
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
+    /** What somebody has dug in to and is not in yet. */
+    private final Set<Cell> dugFor = new HashSet<>();
     /** When some of it was last let in. */
     private long letIn = Long.MIN_VALUE / 2;
     /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
@@ -1666,6 +1668,13 @@ final class Crew {
      * out its power would have to wait for them: he put them back and came again, for hours (live base, January 1).
      */
     void dugInFor(Cell c) {
+        dugFor.removeIf(d -> board.verdict(d) == Verdict.OK);
+        if (dugFor.add(c)) {
+            rules.dugFor(dugFor);
+            wholeRules.dugFor(dugFor);
+            work = null;
+            whole = null;
+        }
         if (!late.contains(c)) return;
         freed.add(c);
         for (Cell near : machines.with(c)) if (!heldBack.contains(near)) freed.add(near);

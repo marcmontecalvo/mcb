@@ -2049,6 +2049,35 @@ class WideSiteTest {
         assertEquals(JobStatus.FAILED, b.job.status(), "and it ends, with what is missing");
     }
 
+    /**
+     * The same with the channel over the hoppers still empty and chests where one could have stood below: out of the two blocks beside that channel, on a
+     * block put into the gap under them, a body looks down at the place (live base, January 1).
+     */
+    @Test
+    void aHopperUnderAnEmptyChannelGoesInFromABlockInTheGapBesideIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(17, 67, 3);
+        for (int x = 11; x < 25; x++) for (int z = -3; z < 10; z++) for (int y = 65; y < 71; y++) cells.put(new Cell(x, y, z), STONE);
+        for (int z = 1; z < 6; z++) {
+            cells.put(new Cell(17, 66, z), "minecraft:hopper[enabled=false,facing=down]");
+            cells.put(new Cell(17, 67, z), "minecraft:hopper[enabled=true,facing=west]");
+            cells.put(new Cell(16, 67, z), "minecraft:comparator[facing=east,mode=compare,powered=false]");
+            cells.put(new Cell(16, 68, z), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+            for (int y = 68; y < 70; y++) cells.put(new Cell(17, y, z), "minecraft:air");
+            cells.put(new Cell(18, 66, z), "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]");
+            cells.put(new Cell(18, 67, z), "minecraft:air");
+            for (int y = 65; y < 68; y++) cells.put(new Cell(19, y, z), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        }
+        cells.forEach((c, state) -> { if (!c.equals(hopper)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(8, 65, -5), Map.of(STONE, 64, "minecraft:dirt", 16, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32, "minecraft:hopper", 1));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

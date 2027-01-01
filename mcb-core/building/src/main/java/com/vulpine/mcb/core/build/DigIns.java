@@ -64,13 +64,11 @@ final class DigIns {
         if (others(self, target, APART)) return null;
         Set<Cell> stands = stands(t);
         stands.retainAll(open(target, stands));
-        if (t.kind() == BuildTask.Kind.PLACE && stands.stream().noneMatch(this::footing)) { // in an open shaft there is nothing to stand on
+        // in an open shaft there is nothing to stand on, and no walk ends on the rim of a hopper
+        if (t.kind() == BuildTask.Kind.PLACE && stands.stream().noneMatch(c -> footing(c) && !onRim(c))) {
             Set<Cell> inside = within(t);
+            inside.addAll(hollowed(t));
             inside.retainAll(open(target, inside));
-            if (inside.isEmpty()) {
-                inside = hollowed(t);
-                inside.retainAll(open(target, inside));
-            }
             if (!inside.isEmpty()) stands = inside;
         }
         tried.merge(target, 1, Integer::sum);
@@ -121,7 +119,27 @@ final class DigIns {
     /** The body is where it was to dig to: the cell it came for; null otherwise. */
     Cell arrived(String id, Cell feet) {
         Dig d = byBody.get(id);
-        return d != null && d.stands().contains(feet) ? d.target() : null;
+        if (d == null || !d.stands().contains(feet)) return null;
+        inside.put(id, d.target());
+        return d.target();
+    }
+
+    /** Who dug in, and for which cell. */
+    private final Map<String, Cell> inside = new HashMap<>();
+
+    /** The body dug in to somewhere and has not been out since. */
+    boolean inside(String id) {
+        return inside.containsKey(id);
+    }
+
+    /** What it dug in for and is not in yet; null when that is done. */
+    Cell wanted(String id) {
+        Cell c = inside.get(id);
+        return c == null || crew.board.verdict(c) == Verdict.OK ? null : c;
+    }
+
+    void out(String id) {
+        inside.remove(id);
     }
 
     /** The walk is over, or the cell is done. */
@@ -176,7 +194,7 @@ final class DigIns {
             if (low(feet)) { // on half a block it takes up the cell over its head as well
                 Cell over = feet.offset(0, 2, 0);
                 if (!over.equals(target) && passable(over) && does(feet, t, head, over)) out.add(feet);
-            } else if (passable(feet) && !open(feet.offset(0, -1, 0)) && does(feet, t, feet, head)) {
+            } else if (passable(feet) && (open(feet.offset(0, -1, 0)) ? gap(feet, t, head) : does(feet, t, feet, head))) {
                 out.add(feet);
             }
         }
@@ -186,6 +204,18 @@ final class DigIns {
     /** With these two out a body there does the task. */
     private boolean does(Cell feet, BuildTask t, Cell one, Cell other) {
         return crew.reach().with(Map.of(one, BlockState.AIR, other, BlockState.AIR)).check(feet, t) == null;
+    }
+
+    private boolean onRim(Cell feet) {
+        String under = crew.board.world().state(feet.offset(0, -1, 0));
+        return under != null && under.startsWith("minecraft:hopper");
+    }
+
+    /** Under the feet is a gap no deeper than one block: with a spare one in it a body there does the task. */
+    private boolean gap(Cell feet, BuildTask t, Cell head) {
+        Cell under = feet.offset(0, -1, 0);
+        if (under.equals(t.cell()) || open(under.offset(0, -1, 0))) return false;
+        return crew.reach().with(Map.of(feet, BlockState.AIR, head, BlockState.AIR, under, "minecraft:cobblestone")).check(feet, t) == null;
     }
 
     /** The lower half of a block is in the cell, and a body stands on that. */
@@ -246,6 +276,10 @@ final class DigIns {
         for (Cell c : new Box(target.offset(-ROUND, -ROUND, -ROUND), target.offset(ROUND, ROUND, ROUND))) {
             if (c.equals(target) || crew.board.template().cells().get(c) == null) continue;
             boolean stands = crew.board.verdict(c) == Verdict.OK;
+            if (BlockState.isAir(crew.board.template().cells().get(c))) { // a closed gap: a block to stand on may go in there, and comes out before it is closed again
+                free.add(c);
+                continue;
+            }
             if (stands && !crew.openings.removable(c)) continue;
             free.add(c); // where something is still to come a spare block may stand for now
             if (stands) priced.put(c, PRICE);
