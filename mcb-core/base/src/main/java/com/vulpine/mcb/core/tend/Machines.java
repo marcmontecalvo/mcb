@@ -310,6 +310,15 @@ public final class Machines {
         return out;
     }
 
+    /** What goes in at the same time as the cell: its machine's other power, or its other observers. */
+    public Set<Cell> with(Cell cell) {
+        Machine machine = machine(cell);
+        if (machine == null) return Set.of();
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Cell c : sources.containsKey(cell) ? machine.power : observers.keySet()) if (machine(c) == machine && turn(c) == turn(cell)) out.add(c);
+        return out;
+    }
+
     private Machine machine(Cell cell) {
         return sources.getOrDefault(cell, observers.get(cell));
     }

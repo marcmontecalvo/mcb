@@ -1903,6 +1903,39 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(state), w.state(c), c.text()));
     }
 
+    /**
+     * A sorter: the torches of its slices stand in a closed row under its comparators. Who dug in to one took a comparator out, so that the machine was
+     * not complete and its torch had to wait, and he put the comparator back and came again (live base, January 1).
+     */
+    @Test
+    void theTorchesUnderTheComparatorsOfASorterGoInThoughTheWayThereTakesOneOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        List<Cell> torches = new ArrayList<>();
+        for (int x = 11; x < 32; x++) for (int z = -3; z < 10; z++) for (int y = 65; y < 74; y++) {
+            boolean row = x > 16 && x < 20 && z == 3, passage = x < 17 && z == 3 && (y == 67 || y == 68);
+            if (passage || y > 69 && z == 3) continue; // over the comparators one walks
+            Cell c = new Cell(x, y, z);
+            boolean firm = y > 66 && y < 70 && (z == 2 || z == 4 || z == 3 && x == 20); // nothing that comes out to get in
+            cells.put(c, row && y == 67 ? "minecraft:redstone_wall_torch[facing=south,lit=true]"
+                : row && y == 69 ? "minecraft:comparator[facing=south,mode=compare,powered=false]" : firm ? "minecraft:gravel" : STONE);
+            if (row && y == 67) torches.add(c);
+        }
+        for (int x = 9; x < 11; x++) for (int y = 65; y < (x == 9 ? 66 : 67); y++) cells.put(new Cell(x, y, 3), STONE);
+        cells.forEach((c, state) -> { if (!torches.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(8, 65, 3), Map.of(STONE, 64, "minecraft:iron_pickaxe", 1, "minecraft:redstone_torch", 8, "minecraft:comparator", 64));
+        b.start();
+        for (int i = 0; i < 3_000 && b.job.status() == JobStatus.RUNNING; i++) {
+            b.run(1);
+            for (Cell t : torches) { // the simulator leaves them in the air
+                if (w.state(t.offset(0, 1, 0)).equals("minecraft:air")) w.set(t.offset(0, 2, 0), "minecraft:air");
+            }
+        }
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

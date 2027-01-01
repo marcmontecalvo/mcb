@@ -91,6 +91,7 @@ final class DigIns {
     private Scout.Dig go(String self, Cell target, Set<Cell> stands, long tick) {
         if (stands.isEmpty()) return null;
         byBody.put(self, new Dig(target, stands));
+        crew.dugInFor(target);
         crew.ctx.hub().emit(crew.jobId, "job_dig_in", Map.of("body", self, "for", target.text(), "stands", stands.size()));
         return new Scout.Dig(target, Goal.standOn(stands), rules(target, tick));
     }

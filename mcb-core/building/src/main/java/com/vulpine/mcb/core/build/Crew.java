@@ -1648,6 +1648,16 @@ final class Crew {
         whole = null;
     }
 
+    /**
+     * Somebody digs in to the cell, so nothing holds it or what goes in with it any more. His way leads through parts of the same machine, and with them
+     * out its power would have to wait for them: he put them back and came again, for hours (live base, January 1).
+     */
+    void dugInFor(Cell c) {
+        if (!late.contains(c)) return;
+        freed.add(c);
+        for (Cell near : machines.with(c)) if (!heldBack.contains(near)) freed.add(near);
+    }
+
     /** Something the cell waits for is idle for want of a material alone, so it still comes, or the build ends without it. */
     private boolean toCome(Cell c, Set<String> lacking) {
         return !lacking.isEmpty() && machines.awaits(c, left -> board.verdict(left) != Verdict.OK).stream()
