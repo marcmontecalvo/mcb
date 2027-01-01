@@ -53,7 +53,7 @@ class LastWaysTest {
 
     private Set<Integer> spare() {
         Set<Integer> xs = new java.util.HashSet<>();
-        for (Cell c : new LastWays(job.crew()).spare(List.of(LAST), Set.of())) xs.add(c.x());
+        for (Cell c : new LastWays(job.crew()).spare(List.of(LAST), Set.of(), 0)) xs.add(c.x());
         return xs;
     }
 
@@ -82,8 +82,8 @@ class LastWaysTest {
         tower(21, 0);
         tower(14, 1);
         LastWays ways = new LastWays(job.crew());
-        int first = ways.spare(List.of(LAST), Set.of()).getFirst().x(), kept = first == 21 ? 14 : 21;
+        int first = ways.spare(List.of(LAST), Set.of(), 0).getFirst().x(), kept = first == 21 ? 14 : 21;
         for (int y = 74; y >= 65; y--) world.set(new Cell(kept, y, kept == 21 ? 0 : 1), BlockState.AIR); // a person broke it
-        assertTrue(ways.spare(List.of(LAST), Set.of()).isEmpty(), "the other is the only way up now");
+        assertTrue(ways.spare(List.of(LAST), Set.of(), 0).isEmpty(), "the other is the only way up now");
     }
 }

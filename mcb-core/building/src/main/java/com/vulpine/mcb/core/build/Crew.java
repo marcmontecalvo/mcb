@@ -584,18 +584,30 @@ final class Crew {
             }
         }
         if (roots.isEmpty()) return false;
+        // asked of a thousand scaffolds by one decision, and the answer is one set for them all
+        if (joined == null || joinedVersion != board.version() || !roots.equals(joinedRoots)) {
+            joined = joinedScaffolds(roots);
+            joinedRoots = roots;
+            joinedVersion = board.version();
+        }
+        return joined.contains(c);
+    }
+
+    /** The scaffolds that hang together with these, as the board was at that version. */
+    private Set<Cell> joined, joinedRoots;
+    private long joinedVersion;
+
+    private Set<Cell> joinedScaffolds(Set<Cell> roots) {
         Set<Cell> seen = new HashSet<>(roots);
         ArrayDeque<Cell> todo = new ArrayDeque<>(roots);
         while (!todo.isEmpty()) {
             Cell at = todo.poll();
             for (int[] d : SIX) {
                 Cell next = at.offset(d[0], d[1], d[2]);
-                if (!board.scaffolds().containsKey(next) || !seen.add(next)) continue;
-                if (next.equals(c)) return true;
-                todo.add(next);
+                if (board.scaffolds().containsKey(next) && seen.add(next)) todo.add(next);
             }
         }
-        return false;
+        return seen;
     }
 
     private static List<Cell> supportCells(Pose p) {
@@ -905,7 +917,7 @@ final class Crew {
         }
         if (phase == Phase.DETAILS && !towersPending(deferred, tick)) {
             List<Cell> spare = new ArrayList<>(lastWays.spare(TaskSource.left(pool, plan, deferred::contains).stream()
-                .filter(c -> !board.scaffolds().containsKey(c)).toList(), held));
+                .filter(c -> !board.scaffolds().containsKey(c)).toList(), held, tick));
             for (BuildTask t : pool.tasks()) spare.remove(t.cell());
             pool = TaskSource.with(pool, spare);
         } else if (phase == Phase.STRUCTURE && wide()) {
@@ -914,7 +926,7 @@ final class Crew {
             plan.pours().forEach(c -> all.add(c.cell()));
             plan.tends().forEach(c -> all.add(c.cell()));
             plan.uses().forEach(c -> all.add(c.cell()));
-            pool = TaskSource.with(pool, lastWays.spare(all, held));
+            pool = TaskSource.with(pool, lastWays.spare(all, held, tick));
         }
         // the column beside a floating cell is in the pool only while no tower is to come, and so are the details: counted as they
         // come and go, they would call back the towers nobody could put up, which take them out of the pool again, and so on for ever
