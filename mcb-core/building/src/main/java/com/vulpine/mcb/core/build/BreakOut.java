@@ -191,7 +191,7 @@ final class BreakOut {
     }
 
     /** Somebody stands on the block who would come to harm without it, or who is not shut in and works there. A few steps down hurt nobody. */
-    private static boolean stoodOn(Crew crew, Cell c) {
+    static boolean stoodOn(Crew crew, Cell c) {
         Cell feet = c.offset(0, 1, 0);
         if (crew.members().values().stream().noneMatch(m -> m.pose().cell().equals(feet))) return false;
         return !soft(crew.board, c) || new Egress(crew).trap(feet) == null;
@@ -289,6 +289,10 @@ final class BreakOut {
 
     /** Nothing beside the blocks hangs on them. */
     private boolean holdsNothing(List<Cell> blocks) {
+        return holdsNothing(crew, blocks);
+    }
+
+    static boolean holdsNothing(Crew crew, List<Cell> blocks) {
         WorldView world = crew.board.world();
         BlockFacts facts = crew.board.facts();
         WorldView out = Openings.over(world, air(blocks));

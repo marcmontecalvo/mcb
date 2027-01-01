@@ -75,6 +75,11 @@ final class ShutIn {
         this.id = body.id();
     }
 
+    /** A way in of its own begins. */
+    void begin() {
+        stood = null;
+    }
+
     /** The body can walk away: what it tried while it could not is forgotten. */
     void free() {
         looked.clear();
@@ -253,6 +258,7 @@ final class ShutIn {
     /** The next thing to do on the way out of the body's own break-out. */
     Step carryOut(BreakOuts.Hold hold, long tick) {
         trying = null;
+        if (hold.in != null) return carryIn(hold, tick);
         Cell feet = body.pose().cell();
         for (Cell c : hold.blocks) {
             Verdict now = crew.board.verdict(c);
@@ -279,6 +285,26 @@ final class ShutIn {
             return giveUp(tick);
         }
         return leave(hold, Leg.EXIT, tick);
+    }
+
+    /** The next thing to do on the body's own way in: the next block from the last cell of the way it is got at from, then the walk to its end. */
+    private Step carryIn(BreakOuts.Hold hold, long tick) {
+        Cell feet = body.pose().cell();
+        for (Cell c : hold.blocks) {
+            if (crew.board.verdict(c) == Verdict.PLACE) continue; // it is out
+            if (!WayIn.comesOut(crew, body, c, tick)) return giveUp(tick);
+            BuildTask breaking = Openings.breaking(c);
+            if (crew.reach().check(body.pose(), breaking) == null) return new Edit(breaking);
+            Cell from = null;
+            for (Cell at : hold.in) {
+                if (!crew.reach().world().standable(at)) break;
+                if (crew.reach().check(at, breaking) == null) from = at;
+            }
+            if (from == null || from.equals(feet) || from.equals(stood)) return giveUp(tick);
+            stood = from;
+            return new Move(Goal.standOn(from), crew.walkRules(tick), Leg.STAND, "walk " + from.text() + " to open a way in");
+        }
+        return new Move(Goal.standOn(hold.exit), crew.walkRules(tick), Leg.EXIT, "walk " + hold.exit.text() + " in");
     }
 
     /** A cell behind the blocks for a body in {@code from} to break one from, one it is not in already first. */

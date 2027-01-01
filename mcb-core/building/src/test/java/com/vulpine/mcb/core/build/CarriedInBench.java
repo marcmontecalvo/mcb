@@ -144,7 +144,14 @@ final class CarriedInBench {
         Map<String, Map<String, Integer>> bags = new HashMap<>();
         Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
         if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
+        String digs = System.getProperty("bench.dig", ""); // b9:83,250,28 : that body digs in for the block there, and nobody does anything else
+        if (!digs.isEmpty()) {
+            dugIn(b, digs.substring(0, 2), Cell.parse(digs.substring(3)));
+            return;
+        }
         System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
+        Set<String> told = Set.of(System.getProperty("bench.events", "").split(",")); // these kinds of events are printed
+        long[] heard = {0};
         watch(Thread.currentThread());
         long began = System.nanoTime(), slowest = 0, spent = 0;
         Object last = null;
@@ -191,6 +198,10 @@ final class CarriedInBench {
                 for (String at : System.getProperty("bench.look").split(";")) looked(b, at);
             }
             if (System.getProperty("bench.save") != null && t > 0 && t % 5000 == 0) Saved.of(b, template, boxes).write(Path.of(System.getProperty("bench.save") + "-" + t));
+            if (!told.contains("")) for (var e : b.sim.hub().events(heard[0])) {
+                heard[0] = Math.max(heard[0], e.seq());
+                if (told.contains(e.type())) System.out.println("EV " + t + " " + e.type() + " " + e.data());
+            }
             if (t % 1000 != 0) continue;
             Map<String, Object> now = b.job.snapshot();
             int broken = b.job.stats().values().stream().mapToInt(st -> st.broken).sum(); // ground is dug out long before a block goes in
@@ -226,6 +237,34 @@ final class CarriedInBench {
             System.out.println("WALK " + t + " " + body.pose() + " health " + body.vitals().health());
         }
         System.out.println("WALK " + walk.status() + " " + walk.reason());
+    }
+
+    private static void dugIn(SimBuild b, String id, Cell target) {
+        SimBody body = b.sim.body(id);
+        var place = b.job.crew().whole().place(target);
+        BuildTask t = new BuildTask(BuildTask.Kind.PLACE, target, place.state(), null, Map.of(), null, false, 0, false, true, false, false);
+        Scout.Dig dig = b.job.crew().digIns.make(id, body.feet(), t, 0);
+        System.out.println("DIG " + (dig == null ? null : dig.goal()));
+        Crew crew = b.job.crew();
+        BreakOuts.Hold in = crew.breakOuts.of(id);
+        System.out.println("DIG way in " + (in == null ? null : in.in + " out " + in.blocks));
+        for (Cell c : new Box(target.offset(-3, -1, -4), target.offset(3, 4, 4))) {
+            String state = crew.board.world().state(c);
+            if (!com.vulpine.mcb.core.world.BlockState.isAir(String.valueOf(state))) System.out.println("DIG   " + c.text() + " " + state + (WayIn.comesOut(crew, body, c, 0) ? " comes out" : " stays")
+                + (crew.openings.removable(c) ? "" : ", not removable") + (crew.guarded().contains(c) ? ", guarded" : "") + (crew.openings.held().contains(c) ? ", held" : ""));
+        }
+        var from = body.pose();
+        String only = System.getProperty("bench.stand", ""); // x,y,z;x,y,z : these one after the other, each from where the body began
+        for (String one : only.split(";")) {
+            body.setPose(from.x(), from.y(), from.z());
+            var walk = body.goTo(one.isEmpty() ? dig.goal() : com.vulpine.mcb.core.body.Goal.standOn(java.util.Set.of(Cell.parse(one))), dig.rules());
+            Cell was = null;
+            for (int i = 0; i < 4000 && walk.status() == com.vulpine.mcb.core.body.Action.Status.RUNNING; i++) {
+                b.sim.step();
+                if (!body.feet().equals(was)) System.out.println("DIG " + i + " at " + (was = body.feet()).text());
+            }
+            System.out.println("DIG " + one + " " + walk.status() + " " + walk.reason() + " " + walk.detail() + " broke " + walk.broken());
+        }
     }
 
     private static Cell at(SimBuild b, String id) {
