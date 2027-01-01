@@ -2463,6 +2463,31 @@ class WideSiteTest {
         assertTrue(b.job.plans() - before < 60, "plans " + (b.job.plans() - before));
     }
 
+    /** The last piston over a closed room goes in from a hole in its floor, over a hopper, and then nobody jumps out of that any more (live base, January 1). */
+    @Test
+    void whoStandsInAHopperUnderALowCeilingTakesItOutAndLeavesBelow() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(0, 67, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y <= 70; y++) {
+            boolean shaft = x == 0 && z == 0 && y < 70 || z == 0 && x > 0 && y < 67;
+            if (!shaft) cells.put(new Cell(x, y, z), OBSIDIAN);
+        }
+        cells.put(hopper, "minecraft:hopper[enabled=true,facing=west]");
+        cells.forEach(w::set);
+        cells.put(new Cell(9, 65, 9), "minecraft:diamond_block"); // nobody has one
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(5, 65, 0), Map.of(STONE, 16, "minecraft:iron_pickaxe", 1));
+        b.sim.body("b0").setPose(0.5, 67.6875, 0.5);
+        java.util.BitSet all = new java.util.BitSet();
+        all.set(0, cells.size());
+        b.job.board().restoreLaid(all);
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING, 3_000);
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text() + " " + b.job.snapshot());
+        cells.forEach((c, state) -> { if (!state.contains("diamond")) assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()); });
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

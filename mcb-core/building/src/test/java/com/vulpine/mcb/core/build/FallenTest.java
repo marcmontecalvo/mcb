@@ -102,7 +102,8 @@ class FallenTest {
     void whatLiesWhereNoWayIsKnownToLeadIsLeftThere() {
         fell(new Cell(3, 65, 0), scaffolding("ledge", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
         fallen.reached((from, to) -> false);
-        assertFalse(fallen.scaffoldsRound(AT.cell(), 1), "and nobody waits for it");
+        fallen.look(200); // nothing more comes of the block that gave it
+        assertFalse(fallen.scaffoldsRound(AT.cell(), 200), "and nobody waits for it");
         assertNull(fallen.claim("a", AT, 1));
         assertNull(fallen.claimBetweenCells("a", AT, 1));
         fallen.reached((from, to) -> from.equals(AT.cell()));
