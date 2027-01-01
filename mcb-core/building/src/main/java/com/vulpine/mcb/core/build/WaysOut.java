@@ -24,6 +24,7 @@ import java.util.function.Predicate;
  * from that block on, not over the whole roof again.
  */
 final class WaysOut {
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     /** Ways kept: about two for each body of a large crew. */
     private static final int KEPT = 24;
     /** Of the cells of a tall site one in so many is a place to stand, at most: a place without a way out is all looked at once, and remembered. */
@@ -36,9 +37,9 @@ final class WaysOut {
     /** Ticks until a crew looks again for a column out of a place that had none. */
     private static final long COLUMN_AGAIN = 200;
 
-    /** A way out, where each of its cells comes in it, and the cells it needs to stay as they are. */
-    private record Way(List<Cell> cells, Map<Cell, Integer> at, Set<Cell> needs) {
-        static Way of(List<Cell> cells) {
+    /** A way out, where each of its cells comes in it, and the cells it needs to stay as they are; {@code unseen}: it ends at land that is not loaded. */
+    private record Way(List<Cell> cells, Map<Cell, Integer> at, Set<Cell> needs, boolean unseen) {
+        static Way of(List<Cell> cells, boolean unseen) {
             Map<Cell, Integer> at = new HashMap<>();
             Set<Cell> needs = new HashSet<>();
             for (int i = 0; i < cells.size(); i++) {
@@ -50,7 +51,7 @@ final class WaysOut {
                     needs.add(new Cell(next.x(), y, next.z()));
                 }
             }
-            return new Way(List.copyOf(cells), at, needs);
+            return new Way(List.copyOf(cells), at, needs, unseen);
         }
 
         boolean holdsWith(Set<Cell> placed) {
@@ -123,9 +124,19 @@ final class WaysOut {
         return shut;
     }
 
-    /** The cell is outside, or on a known way there. */
+    /** The cell is outside, on a known way there, or at the edge of what is loaded. */
     private boolean leads(Cell c) {
-        return !room.contains(c) || ways.stream().anyMatch(w -> w.at().containsKey(c));
+        return !room.contains(c) || unseen(c) || ways.stream().anyMatch(w -> w.at().containsKey(c));
+    }
+
+    /**
+     * Land beside the cell is not loaded: whether a way leads out there nobody can say yet. Right after a start of the server the bots looked
+     * for a way out, came to none, and counted as shut in for good (live base, January 1).
+     */
+    private boolean unseen(Cell c) {
+        for (int[] d : SIDES) if ((c.x() + d[0] >> 4 != c.x() >> 4 || c.z() + d[1] >> 4 != c.z() >> 4) // land is loaded by the chunk
+            && crew.board.world().state(c.offset(d[0], 0, d[1])) == null) return true;
+        return false;
     }
 
     /** Whether to look for a column of scaffolding that leads out from here; one that was not there comes no sooner than this. */
@@ -148,6 +159,7 @@ final class WaysOut {
      */
     List<Cell> from(Cell feet, Map<Cell, String> placed) {
         if (!room.contains(feet)) return List.of(feet);
+        ways.removeIf(w -> w.unseen() && !unseen(w.cells().getLast())); // the land is there now
         Set<Cell> dead = pockets();
         Set<Cell> beside = placed.isEmpty() ? Set.of() : beside(placed.keySet());
         if (dead.contains(feet)) {
@@ -163,7 +175,7 @@ final class WaysOut {
         Set<Cell> looked = new HashSet<>();
         Predicate<Cell> out = c -> {
             looked.add(c);
-            return !room.contains(c) || hold.stream().anyMatch(w -> w.at().containsKey(c));
+            return !room.contains(c) || unseen(c) || hold.stream().anyMatch(w -> w.at().containsKey(c));
         };
         List<Cell> found = crew.reach().wayOut(feet, placed, out, limit, this::toGo, beside.isEmpty() ? dead : Set.of());
         if (found == null) {
@@ -177,7 +189,7 @@ final class WaysOut {
         List<Cell> way = new ArrayList<>(found);
         List<Cell> on = rest(hold, found.getLast());
         if (on != null) way.addAll(on.subList(1, on.size()));
-        Way kept = Way.of(way);
+        Way kept = Way.of(way, room.contains(way.getLast()));
         // one that leads over the block to be placed is none yet, and what works an iron door may be anywhere round it
         if (kept.holdsWith(placed.keySet()) && way.stream().noneMatch(this::ironDoor)) {
             ways.addFirst(kept);
