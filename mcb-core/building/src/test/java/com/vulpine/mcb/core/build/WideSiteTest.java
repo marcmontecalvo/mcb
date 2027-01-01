@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
@@ -366,6 +367,26 @@ class WideSiteTest {
         b.job.join(b.add("there", new Cell(40, 80, 10), bag));
         assertTrue(!ScaffoldMoves.comesFor(crew, "under", under.feet(), lamp));
         assertTrue(ScaffoldMoves.comesFor(crew, "there", new Cell(40, 80, 10), lamp));
+    }
+
+    /**
+     * Whether a cell that was opened up is lost to it is asked each tick, and the plan of the whole site was made anew for that with every block
+     * anybody placed: a quarter of the base's server (live, December 31).
+     */
+    @Test
+    void thePlanOfTheWholeSiteServesForAWhile() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) cells.put(new Cell(x, 65, z), STONE);
+        BuildJob job = job(w, cells);
+        w.listen(job.changes());
+        Crew crew = job.crew();
+        var plan = crew.whole(0);
+        w.set(new Cell(5, 65, 5), STONE);
+        assertSame(plan, crew.whole(10));
+        var next = crew.whole(100);
+        assertTrue(next != plan, "made anew");
+        assertSame(next, crew.whole(), "nothing has changed since");
     }
 
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */

@@ -273,6 +273,9 @@ final class Crew {
     private static final int BARREN_AFTER = 40;
     private Plan whole;
     private long wholeVersion;
+    /** When {@link #whole(long)} last made it, and for how many ticks that does. */
+    private long wholeAt;
+    private static final int WHOLE_FOR = 40;
     private long wholeOpenings;
     private long wholeBreakOuts;
     private long wholeStuck;
@@ -1410,6 +1413,13 @@ final class Crew {
             wholeStock = stock;
         }
         return whole;
+    }
+
+    /** {@link #whole()}, on a wide site up to {@link #WHOLE_FOR} ticks old as long as no block is out that was in: for what is asked each tick. */
+    Plan whole(long tick) {
+        if (wide() && whole != null && wholeOpenings == openings.version() && tick - wholeAt < WHOLE_FOR) return whole;
+        wholeAt = tick;
+        return whole();
     }
 
     private Map<Zone, ZoneLeft> zones(Plan plan) {
