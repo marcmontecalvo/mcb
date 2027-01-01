@@ -44,11 +44,12 @@ final class FillRules {
     /**
      * @param structure structure is still to go up
      * @param busy      something else can still be placed, used, broken or poured
+     * @param late      a wide site with few blocks left: what is not of redstone is filled and hung beside them and while the scaffolds come down
      * @param specials  exact items the stock lacks are left to the owner: nothing waits for them
      * @param leftOut   blocks not placed for want of such an item: nothing goes into or onto them
      */
     static Fills plan(BuildBoard board, CellFacts facts, Stock stock, Set<Cell> deferred, Set<Cell> givenUp,
-                      boolean structure, boolean busy, boolean specials, Set<Cell> leftOut) {
+                      boolean structure, boolean busy, boolean late, boolean specials, Set<Cell> leftOut) {
         Contents contents = board.contents();
         List<Fixture> lacking = contents.lacking();
         if (contents.open().isEmpty() && lacking.isEmpty()) return Fills.NOTHING;
@@ -71,7 +72,8 @@ final class FillRules {
             boolean none = known && (sign == null ? load.isEmpty()
                 : cost.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue()));
             Status status = aside ? Status.DEFERRED
-                : structure || busy && runsOut(board, c) ? Status.WAITS
+                : runsOut(board, c) ? structure || busy ? Status.WAITS : none ? Status.SHORT : Status.READY
+                : structure && !late ? Status.WAITS
                 : none ? Status.SHORT : Status.READY;
             fills.add(new FillCell(c, load, writing, cost, facts.zone(board.index(c)), status));
         }
@@ -90,7 +92,7 @@ final class FillRules {
             if ((seen || !stands) && !look) want.cost(now).forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
             if (!stands || !taken.add(c)) continue; // one thing at a time in a cell
             Fixture next = look ? want.bare() : seen ? want.affordable(now, stock::count, LOAD) : null;
-            Status status = aside ? Status.DEFERRED : structure || busy || filling || !seen ? Status.WAITS
+            Status status = aside ? Status.DEFERRED : !late && (structure || busy || filling) || !seen ? Status.WAITS
                 : next == null || !look && next.in(now) ? Status.SHORT : Status.READY;
             fills.add(new FillCell(c, List.of(), null, next, next == null ? Map.of() : next.cost(now), facts.zone(board.index(c)), status));
         }

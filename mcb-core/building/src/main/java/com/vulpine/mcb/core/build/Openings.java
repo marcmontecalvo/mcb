@@ -587,7 +587,7 @@ final class Openings {
         if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
-        boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state);
+        boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state) || crew.wide() && s.name().endsWith("_leaves");
         if (!plain || States.isWet(state) // its water would stay behind and run down
             || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
         if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block

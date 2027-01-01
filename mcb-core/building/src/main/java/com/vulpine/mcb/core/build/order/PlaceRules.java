@@ -62,6 +62,11 @@ public final class PlaceRules {
     private IntSupplier detailsUnder = () -> Integer.MIN_VALUE;
     private int under = Integer.MIN_VALUE;
     private Set<Cell> sealedCells = Set.of();
+    /**
+     * With no more blocks than this left of a wide site the frames, stands and chests far from them do not wait: three blocks nobody got to and 3,700
+     * scaffolds kept the tower's last 31 items in their boxes (live, January 1).
+     */
+    private static final int FEW = 300;
     private Set<Cell> pourAnyway = Set.of();
     /** Blocks taken out to get at a cell behind them, which go back right after: water is poured through such a gap. */
     private Set<Cell> opened = Set.of();
@@ -233,7 +238,7 @@ public final class PlaceRules {
         tends.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         busy |= tends.ready();
         FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy,
-            specialsLeft, leftOut);
+            board.wide() && rows.count <= FEW, specialsLeft, leftOut);
         if (!structureLeft && !busy && !comes() && fills.fills().stream().noneMatch(f -> f.status() == FillCell.Status.READY)) tends = tending.lit(tends);
         fills.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);

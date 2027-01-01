@@ -1505,6 +1505,26 @@ class WideSiteTest {
         cells.forEach((c, state) -> { if (!c.equals(later)) assertEquals(state, w.state(c), c.text()); });
     }
 
+    /** Leaves in the middle of a crown, with leaves all round: 70 of the base's were left behind theirs (live, January 1). One comes off for them. */
+    @Test
+    void theLeavesInsideACrownGoInThroughIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String leaves = "minecraft:oak_leaves[distance=2,persistent=true,waterlogged=false]";
+        for (int x = -42; x <= -38; x++) for (int y = 65; y <= 69; y++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, y, z), leaves);
+        Cell inside = new Cell(-40, 67, 8);
+        cells.put(new Cell(-40, 65, 8), "minecraft:oak_log[axis=y]");
+        cells.put(new Cell(-40, 66, 8), "minecraft:oak_log[axis=y]");
+        cells.forEach((c, state) -> { if (!c.equals(inside) && !c.equals(inside.offset(1, 0, 0))) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 12), Map.of("minecraft:oak_leaves", 6, "minecraft:shears", 1, ScaffoldPlans.ITEM, 16));
+        b.start();
+        assertTrue(b.job.crew().openings.removable(new Cell(-42, 67, 8)));
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()));
+    }
+
     /** Two lamps in a floor over a shaft six deep: nobody gets to the bottom of it, and a block at the shaft's wall right under each will do (live tower, December 31). */
     @Test
     void lampsOverADeepShaftGoInOnABlockAtItsWall() {

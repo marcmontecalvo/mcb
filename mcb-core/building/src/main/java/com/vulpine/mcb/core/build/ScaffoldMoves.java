@@ -193,12 +193,21 @@ final class ScaffoldMoves {
                 return new Scout.Planned();
             }
         }
-        Scout.Walk there = crew.wide() ? toPane(look, inv) : null;
-        if (there != null) return there;
-        // the last way: in through a few of its own blocks
+        if (!crew.wide()) return digIn(look, inv, lost, prop, Double.MAX_VALUE);
+        // near by first: with a pane somewhere on the site for everybody to walk to, nobody ever dug in, and the base kept its closed rooms (live, January 1)
+        Scout.Dig near = digIn(look, inv, lost, prop, FRONT);
+        if (near != null) return near;
+        Scout.Walk there = toPane(look, inv);
+        return there != null ? there : digIn(look, inv, lost, prop, Double.MAX_VALUE);
+    }
+
+    /** The last way: in through a few of its own blocks, to a cell no further than {@code within}. */
+    private static Scout.Dig digIn(Scout.Search look, Inventory inv, List<BuildTask> lost, PropWork prop, double within) {
+        Crew crew = look.crew;
         for (BuildTask t : lost) {
-            if (crew.scaffolding.served(t.cell()) || prop.lacksFace(t) || !LocalOrder.affordable(t, inv) || !crew.openings.quiet(t, tick)) continue;
-            Scout.Dig in = crew.digIns.make(self, look.feet, t, tick);
+            if (within < Double.MAX_VALUE && Trips.way(look.feet, t.cell()) > within) continue;
+            if (crew.scaffolding.served(t.cell()) || prop.lacksFace(t) || !LocalOrder.affordable(t, inv) || !crew.openings.quiet(t, look.tick)) continue;
+            Scout.Dig in = crew.digIns.make(look.self, look.feet, t, look.tick);
             if (in != null) return in;
         }
         return null;

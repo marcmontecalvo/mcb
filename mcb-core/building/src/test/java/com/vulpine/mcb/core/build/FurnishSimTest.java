@@ -92,6 +92,30 @@ class FurnishSimTest {
         for (Fixture f : all) assertEquals(List.of(f), world.hung(f.cell()), f.cell().text());
     }
 
+    /** The tower had three blocks left that nobody got to, and its last 31 items stayed in their boxes for them (live, January 1). */
+    @Test
+    void onAWideSiteFramesDoNotWaitForABlockFarOff() {
+        world.fill(Box.of(new Cell(-50, 64, -12), new Cell(50, 64, 18)), STONE);
+        cells.put(new Cell(-45, 65, 0), STONE);
+        for (int x = 41; x <= 45; x++) for (int y = 65; y <= 69; y++) for (int z = 0; z <= 4; z++) cells.put(new Cell(x, y, z), "minecraft:obsidian");
+        cells.forEach(world::set);
+        cells.put(new Cell(43, 67, 2), STONE); // nobody has a pickaxe that gets him there
+        world.set(new Cell(43, 67, 2), AIR);
+        put(frame(0, 66, 2, "north", CLOCK, 3));
+        put(stand(new Cell(3, 65, 0), 90, Map.of("head", HELMET, "feet", BOOTS)));
+        SimBuild b = new SimBuild(world, BuildRig.template(cells, data), BuildOptions.defaults(), List.of());
+        List<Cell> ropes = new ArrayList<>();
+        for (int x = -40; x <= 40; x += 4) for (int y = 65; y <= 67; y++) ropes.add(new Cell(x, y, 12));
+        for (Cell c : ropes) {
+            world.set(c, ReachWork.SCAFFOLD);
+            b.job.crew().board.restoreScaffold(c, ReachWork.SCAFFOLD, "b0");
+        }
+        b.add("b0", new Cell(-6, 65, -2), Map.of(FRAME, 1, CLOCK, 1, Fixture.STAND, 1, HELMET, 1, BOOTS, 1, STONE, 1));
+        b.start();
+        b.run(j -> ropes.stream().noneMatch(c -> world.state(c).contains("scaffolding")), 4000);
+        for (Fixture f : all) assertEquals(List.of(f), world.hung(f.cell()), f.cell().text());
+    }
+
     @Test
     void everythingHangsAndStandsWithWhatBelongsInIt() {
         room();
