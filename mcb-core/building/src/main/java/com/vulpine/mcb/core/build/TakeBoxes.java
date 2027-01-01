@@ -38,6 +38,7 @@ final class TakeBoxes implements Task {
     private Action action;
     private long had;
     private int waited;
+    private long now;
     private int taken;
     private Status status = Status.RUNNING;
     private String reason = "";
@@ -50,6 +51,7 @@ final class TakeBoxes implements Task {
 
     @Override
     public Status tick(long tick) {
+        now = tick;
         while (status == Status.RUNNING) {
             Cell box = left.peek();
             if (box == null) {
@@ -115,6 +117,7 @@ final class TakeBoxes implements Task {
 
     private void next(Cell box, String why) {
         if (!why.isEmpty()) reason = why;
+        if (!why.isEmpty() && !why.equals("gone")) crew.haul.missed(box, now);
         crew.claims().release(ClaimKey.container(box), body.id());
         crew.errand(body.id(), null);
         left.poll();

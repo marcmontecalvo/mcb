@@ -171,12 +171,34 @@ final class Haul {
         return out;
     }
 
-    /** In the clean-up: the boxes inside the site that are still to come down, nearest first; empty when there are none or it has no slot. */
+    /** So long nobody goes again for a box that somebody did not get at, and so many slots stay free of boxes on the way down. */
+    private static final long NOT_AGAIN = 3_000;
+    private static final int OTHER_THINGS = 8;
+    private final Map<Cell, Long> notNow = new HashMap<>();
+
+    /** Somebody went for the box and did not get at it. */
+    void missed(Cell box, long tick) {
+        notNow.put(box, tick + NOT_AGAIN);
+    }
+
+    /**
+     * In the clean-up: the boxes inside the site that are still to come down, nearest first; empty when there are none or it has no slot. On a wide site
+     * half the crew at most goes for them: with all ten after the same few boxes nobody took a scaffold down (live tower, January 1).
+     */
     List<Cell> left(Body body, long tick) {
-        if (crew.phase() != Phase.CLEANUP || body.inventory().freeSlots() == 0 || tick < again.getOrDefault(body.id(), 0L)) return List.of();
+        int free = body.inventory().freeSlots();
+        if (crew.phase() != Phase.CLEANUP || free == 0 || tick < again.getOrDefault(body.id(), 0L)) return List.of();
+        if (crew.wide() && (free <= OTHER_THINGS || !carries(body) && crew.members().values().stream().filter(b -> !b.id().equals(body.id()) && carries(b)).count() >= (crew.members().size() + 1) / 2)) return List.of();
         return crew.ledger().containerCells().stream()
-            .filter(c -> crew.board.template().bounds().contains(c) && crew.board.scaffolds().containsKey(c) && box(c) && !crew.claims().heldByOther(ClaimKey.container(c), body.id(), tick))
+            .filter(c -> crew.board.template().bounds().contains(c) && crew.board.scaffolds().containsKey(c) && box(c) && tick >= notNow.getOrDefault(c, 0L)
+                && !crew.claims().heldByOther(ClaimKey.container(c), body.id(), tick))
             .min(Comparator.comparingLong(body.pose().cell()::distanceSquared).thenComparing(c -> c)).stream().toList();
+    }
+
+    /** It has boxes of the crew on its back, or goes for one. */
+    private boolean carries(Body body) {
+        Cell to = crew.errand(body.id());
+        return crew.hasBoxes(body) || to != null && box(to);
     }
 
     /**

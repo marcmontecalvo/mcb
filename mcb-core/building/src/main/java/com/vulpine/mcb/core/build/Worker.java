@@ -630,6 +630,9 @@ final class Worker implements Route {
             }
             case FREE -> { }
         }
+        // the boxes of a site that is done come down together: one at a time each was a way of 300 blocks there and back
+        List<Cell> down = midCell ? List.of() : crew.haul.left(body, tick);
+        if (!down.isEmpty() && (crew.wide() || !crew.hasBoxes(body))) return takeBoxes(down, tick);
         // what it was handed in boxes is set down first: until then nobody has any of it
         // up in the building not by one that is shut in: on a ledge outside the wall it looked for a way to a spot inside and nothing else
         if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick) && !(crew.haul.up() && wayOut.marooned(body.pose().cell()))) {
@@ -641,8 +644,6 @@ final class Worker implements Route {
             stats.state = "unpacking";
             return WorkerStats.Use.FETCH;
         }
-        List<Cell> down = midCell ? List.of() : crew.haul.left(body, tick);
-        if (!down.isEmpty()) return takeBoxes(down, tick);
         // somebody brings an animal in: whoever shut the gates meanwhile would shut it out
         if (!midCell && crew.herd.busy()) {
             stats.state = "idle";
