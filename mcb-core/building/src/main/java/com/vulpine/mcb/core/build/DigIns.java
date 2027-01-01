@@ -57,6 +57,10 @@ final class DigIns {
         if (others(self, target, APART)) return null;
         Set<Cell> stands = stands(t);
         stands.retainAll(open(target, stands));
+        if (stands.isEmpty() && t.kind() == BuildTask.Kind.PLACE) {
+            stands = within(target);
+            stands.retainAll(open(target, stands));
+        }
         tried.merge(target, 1, Integer::sum);
         return go(self, target, stands.isEmpty() ? beside(t) : stands, tick);
     }
@@ -120,6 +124,22 @@ final class DigIns {
         for (Cell feet : new Box(c.offset(-5, -6, -5), c.offset(5, 4, 5))) {
             if (open(feet) && open(feet.offset(0, 1, 0)) && !feet.equals(c) && !feet.offset(0, 1, 0).equals(c)
                 && crew.reach().check(feet, t) == null) out.add(feet);
+        }
+        return out;
+    }
+
+    /**
+     * Where a block lies between others on all sides, inside a floor or a wall three thick: in the place of the two beside it, which are dug out on the
+     * way in. The last block of the tower's walls were such ones, and no opening of a block or two showed them (live, December 31).
+     */
+    private Set<Cell> within(Cell target) {
+        Set<Cell> out = new TreeSet<>();
+        for (int down = 0; down <= 1; down++) {
+            for (int[] d : Openings.FACES) {
+                if (d[1] != 0) continue;
+                Cell feet = target.offset(d[0], -down, d[2]);
+                if (passable(feet) && passable(feet.offset(0, 1, 0)) && !open(feet.offset(0, -1, 0))) out.add(feet);
+            }
         }
         return out;
     }

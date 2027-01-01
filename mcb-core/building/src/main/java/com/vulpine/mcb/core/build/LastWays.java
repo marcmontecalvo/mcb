@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,6 +20,8 @@ import java.util.Set;
 final class LastWays {
     /** With no more than this left of the details the scaffolds nobody needs begin to come down. */
     static final int LAST_FEW = 8;
+    /** The same on a wide site, doors and all: the tower's last dozen blocks and 37 doors kept 12,000 scaffolds standing for hours (live, December 31). */
+    static final int LAST_OF_MANY = 100;
 
     private final Crew crew;
     private Set<Cell> work = Set.of();
@@ -31,7 +34,7 @@ final class LastWays {
 
     /** The roots of what nobody needs for {@code left}; none while it is not known how the crew gets there. */
     List<Cell> spare(Collection<Cell> left, Set<Cell> held) {
-        if (left.isEmpty() || left.size() > LAST_FEW || crew.board.scaffolds().isEmpty()) return List.of();
+        if (left.isEmpty() || left.size() > (crew.wide() ? LAST_OF_MANY : LAST_FEW) || crew.board.scaffolds().isEmpty()) return List.of();
         if (!holds(left)) find(left);
         if (ways == null) return List.of();
         Set<Cell> used = new HashSet<>(ways.keySet());
@@ -56,10 +59,18 @@ final class LastWays {
             from = out;
         }
         if (from == null) return;
-        crew.siteWalks.renew();
+        if (crew.wide()) crew.siteWalks.soon();
+        else crew.siteWalks.renew();
         Set<Cell> to = new HashSet<>(work);
         for (var c : crew.ledger().containers()) if (BuildBoard.box(crew.board.template()).near(c.cell(), Supplies.HERE)) to.add(c.cell());
-        for (Cell c : to) {
+        if (crew.wide()) {
+            // what nobody gets to yet keeps the scaffolds round it, and the others come down meanwhile
+            Map<Cell, List<Cell>> boxes = new HashMap<>();
+            for (Cell c : to) boxes.computeIfAbsent(box(c, 0, 0, 0), k -> new ArrayList<>()).add(c);
+            Set<Cell> there = crew.siteWalks.routes(from.getLast(), s -> nearOne(boxes, s));
+            if (there == null) return;
+            all.addAll(there);
+        } else for (Cell c : to) {
             Set<Cell> there = crew.siteWalks.routes(from.getLast(), s -> CleanupTasks.near(s, c));
             if (there == null || there.isEmpty() && work.contains(c)) return; // nobody gets there yet: it may take any of them
             all.addAll(there);
@@ -71,5 +82,17 @@ final class LastWays {
             found.put(under, crew.board.world().state(under));
         }
         ways = found;
+    }
+
+    private static Cell box(Cell c, int dx, int dy, int dz) {
+        int side = CleanupTasks.CLEAR;
+        return new Cell(Math.floorDiv(c.x(), side) + dx, Math.floorDiv(c.y(), side) + dy, Math.floorDiv(c.z(), side) + dz);
+    }
+
+    private static boolean nearOne(Map<Cell, List<Cell>> boxes, Cell s) {
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+            for (Cell c : boxes.getOrDefault(box(s, x, y, z), List.of())) if (CleanupTasks.near(s, c)) return true;
+        }
+        return false;
     }
 }

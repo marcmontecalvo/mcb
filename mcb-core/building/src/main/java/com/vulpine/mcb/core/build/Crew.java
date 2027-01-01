@@ -905,6 +905,13 @@ final class Crew {
                 .filter(c -> !board.scaffolds().containsKey(c)).toList(), held));
             for (BuildTask t : pool.tasks()) spare.remove(t.cell());
             pool = TaskSource.with(pool, spare);
+        } else if (phase == Phase.STRUCTURE && wide()) {
+            Set<Cell> all = new HashSet<>();
+            plan.places().forEach(c -> all.add(c.cell()));
+            plan.pours().forEach(c -> all.add(c.cell()));
+            plan.tends().forEach(c -> all.add(c.cell()));
+            plan.uses().forEach(c -> all.add(c.cell()));
+            pool = TaskSource.with(pool, lastWays.spare(all, held));
         }
         // the column beside a floating cell is in the pool only while no tower is to come, and so are the details: counted as they
         // come and go, they would call back the towers nobody could put up, which take them out of the pool again, and so on for ever
