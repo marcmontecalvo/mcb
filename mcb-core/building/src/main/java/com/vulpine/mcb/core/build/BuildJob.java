@@ -697,6 +697,12 @@ public final class BuildJob implements Job {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
         }
+        if (standsStill(plan, now, tick)) {
+            ctx.hub().emit(id, "job_clean_up_first", Map.of("left", plan.places().stream().limit(40).map(c -> c.cell().text()).toList(), "tick", tick));
+            abandon();
+            idleTicks = 0;
+            return;
+        }
         Map<String, Integer> want = wanted(plan);
         // a body out gathering what the house no longer lacks (the chests were refilled meanwhile) is called back
         for (Worker w : workers.values()) w.recall(want);
@@ -775,6 +781,26 @@ public final class BuildJob implements Job {
         crew.deferrals.raise();
         idleTicks = 0;
         return true;
+    }
+
+    /** So long a wide site waits for its last blocks with nothing more of it getting done. */
+    private static final int STANDSTILL = 4_000;
+    /** The most of the build that was ever done, and since when it is no more. */
+    private int furthest = Integer.MIN_VALUE;
+    private long furthestAt;
+
+    /**
+     * A few blocks are left and for a long while none of them went in: the scaffolds come down first, then these are tried once more ({@link #goOn}), and
+     * what still does not go in is named at the end. Each of the tower's last blocks had kept all its scaffolds standing in turn (live, January 1).
+     */
+    private boolean standsStill(Plan plan, Phase now, long tick) {
+        int done = crew.board.count(Verdict.OK) - plan.fills().size();
+        if (done > furthest || abandoned) {
+            furthest = Math.max(furthest, done);
+            furthestAt = tick;
+        }
+        return crew.wide() && !abandoned && (now == Phase.STRUCTURE || now == Phase.DETAILS) && crew.options.until() == null && tick - furthestAt >= STANDSTILL
+            && plan.places().size() <= LastWays.LAST_OF_MANY && !crew.board.scaffolds().isEmpty() && crew.board.count(Verdict.UNKNOWN) == 0;
     }
 
     /** The blocks that stood when the job last went on after it had given up. */

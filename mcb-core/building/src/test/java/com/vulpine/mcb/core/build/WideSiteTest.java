@@ -2019,6 +2019,36 @@ class WideSiteTest {
         assertFalse(breaks.contains(over), breaks.toString());
     }
 
+    /**
+     * One block that does not go in holds the clean-up up no longer than a while: a shaft's wall, two armor stands and a light each kept 3,400 scaffolds of
+     * the tower standing (live, January 1). Then the scaffolds come down, the block is tried once more, and the job ends with it named.
+     */
+    @Test
+    void theCleanUpDoesNotWaitForOneBlockForEver() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x < 20; x++) cells.put(new Cell(x, 65, 3), STONE);
+        Cell never = new Cell(20, 65, 3);
+        cells.forEach(w::set);
+        cells.put(never, STONE);
+        cells.put(new Cell(21, 65, 3), "minecraft:diamond_block"); // and this one nobody has
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(17, 65, 6), Map.of(STONE, 1_000));
+        List<Cell> scaffolds = new ArrayList<>();
+        for (int y = 65; y < 72; y++) scaffolds.add(new Cell(22, y, 4)); // beside it, so it is kept for the work there
+        for (Cell c : scaffolds) {
+            b.job.crew().board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", 0);
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        b.start();
+        for (int i = 0; i < 9_000 && b.job.status() == JobStatus.RUNNING; i++) {
+            b.run(1);
+            if (i % 10 == 0 && w.state(never).equals(STONE)) w.set(never, "minecraft:air"); // it does not hold
+        }
+        for (Cell c : scaffolds) assertEquals("minecraft:air", w.state(c), c.text() + " " + b.job.snapshot());
+        assertEquals(JobStatus.FAILED, b.job.status(), "and it ends, with what is missing");
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {
