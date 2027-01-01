@@ -806,6 +806,10 @@ final class Crew {
         if (reserved != null && !boxesStale && ctx.ledger().containersVersion() == boxesVersion) return;
         boxesStale = false;
         Set<Cell> boxes = ctx.ledger().containerCells();
+        if (!haul.closedIn().isEmpty()) {
+            boxes = new HashSet<>(boxes);
+            boxes.removeAll(haul.closedIn());
+        }
         Set<Cell> lids = new TreeSet<>();
         for (Cell box : boxes) lids.add(box.offset(0, 1, 0));
         boxesVersion = ctx.ledger().containersVersion(); // after the read: settling it may drop a broken one
@@ -937,6 +941,11 @@ final class Crew {
         return work;
     }
 
+    /** Ground that was dug away on a walk and that something has to stand on: the rest of it waits for the clean-up. */
+    private List<BuildTask> groundToFill(Map<String, Integer> stock) {
+        return restores.due(stock, board.template()).tasks().stream().filter(t -> stoodOnBySomethingMissing(t.cell())).toList();
+    }
+
     /** What is drawn on the cell needs something under it, and is not there. */
     private boolean stoodOnBySomethingMissing(Cell ground) {
         Cell on = ground.offset(0, 1, 0);
@@ -1057,8 +1066,8 @@ final class Crew {
             restoreNeed = due.need();
         } else if (phase != Phase.SITE && wide()) {
             Map<String, Integer> need = new HashMap<>();
-            for (BuildTask t : restores.due(stock, board.template()).tasks()) {
-                if (deferred.contains(t.cell()) || !stoodOnBySomethingMissing(t.cell())) continue;
+            for (BuildTask t : groundToFill(stock)) {
+                if (deferred.contains(t.cell())) continue;
                 planned.add(t);
                 need.merge(t.item(), 1, Integer::sum);
             }
@@ -1504,6 +1513,7 @@ final class Crew {
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
         }
+        if (wide() && phase != Phase.CLEANUP) for (BuildTask t : groundToFill(stock())) if (deferrals.stanceless(t.cell(), tick)) out.add(t);
         return out;
     }
 

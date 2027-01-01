@@ -144,8 +144,8 @@ final class ScaffoldMoves {
         }
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
         if (crew.wide()) lost.removeIf(t -> !comesFor(crew, self, look.feet, t.cell()));
-        // a job that gave the house up raises only what takes its own temporary blocks down
-        if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
+        // a job that gave the house up raises only what takes its own temporary blocks down; on a wide site it closes the walls as well that it opened for that
+        if (crew.abandoned() && !crew.wide()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
         lost.sort(Comparator.comparingLong((BuildTask t) -> crew.wide() ? crew.scaffolding.lookedAt(t.cell()) : 0)
             .thenComparingDouble(t -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
         Scout.Move out = look.marooned || crew.abandoned() ? null : crew.ledges.make(self, look.feet, lost, inv, within, tick);
@@ -176,7 +176,12 @@ final class ScaffoldMoves {
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, begins(look, t), tick)) return new Scout.Planned(); // none of those came
         if (!early && !look.marooned && forTheProp(look, inv)) return new Scout.Planned();
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
-        if (early || look.marooned || crew.abandoned()) return null; // an opening is a block put back: not for a house given up
+        if (early || look.marooned) return null;
+        // an opening is a block put back: not for a house given up, but the scaffolds of a wide site come down before its last blocks are tried again
+        if (crew.abandoned()) {
+            if (!crew.wide() || crew.fallen.scaffoldsRound(look.feet, tick)) return null;
+            return pane(look, inv, within) ? new Scout.Planned() : digIn(look, inv, lost, prop, Double.MAX_VALUE);
+        }
         if (crew.phase() == Phase.SITE) {
             for (BuildTask t : lost) {
                 Scout.Dig in = crew.scaffolding.served(t.cell()) ? null : crew.digIns.make(self, look.feet, t, tick);
@@ -293,11 +298,11 @@ final class ScaffoldMoves {
         return made;
     }
 
-    /** On a wide site nobody comes from another floor to put up a tower for a cell while a teammate is a floor nearer to its height. */
+    /** On a wide site nobody comes from another floor to put up a tower for a cell while a teammate is a floor nearer to its height, and is not busy with the boxes. */
     static boolean comesFor(Crew crew, String self, Cell feet, Cell cell) {
         int off = Math.abs(feet.y() - cell.y()) - Trips.FLOOR;
         return off <= 0 || crew.members().entrySet().stream()
-            .noneMatch(m -> !m.getKey().equals(self) && Math.abs(m.getValue().pose().cell().y() - cell.y()) < off);
+            .noneMatch(m -> !m.getKey().equals(self) && Math.abs(m.getValue().pose().cell().y() - cell.y()) < off && !(crew.phase() == Phase.CLEANUP && crew.haul.carries(m.getValue())));
     }
 
     /** The cells a plan for {@code t} may begin with: any, or for a body that is shut in those it reaches from in there. */

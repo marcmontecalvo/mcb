@@ -15,6 +15,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 /**
  * Takes shulker boxes of the crew along with all that is in them: breaks each and picks it up where it falls. One that
@@ -34,6 +35,11 @@ final class TakeBoxes implements Task {
     private final Crew crew;
     private final Body body;
     private final Deque<Cell> left;
+    /** The ends of the legs of the way to the next box that are still before it; null until they are asked for. */
+    private Deque<Cell> legs;
+    private BiFunction<Cell, Cell, List<Cell>> ways;
+    /** So near to the end of a leg the next one begins. */
+    private static final double PASSING = 1.5;
     private Step step = Step.GO;
     private Action action;
     private long had;
@@ -47,6 +53,14 @@ final class TakeBoxes implements Task {
         this.crew = crew;
         this.body = body;
         this.left = new ArrayDeque<>(boxes);
+        BoxWays known = crew.wide() ? new BoxWays(crew) : null;
+        this.ways = (from, box) -> known == null ? List.of() : known.legs(from, box);
+    }
+
+    /** For tests: to a box it is led by these. */
+    TakeBoxes by(BiFunction<Cell, Cell, List<Cell>> legs) {
+        ways = legs;
+        return this;
     }
 
     @Override
@@ -63,8 +77,9 @@ final class TakeBoxes implements Task {
                 continue;
             }
             crew.errand(body.id(), step == Step.GO ? box : null);
+            if (step == Step.GO && legs == null) legs = new ArrayDeque<>(ways.apply(body.pose().cell(), box));
             if (action == null) action = switch (step) {
-                case GO -> body.goTo(Goal.reachToBreak(box), crew.walkRules(tick).withPurpose(WalkPurpose.CHEST));
+                case GO -> body.goTo(legs.isEmpty() ? Goal.reachToBreak(box) : Goal.near(legs.getFirst(), PASSING, 1), crew.walkRules(tick).withPurpose(WalkPurpose.CHEST));
                 case BREAK -> {
                     had = boxes();
                     crew.board.expect(box, BlockState.AIR, body.id(), tick);
@@ -80,6 +95,13 @@ final class TakeBoxes implements Task {
             }
             if (action.status() == Action.Status.RUNNING) break;
             Action done = action;
+            if (step == Step.GO && !legs.isEmpty()) {
+                action = null;
+                if (done.status() == Action.Status.DONE) legs.removeFirst();
+                else if (done.reason().equals("busy") || Action.hindered(done.reason())) break;
+                else legs.clear(); // from here on it looks for the way by itself
+                continue;
+            }
             if (done.status() == Action.Status.DONE || step == Step.BREAK && !stands(box)) {
                 if (step == Step.PICK) {
                     // an item hops aside as it falls: it goes after it, and stays until it has it
@@ -121,6 +143,7 @@ final class TakeBoxes implements Task {
         crew.claims().release(ClaimKey.container(box), body.id());
         crew.errand(body.id(), null);
         left.poll();
+        legs = null;
         action = null;
         waited = 0;
         step = Step.GO;

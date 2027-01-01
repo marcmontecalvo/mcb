@@ -147,6 +147,11 @@ final class CarriedInBench {
         Map<String, String> was = new HashMap<>();
         Map<String, Map<String, Integer>> bags = new HashMap<>();
         Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
+        if (Boolean.getBoolean("bench.placed")) b.sim.onNavigation((id, e) -> { // the walks that put up more than a few blocks
+            String detail = String.valueOf(e.fields().get("detail"));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("placed=(\\d+)").matcher(detail);
+            if (e.name().equals("walk_finished") && m.find() && Integer.parseInt(m.group(1)) > 9) System.out.println("PLACED " + id + " " + b.job.stats().get(id).task + " " + e.fields());
+        });
         if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
         String digs = System.getProperty("bench.dig", ""); // b9:83,250,28 : that body digs in for the block there, and nobody does anything else
         if (!digs.isEmpty()) {
@@ -205,6 +210,19 @@ final class CarriedInBench {
             if (!told.contains("")) for (var e : b.sim.hub().events(heard[0])) {
                 heard[0] = Math.max(heard[0], e.seq());
                 if (told.contains(e.type())) System.out.println("EV " + t + " " + e.type() + " " + e.data());
+            }
+            String[] legs = System.getProperty("bench.legs", "").split(":"); // tick:x,y,z:x,y,z the way the crew knows from one to the other
+            if (legs.length == 3 && Long.parseLong(legs[0]) == t) {
+                Cell one = Cell.parse(legs[1]), other = Cell.parse(legs[2]);
+                System.out.println("LEGS " + new BoxWays(b.job.crew()).legs(one, other) + " out from it " + b.job.crew().waysOut.from(other.offset(1, 0, 0), Map.of())
+                    + " known " + b.job.crew().siteWalks.known(other.offset(1, 0, 0)));
+                StringBuilder floors = new StringBuilder();
+                for (int y = 60; y < 325; y++) floors.append(y).append(':').append(b.job.crew().siteWalks.level(y).size()).append(' ');
+                System.out.println("LEGS floors " + floors);
+                for (Cell box : b.job.crew().ledger().containerCells()) {
+                    List<Cell> way = new BoxWays(b.job.crew()).legs(one, box);
+                    System.out.println("LEGS box " + box.text() + " " + way.size() + " stands " + b.job.crew().reach().world().standable(box.offset(1, 0, 0)));
+                }
             }
             if (t % 1000 != 0) continue;
             Map<String, Object> now = b.job.snapshot();

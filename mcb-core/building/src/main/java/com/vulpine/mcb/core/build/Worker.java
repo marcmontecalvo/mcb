@@ -761,7 +761,9 @@ final class Worker implements Route {
             kept.put(Fallen.ITEM, body.inventory().count(Fallen.ITEM));
             rules = rules.withReserved(kept);
         }
-        pickUp = new PickUp(body, source, drop, rules);
+        Cell feet = body.pose().cell();
+        boolean far = crew.wide() && feet.distanceSquared(drop.cell()) > FAR_OFF * FAR_OFF;
+        pickUp = new PickUp(body, source, drop, rules, far ? new BoxWays(crew).legs(feet, drop.cell()) : List.of());
         stats.state = "picking_up";
         pickUp.tick(tick);
         return WorkerStats.Use.WALK;
@@ -929,6 +931,8 @@ final class Worker implements Route {
     /** It has dug in, and until then does what it came for before it picks up what it took out on the way. */
     private long digsUntil;
     private static final int FIRST = 20;
+    /** What lies further off than this is gone for by the way the crew knows. */
+    private static final int FAR_OFF = 16;
     /** The way in it has been brought to the beginning of. */
     private BreakOuts.Hold broughtTo;
 

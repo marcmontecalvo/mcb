@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.item.TerrainBlocks;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -256,7 +257,15 @@ final class DigIns {
 
     /** Nothing in the way, or something that may come out. */
     private boolean passable(Cell c) {
-        return open(c) || crew.board.template().cells().get(c) != null && (crew.board.verdict(c) != Verdict.OK || crew.openings.removable(c));
+        if (open(c)) return true;
+        if (crew.board.template().cells().get(c) == null) return natural(c);
+        return crew.board.verdict(c) != Verdict.OK || crew.openings.removable(c);
+    }
+
+    /** Ground that is nobody's: the walk digs through it, and it is filled in again ({@link Restores}). */
+    private boolean natural(Cell c) {
+        String s = crew.board.world().state(c);
+        return s != null && !crew.board.scaffolds().containsKey(c) && !crew.ownedByOther(c) && TerrainBlocks.BREAKABLE.contains(States.parse(s).name());
     }
 
     /** A body stays there: on a block, in water, or on something it climbs. */
