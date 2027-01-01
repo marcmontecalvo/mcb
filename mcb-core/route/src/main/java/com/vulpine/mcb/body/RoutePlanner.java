@@ -889,9 +889,12 @@ public final class RoutePlanner {
         boolean line = digAware() && fieldFlat(start);
         State end = new State(start, 0);
         double left = left(end, line), from = left;
+        // the estimate goes by the place alone, and a place is among the states once for each way its blocks could be by then
+        var estimates = new HashMap<Node, Double>();
         for (var s : costs.keySet()) {
-            if (!breathableNode(s.node)) continue;
-            double there = left(s, line);
+            // the terrain only adds to the straight line, which is priced at once: it took a server nine seconds for each walk that failed (January 1)
+            if (remaining(s.node) > left && goalAt(s.node) == null || !breathableNode(s.node)) continue;
+            double there = estimates.computeIfAbsent(s.node, n -> left(s, line));
             int c = Double.compare(there, left);
             if (c == 0) c = Double.compare(costs.get(s), costs.get(end));
             if (c == 0) c = Integer.compare(s.node.x, end.node.x);
@@ -2044,18 +2047,31 @@ public final class RoutePlanner {
         return lineEstimate(node, to.x(), to.y(), to.z(), WALK * GoalSet.octile(Math.abs(node.x - to.x()), Math.abs(node.z - to.z())) + to.price());
     }
     private double lineEstimate(Node node, int gx, double gy, int gz, double walk) {
-        double cheapest = edits.breakCosts.values().stream().mapToDouble(Double::doubleValue).min().orElse(0);
+        if (Double.isNaN(cheapestBreak)) cheapestBreak = edits.breakCosts.values().stream().mapToDouble(Double::doubleValue).min().orElse(0);
         double dx = gx - node.x, dy = gy - node.y, dz = gz - node.z;
         int n = (int) Math.ceil(Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))));
         int solid = 0;
         for (int i = 1; i <= n; i++) {
             // Inside a region's radius the goal may already be met: nothing past its edge needs breaking.
             if (region() && Math.hypot(dx, dz) * (n - i) / n < radius) break;
-            var c = baseCell((int) Math.floor(node.x + .5 + dx * i / n), (int) Math.floor(node.y + dy * i / n),
-                    (int) Math.floor(node.z + .5 + dz * i / n));
-            if (fullDry(c) && edits.breakCosts.containsKey(c.get("block"))) solid++;
+            if (breakable((int) Math.floor(node.x + .5 + dx * i / n), (int) Math.floor(node.y + dy * i / n),
+                    (int) Math.floor(node.z + .5 + dz * i / n))) solid++;
         }
-        return walk + solid * cheapest;
+        return walk + solid * cheapestBreak;
+    }
+    /** What the cheapest block takes to break; NaN until it is asked. */
+    private double cheapestBreak = Double.NaN;
+    /** Whether a known whole block that can be broken stands there, 1 or 0: the lines of a search go through the same cells again and again. */
+    private final CellNumbers breakables = new CellNumbers();
+    private boolean breakable(int x, int y, int z) {
+        long k = key(x, y, z);
+        double known = breakables.get(k);
+        if (Double.isNaN(known)) {
+            var c = baseCell(x, y, z);
+            known = fullDry(c) && edits.breakCosts.containsKey(c.get("block")) ? 1 : 0;
+            breakables.put(k, known);
+        }
+        return known == 1;
     }
     private static boolean foliage(Map<String, Object> c) {
         String b = String.valueOf(c.getOrDefault("block", ""));

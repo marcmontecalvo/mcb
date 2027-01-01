@@ -937,6 +937,16 @@ final class Crew {
         return work;
     }
 
+    /** What is drawn on the cell needs something under it, and is not there. */
+    private boolean stoodOnBySomethingMissing(Cell ground) {
+        Cell on = ground.offset(0, 1, 0);
+        String drawn = board.template().cells().get(on);
+        if (drawn == null || board.verdict(on) != Verdict.PLACE) return false;
+        BlockState s = States.parse(drawn);
+        String kind = States.supportKind(s, board.facts());
+        return board.facts().of(s.name()).gravity() || kind != null && ground.equals(States.supportCell(kind, s, on));
+    }
+
     Work work(long tick) {
         workAt = tick;
         if (phase == Phase.SITE) {
@@ -1045,6 +1055,14 @@ final class Crew {
             Restores.Due due = restores.due(stock, board.template());
             for (BuildTask t : due.tasks()) if (!deferred.contains(t.cell())) planned.add(t);
             restoreNeed = due.need();
+        } else if (phase != Phase.SITE && wide()) {
+            Map<String, Integer> need = new HashMap<>();
+            for (BuildTask t : restores.due(stock, board.template()).tasks()) {
+                if (deferred.contains(t.cell()) || !stoodOnBySomethingMissing(t.cell())) continue;
+                planned.add(t);
+                need.merge(t.item(), 1, Integer::sum);
+            }
+            restoreNeed = need;
         }
         if (!planned.isEmpty()) {
             List<BuildTask> all = new ArrayList<>(pool.tasks());

@@ -161,9 +161,15 @@ final class WayIn {
             && crew.siteWalks.walk(body.pose().cell(), c) != Batch.NEVER;
     }
 
+    /** Dust of the drawing: it pops off with the block under it, and is laid again once that is back. */
+    private boolean dust(Cell c) {
+        return crew.board.index(c) >= 0 && "minecraft:redstone_wire".equals(States.parse(crew.board.world().state(c)).name())
+            && crew.stock().getOrDefault("minecraft:redstone", 0) > 0;
+    }
+
     /** With the blocks out a walk leads in, and back out if it has to. */
     private Found walked(At a, Cell stand, boolean andBack) {
-        if (!BreakOut.holdsNothing(crew, List.copyOf(a.out()))) return null;
+        if (!BreakOut.holdsNothing(crew, List.copyOf(a.out()), this::dust)) return null;
         Map<Cell, String> air = new LinkedHashMap<>();
         for (Cell c : a.out()) air.put(c, BlockState.AIR);
         List<Cell> in = walk(a.cell(), stand, air);
