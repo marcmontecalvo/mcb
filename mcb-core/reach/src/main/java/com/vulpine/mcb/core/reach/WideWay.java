@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The way of an animal that is wider than a block (a horse, a camel): only where two blocks side by side are free. */
+/**
+ * The way of an animal that is led: through no gate or door that is shut, and one that is wider than a block (a horse, a camel) only where two blocks side
+ * by side are free.
+ */
 public final class WideWay {
     private static final int[] LEVELS = {0, 1, -1};
     /** How many cells are looked at before there is said to be no way. */
@@ -28,7 +31,7 @@ public final class WideWay {
     }
 
     /** The shortest way on foot, the start left out; empty when there is none, or when it starts at the goal. */
-    public static List<Cell> path(ReachWorld world, Cell from, Set<Cell> to) {
+    public static List<Cell> path(ReachWorld world, Cell from, Set<Cell> to, boolean wide) {
         Map<Cell, Cell> before = new HashMap<>();
         ArrayDeque<Cell> open = new ArrayDeque<>(List.of(from));
         before.put(from, from);
@@ -39,7 +42,7 @@ public final class WideWay {
                 if (!f.horizontal()) continue;
                 for (int dy : LEVELS) {
                     Cell n = f.step(c).offset(0, dy, 0);
-                    if (before.containsKey(n) || !world.standable(n) || !roomy(world, n)) continue;
+                    if (before.containsKey(n) || !world.standable(n) || wide && !roomy(world, n)) continue;
                     before.put(n, c);
                     open.add(n);
                 }

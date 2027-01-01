@@ -761,7 +761,9 @@ final class Worker implements Route {
             kept.put(Fallen.ITEM, body.inventory().count(Fallen.ITEM));
             rules = rules.withReserved(kept);
         }
-        pickUp = new PickUp(body, source, drop, rules);
+        Cell feet = body.pose().cell();
+        boolean far = crew.wide() && feet.distanceSquared(drop.cell()) > FAR_OFF * FAR_OFF;
+        pickUp = new PickUp(body, source, drop, rules, far ? new BoxWays(crew).legs(feet, drop.cell()) : List.of());
         stats.state = "picking_up";
         pickUp.tick(tick);
         return WorkerStats.Use.WALK;
@@ -929,6 +931,8 @@ final class Worker implements Route {
     /** It has dug in, and until then does what it came for before it picks up what it took out on the way. */
     private long digsUntil;
     private static final int FIRST = 20;
+    /** What lies further off than this is gone for by the way the crew knows. */
+    private static final int FAR_OFF = 16;
     /** The way in it has been brought to the beginning of. */
     private BreakOuts.Hold broughtTo;
 
@@ -991,6 +995,8 @@ final class Worker implements Route {
             Optional<BuildTask> it = open.stream().filter(t -> t.cell().equals(wanted) && LocalOrder.affordable(t, body.inventory())
                 && crew.reach().check(body.pose(), t) == null).findFirst();
             if (it.isPresent()) return edit(it.get(), tick);
+            BuildTask hides = inItsWay(open, wanted);
+            if (hides != null) return edit(hides, tick);
             if (dugFor != null) { // set free only now, the next plan has it
                 stats.state = "working";
                 stats.task = "look at what it dug in for";
@@ -1017,6 +1023,21 @@ final class Worker implements Route {
         Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
+    }
+
+    /**
+     * The scaffolding it stands in, when that is what hides the click for the cell it came in for: its upper plate lies before the eyes of who looks
+     * down past his feet. The bot stood in it, looked, and went away again, a dozen times (live base, January 1).
+     */
+    private BuildTask inItsWay(List<BuildTask> open, Cell wanted) {
+        Cell feet = body.pose().cell();
+        for (Cell c : List.of(feet, feet.offset(0, 1, 0))) {
+            if (!crew.board.scaffolds().containsKey(c)) continue;
+            WorkReach without = crew.reach().with(Map.of(c, BlockState.AIR));
+            if (!without.world().standable(feet)) continue; // it is what it stands on
+            if (open.stream().anyMatch(t -> t.cell().equals(wanted) && LocalOrder.affordable(t, body.inventory()) && without.check(body.pose(), t) == null)) return Openings.breaking(c);
+        }
+        return null;
     }
 
     /**
@@ -1069,6 +1090,13 @@ final class Worker implements Route {
             // there is work left for it (a job does not end with a body in a pocket it can leave)
             ShutIn.Step step = shutIn.stuck(marooned, move, tick);
             if (step != null) return follow(step, assignment, feet, generation, hitAvoids, tick, again);
+            if (move instanceof Scout.Idle) {
+                for (Cell mouth : crew.breakOuts.mouth(id, feet)) {
+                    if (toStand(mouth, tick) != WorkerStats.Use.WALK) continue; // a teammate stands there
+                    crew.breakOuts.sent(id, feet);
+                    return WorkerStats.Use.WALK;
+                }
+            }
         }
         switch (move) {
             case Scout.Walk w -> {
@@ -1354,7 +1382,11 @@ final class Worker implements Route {
     /** To where its way in begins it goes as to any stand, by the way the crew knows: from the other end of a site no search of its own gets there. */
     private WorkerStats.Use toItsWayIn(BreakOuts.Hold in, long tick) {
         broughtTo = in;
-        Cell feet = body.pose().cell(), from = in.in.getFirst();
+        return toStand(in.in.getFirst(), tick);
+    }
+
+    private WorkerStats.Use toStand(Cell from, long tick) {
+        Cell feet = body.pose().cell();
         return walk(new Scout.Walk(Zones.zoneOf(crew.board.template(), from), new WorkReach.Spot(from, Math.sqrt(feet.distanceSquared(from)), List.of()), List.of()), tick);
     }
 

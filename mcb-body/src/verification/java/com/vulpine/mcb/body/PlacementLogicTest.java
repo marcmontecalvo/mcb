@@ -75,6 +75,7 @@ public final class PlacementLogicTest {
                 && PlacementLogic.sneaks(single).length == 1, "a single chest stays single");
 
         check(PlacementLogic.HIT_OFFSETS.length == 19 && PlacementLogic.HIT_OFFSETS[0][0] == 0, "hit grid");
+        check(PlacementLogic.offsets(true).length == 19 && PlacementLogic.offsets(false).length == 23, "and the rim of what does not fill its cell");
         for (String face : new String[] {"up", "down", "north", "south", "east", "west"}) {
             double[] centre = PlacementLogic.facePoint(face, 0, 0);
             double[] quarter = PlacementLogic.facePoint(face, 0.25, -0.25);

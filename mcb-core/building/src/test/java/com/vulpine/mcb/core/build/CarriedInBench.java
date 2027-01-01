@@ -147,6 +147,11 @@ final class CarriedInBench {
         Map<String, String> was = new HashMap<>();
         Map<String, Map<String, Integer>> bags = new HashMap<>();
         Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
+        if (Boolean.getBoolean("bench.placed")) b.sim.onNavigation((id, e) -> { // the walks that put up more than a few blocks
+            String detail = String.valueOf(e.fields().get("detail"));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("placed=(\\d+)").matcher(detail);
+            if (e.name().equals("walk_finished") && m.find() && Integer.parseInt(m.group(1)) > 9) System.out.println("PLACED " + id + " " + b.job.stats().get(id).task + " " + e.fields());
+        });
         if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
         String digs = System.getProperty("bench.dig", ""); // b9:83,250,28 : that body digs in for the block there, and nobody does anything else
         if (!digs.isEmpty()) {
@@ -206,6 +211,19 @@ final class CarriedInBench {
                 heard[0] = Math.max(heard[0], e.seq());
                 if (told.contains(e.type())) System.out.println("EV " + t + " " + e.type() + " " + e.data());
             }
+            String[] legs = System.getProperty("bench.legs", "").split(":"); // tick:x,y,z:x,y,z the way the crew knows from one to the other
+            if (legs.length == 3 && Long.parseLong(legs[0]) == t) {
+                Cell one = Cell.parse(legs[1]), other = Cell.parse(legs[2]);
+                System.out.println("LEGS " + new BoxWays(b.job.crew()).legs(one, other) + " out from it " + b.job.crew().waysOut.from(other.offset(1, 0, 0), Map.of())
+                    + " known " + b.job.crew().siteWalks.known(other.offset(1, 0, 0)));
+                StringBuilder floors = new StringBuilder();
+                for (int y = 60; y < 325; y++) floors.append(y).append(':').append(b.job.crew().siteWalks.level(y).size()).append(' ');
+                System.out.println("LEGS floors " + floors);
+                for (Cell box : b.job.crew().ledger().containerCells()) {
+                    List<Cell> way = new BoxWays(b.job.crew()).legs(one, box);
+                    System.out.println("LEGS box " + box.text() + " " + way.size() + " stands " + b.job.crew().reach().world().standable(box.offset(1, 0, 0)));
+                }
+            }
             if (t % 1000 != 0) continue;
             Map<String, Object> now = b.job.snapshot();
             int broken = b.job.stats().values().stream().mapToInt(st -> st.broken).sum(); // ground is dug out long before a block goes in
@@ -259,6 +277,11 @@ final class CarriedInBench {
         var place = b.job.crew().whole().place(target);
         BuildTask t = new BuildTask(BuildTask.Kind.PLACE, target, place.state(), null, Map.of(), null, false, 0, false, true, false, false);
         Scout.Dig dig = b.job.crew().digIns.make(id, body.feet(), t, 0);
+        for (String one : System.getProperty("bench.walks", "").split(";")) if (!one.isEmpty()) { // from where the body is, and whether it is outside there
+            Cell c = Cell.parse(one);
+            System.out.println("DIG walk " + one + " " + b.job.crew().siteWalks.walk(body.feet(), c) + " stands " + b.job.crew().reach().world().standable(c) + " out " + (b.job.crew().waysOut.from(c, Map.of()) != null)
+                + " comes out " + WayIn.comesOut(b.job.crew(), body, c, 0) + " state " + b.job.crew().board.world().state(c));
+        }
         System.out.println("DIG " + (dig == null ? null : dig.goal()));
         Crew crew = b.job.crew();
         BreakOuts.Hold in = crew.breakOuts.of(id);
@@ -300,11 +323,21 @@ final class CarriedInBench {
         for (Cell feet : new Box(target.offset(-5, -7, -5), target.offset(5, 5, 5))) {
             String no = crew.reach().check(feet, t);
             why.merge(String.valueOf(no), 1, Integer::sum);
+            Cell over = feet.offset(0, 1, 0);
+            String once = no == null ? no : crew.reach().with(Map.of(feet, com.vulpine.mcb.core.world.BlockState.AIR, over, com.vulpine.mcb.core.world.BlockState.AIR)).check(feet, t);
+            if (no != null && once == null) System.out.println("LOOK    with its two cells open from " + feet.text() + " in " + crew.board.world().state(feet) + " head in " + crew.board.world().state(over)
+                + " over " + crew.board.world().state(feet.offset(0, -1, 0)) + ", now " + no);
             if (no != null) continue;
             System.out.println("LOOK    from " + feet.text() + " in " + crew.board.world().state(feet) + " over " + crew.board.world().state(feet.offset(0, -1, 0))
                 + " stands " + crew.reach().world().standable(feet) + " walk " + crew.siteWalks.walk(new Cell(40, FLOOR, -14), feet));
         }
         System.out.println("LOOK    " + why);
+        for (int[] d : new int[][] {{1, 0, 0}, {1, -1, 0}, {1, 1, 0}, {2, 0, 0}}) {
+            Cell feet = target.offset(d[0], d[1], d[2]), over = feet.offset(0, 1, 0);
+            String air = com.vulpine.mcb.core.world.BlockState.AIR;
+            System.out.println("LOOK    beside " + feet.text() + " " + crew.board.world().state(feet) + " scaffold " + crew.board.scaffolds().get(feet) + " now " + crew.reach().check(feet, t) + " in air "
+                + crew.reach().with(Map.of(feet, air, over, air)).check(feet, t));
+        }
         List<Cell> up = Scaffolder.cells(crew, t, crew.reach(), crew.board.world(), new Cell(40, FLOOR, -14), any -> true, b.job.now());
         System.out.println("LOOK    tower " + up.stream().map(Cell::text).toList());
         for (int y = target.y() + 2; y >= FLOOR - 1; y--) {

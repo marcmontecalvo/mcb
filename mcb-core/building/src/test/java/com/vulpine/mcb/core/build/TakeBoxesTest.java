@@ -40,6 +40,22 @@ class TakeBoxesTest {
         return ((Goal.Near) body.calls().getLast().args().getFirst()).centre();
     }
 
+    /** Up a tower it goes by the way the crew knows: by a search of its own a bot took 4,500 ticks and built 223 scaffolds on the way (live, January 1). */
+    @Test
+    void itGoesToABoxFarOffByTheKnownWay() {
+        Cell stairs = new Cell(3, 65, 5), landing = new Cell(8, 65, 5);
+        take = start().by((from, box) -> List.of(stairs, landing));
+        long tick = 0;
+        take.tick(++tick);
+        assertEquals(stairs, heads());
+        body.last().done("there");
+        take.tick(++tick);
+        assertEquals(landing, heads());
+        body.last().fail("unreachable", ""); // from here on it looks for itself
+        take.tick(++tick);
+        assertEquals(Goal.reachToBreak(AT), body.calls().getLast().args().getFirst());
+    }
+
     @Test
     void itGoesToWhereTheBoxHasFallenAndStaysUntilItHasIt() {
         take = start();

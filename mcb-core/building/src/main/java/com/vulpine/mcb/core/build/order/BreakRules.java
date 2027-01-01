@@ -94,9 +94,21 @@ final class BreakRules {
         return new Breaks(out, blockers);
     }
 
-    /** Something beside it or under it is still to go in, and may be to be put against it: a rod under its lantern. */
+    /** Something beside it or under it is still to go in, and has nothing else to be put against: a rod under its lantern. */
     private static boolean holdsOn(BuildBoard board, Cell p) {
-        for (int[] v : NEIGHBOURS) if (v[1] <= 0 && board.verdict(p.offset(v[0], v[1], v[2])) == Verdict.PLACE) return true;
+        for (int[] v : NEIGHBOURS) {
+            Cell n = p.offset(v[0], v[1], v[2]);
+            if (v[1] <= 0 && board.verdict(n) == Verdict.PLACE && !heldElsewhere(board, n, p)) return true;
+        }
+        return false;
+    }
+
+    private static boolean heldElsewhere(BuildBoard board, Cell n, Cell scaffold) {
+        for (int[] v : NEIGHBOURS) {
+            Cell by = n.offset(v[0], v[1], v[2]);
+            String state = board.world().state(by);
+            if (!by.equals(scaffold) && !States.isScaffolding(state) && States.isSolid(state, board.facts())) return true;
+        }
         return false;
     }
 

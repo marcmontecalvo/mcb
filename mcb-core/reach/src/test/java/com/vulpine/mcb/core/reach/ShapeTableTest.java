@@ -325,7 +325,8 @@ class ShapeTableTest {
         both("minecraft:player_head[rotation=0]", px(4, 0, 4, 12, 8, 12));
         ghost("minecraft:sweet_berry_bush[age=0]", px(3, 0, 3, 13, 8, 13));
         ghost("minecraft:sweet_berry_bush[age=3]", px(1, 0, 1, 15, 16, 15));
-        ghost("minecraft:tripwire[attached=false,disarmed=false,east=false,north=false,powered=false,south=false,west=false]", px(0, 1, 0, 16, 2.5, 16));
+        ghost("minecraft:tripwire[attached=false,disarmed=false,east=false,north=false,powered=false,south=false,west=false]", px(0, 0, 0, 16, 8, 16));
+        ghost("minecraft:tripwire[attached=true,disarmed=false,east=false,north=false,powered=false,south=false,west=false]", px(0, 1, 0, 16, 2.5, 16));
         both("minecraft:bamboo[age=0,leaves=none,stage=0]", px(6.5, 0, 6.5, 9.5, 16, 9.5));
     }
 

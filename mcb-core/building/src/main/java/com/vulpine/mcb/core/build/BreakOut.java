@@ -176,8 +176,10 @@ final class BreakOut {
         // a positive list: containers, stations, spawners, beds and doors are not on it
         // a carpet makes the block under it a hair too high to step up on, and lies there again as soon as it is put back
         boolean carpet = name.endsWith("_carpet") && !name.equals("minecraft:moss_carpet");
-        if (!(carpet || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
-        if (!carpet && States.supportKind(s, facts) != null || facts.of(name).gravity()) return false;
+        if (!(carpet || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_concrete_powder") || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
+        if (!carpet && States.supportKind(s, facts) != null) return false;
+        // what falls lies there again when it is put back, as long as there is something under it
+        if (facts.of(name).gravity() && !States.isSolid(world.state(c.offset(0, -1, 0)), facts)) return false;
         String above = world.state(c.offset(0, 1, 0));
         if (above == null || States.isScaffolding(above) || facts.of(States.parse(above).name()).gravity()) return false;
         for (int[] d : FACES) {

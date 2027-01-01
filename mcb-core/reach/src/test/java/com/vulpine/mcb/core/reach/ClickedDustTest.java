@@ -12,6 +12,7 @@ class ClickedDustTest {
     void aBlockGoesOnDustAsOnASign() {
         assertTrue(ClickRules.ghostHolds("minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]"));
         assertTrue(ClickRules.ghostHolds("minecraft:oak_sign[rotation=0]"));
+        assertTrue(ClickRules.ghostHolds("minecraft:tripwire[attached=false,disarmed=false,east=true,north=false,powered=false,south=false,west=true]"));
         assertFalse(ClickRules.ghostHolds("minecraft:redstone_torch[lit=true]"));
         assertFalse(ClickRules.isDust(null));
     }

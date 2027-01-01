@@ -892,7 +892,7 @@ public final class RoutePlanner {
         // the estimate goes by the place alone, and a place is among the states once for each way its blocks could be by then
         var estimates = new HashMap<Node, Double>();
         for (var s : costs.keySet()) {
-            // the terrain only adds to the straight line, which is priced at once: it took a server nine seconds for each walk that failed (January 1)
+            // the terrain only adds to the straight line, which is priced at once: one walk that failed took 21 seconds (base in the simulator, January 1)
             if (remaining(s.node) > left && goalAt(s.node) == null || !breathableNode(s.node)) continue;
             double there = estimates.computeIfAbsent(s.node, n -> left(s, line));
             int c = Double.compare(there, left);

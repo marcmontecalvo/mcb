@@ -203,12 +203,27 @@ final class Haul {
         if (crew.wide() && (free <= OTHER_THINGS || !carries(body) && crew.members().values().stream().filter(b -> !b.id().equals(body.id()) && carries(b)).count() >= (crew.members().size() + 1) / 2)) return List.of();
         return crew.ledger().containerCells().stream()
             .filter(c -> crew.board.template().bounds().contains(c) && crew.board.scaffolds().containsKey(c) && box(c) && tick >= notNow.getOrDefault(c, 0L)
-                && !crew.claims().heldByOther(ClaimKey.container(c), body.id(), tick))
+                && !crew.claims().heldByOther(ClaimKey.container(c), body.id(), tick) && (!crew.wide() || led(body, c)))
             .min(Comparator.comparingLong(body.pose().cell()::distanceSquared).thenComparing(c -> c)).stream().toList();
     }
 
+    /** Boxes in the clean-up that no walk leads to: they come out as any other block that is left over. */
+    private final Set<Cell> closedIn = new HashSet<>();
+
+    Set<Cell> closedIn() {
+        return closedIn;
+    }
+
+    private boolean led(Body body, Cell box) {
+        // once closed in it stays that: through the wall that is opened for it there is a way for as long as somebody is at work there
+        if (closedIn.contains(box)) return false;
+        if (new BoxWays(crew).leads(body.pose().cell(), box)) return true;
+        closedIn.add(box);
+        return false;
+    }
+
     /** It has boxes of the crew on its back, or goes for one. */
-    private boolean carries(Body body) {
+    boolean carries(Body body) {
         Cell to = crew.errand(body.id());
         return crew.hasBoxes(body) || to != null && box(to);
     }

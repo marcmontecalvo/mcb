@@ -989,6 +989,118 @@ class WideSiteTest {
     }
 
     /**
+     * In that clean-up a scaffold in a room that is closed comes down too: a player opens the wall and closes it again. Ten bots stood by while 290 pieces
+     * waited in closed rooms of the tower (live, January 1).
+     */
+    @Test
+    void theCleanUpOpensAWallToAScaffoldInAClosedRoom() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -1; x < 6; x++) for (int y = 65; y < 71; y++) for (int z = -1; z < 6; z++) cells.put(new Cell(x, y, z), STONE); // walls two thick
+        for (int x = 1; x < 4; x++) for (int y = 66; y < 69; y++) for (int z = 1; z < 4; z++) cells.remove(new Cell(x, y, z));
+        cells.forEach(w::set);
+        cells.put(new Cell(12, 65, 3), "minecraft:diamond_block"); // nobody has one
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-6, 65, i), Map.of(STONE, 32, "minecraft:dirt", 8, "minecraft:iron_pickaxe", 1));
+        Cell scaffold = new Cell(2, 66, 2);
+        b.job.crew().board.expectScaffold(scaffold, ReachWork.SCAFFOLD, "b0", 0);
+        w.set(scaffold, ReachWork.SCAFFOLD);
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING || "minecraft:air".equals(w.state(scaffold)), 16_000);
+        b.run(120); // it goes back out by the way it came, and the wall is closed from the inside outwards
+        cells.forEach((c, state) -> { if (state.equals(STONE)) assertEquals(state, w.state(c), c.text() + " " + b.sim.tick()); });
+        b.run(j -> j.status() != JobStatus.RUNNING, 16_000);
+        assertEquals("minecraft:air", w.state(scaffold), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> { if (state.equals(STONE)) assertEquals(state, w.state(c), c.text() + " " + b.sim.tick() + " " + b.job.snapshot()); });
+        assertTrue(b.sim.bodies().stream().allMatch(x -> new Egress(b.job.crew()).out(x.feet())), "and nobody is left inside");
+    }
+
+    /**
+     * A box in a closed room is no errand: no walk leads there, and half the crew climbed after four such boxes for an hour (live tower, January 1). It comes out
+     * as any other block that is left over, through a wall that is opened for it.
+     */
+    @Test
+    void aBoxInAClosedRoomIsDugOutAndNotWalkedAfter() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -1; x < 6; x++) for (int y = 65; y < 71; y++) for (int z = -1; z < 6; z++) cells.put(new Cell(x, y, z), STONE);
+        for (int x = 1; x < 4; x++) for (int y = 66; y < 69; y++) for (int z = 1; z < 4; z++) cells.put(new Cell(x, y, z), "minecraft:air");
+        cells.forEach(w::set);
+        cells.put(new Cell(12, 65, 3), "minecraft:diamond_block"); // nobody has one: the scaffolds come down first
+        Cell box = new Cell(2, 66, 2);
+        w.putContainer(box, "minecraft:shulker_box[facing=up]", Map.of(STONE, 64));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        b.rig.ledger.scope(c -> true);
+        b.add("b0", new Cell(-6, 65, 0), Map.of(STONE, 32, "minecraft:dirt", 8, "minecraft:iron_pickaxe", 1));
+        b.job.crew().board.restoreScaffold(box, "minecraft:shulker_box[facing=up]", "b0");
+        b.job.crew().ledger().stock().observe(box, Map.of(STONE, 64), 0, "b0");
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING || j.crew().phase() == Phase.CLEANUP, 3_000);
+        assertEquals(List.of(), b.job.crew().haul.left(b.sim.body("b0"), b.sim.tick()), "no errand");
+        b.run(j -> j.status() != JobStatus.RUNNING, 9_000);
+        assertEquals("minecraft:air", w.state(box), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> { if (!state.contains("diamond")) assertEquals(state, w.state(c), c.text()); });
+    }
+
+    /**
+     * The same under a row of repeaters that is walled in and has a roof with dust on it: to the hole in the ground one digs through the ground beside it, as a
+     * player does, and to the last repeater through the wall.
+     */
+    @Test
+    void theGroundUnderWalledInRepeatersIsDugInTo() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int z = -1; z <= 6; z++) for (int x = -2; x <= 2; x++) {
+            boolean wall = z == -1 || z == 6 || x != 0;
+            cells.put(new Cell(x, 65, z), wall ? STONE : "minecraft:repeater[delay=1,facing=west,locked=false,powered=false]");
+            cells.put(new Cell(x, 66, z), STONE);
+            cells.put(new Cell(x, 67, z), "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]");
+        }
+        cells.forEach(w::set);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-8, 65, 2), Map.of(STONE, 32, "minecraft:repeater", 3, "minecraft:dirt", 16, "minecraft:iron_pickaxe", 1, "minecraft:scaffolding", 32, "minecraft:redstone", 16));
+        Map<Cell, String> dug = new LinkedHashMap<>();
+        for (int z = 2; z <= 3; z++) {
+            dug.put(new Cell(0, 64, z), w.state(new Cell(0, 64, z)));
+            w.set(new Cell(0, 65, z), "minecraft:air");
+        }
+        b.start();
+        while (b.job.crew().phase() == Phase.SITE) b.run(1);
+        dug.keySet().forEach(c -> w.set(c, "minecraft:air"));
+        b.job.crew().restores.restore(dug);
+        b.run(j -> j.status() != JobStatus.RUNNING, 16_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()));
+    }
+
+    /**
+     * The only place to set a dropper from that is to face up is a niche with a scaffold in it, and out of the scaffold the click does not show. The bot stood in
+     * it, looked, and went away again, a dozen times (live base, January 1). A player breaks the scaffold he stands in first.
+     */
+    @Test
+    void whoStandsInAScaffoldTakesItOutWhenTheWorkNeedsIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell dropper = new Cell(0, 66, 0), niche = new Cell(1, 66, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y <= 69; y++) {
+            boolean open = z == 0 && (x == 1 || x == 2) && (y == 66 || y == 67);
+            if (!open && !new Cell(x, y, z).equals(dropper)) cells.put(new Cell(x, y, z), OBSIDIAN);
+        }
+        cells.put(new Cell(0, 65, 0), "minecraft:air");
+        for (int z : new int[] {-1, 1}) cells.put(new Cell(0, 66, z), "minecraft:hopper[enabled=true,facing=south]");
+        cells.forEach(w::set);
+        cells.put(dropper, "minecraft:dropper[facing=up,triggered=false]");
+        cells.put(new Cell(8, 65, 8), "minecraft:gold_block"); // nobody has one: the scaffolds stay up meanwhile
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", niche, Map.of("minecraft:dropper", 1, STONE, 8, "minecraft:scaffolding", 16, "minecraft:iron_pickaxe", 1));
+        b.job.crew().board.expectScaffold(niche, ReachWork.SCAFFOLD, "b0", 0);
+        w.set(niche, ReachWork.SCAFFOLD);
+        b.start();
+        b.run(j -> w.state(dropper).contains("dropper") || j.crew().phase() == Phase.DETAILS, 300); // the details take the scaffolding out anyway
+        assertTrue(w.state(dropper).startsWith("minecraft:dropper[facing=up"), w.state(dropper) + " " + b.job.snapshot());
+    }
+
+    /**
      * The ground is shared out by what can go in now. The live tower had 1,200 blocks of a platform to lay on one side and thousands that wait on
      * the other: the platform was one bot's, and nine went about for single blocks (December 30).
      */
@@ -2090,6 +2202,29 @@ class WideSiteTest {
     }
 
     /**
+     * The same beside a part that is still to go in, which might have been put against the scaffold: it has the floor to go on, and does not hold it up
+     * (six pistons over a cobblestone generator, live base, January 1).
+     */
+    @Test
+    void aScaffoldBesideAPartThatHasTheFloorToGoOnComesOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 65, z), STONE);
+        Cell part = new Cell(16, 66, 1);
+        cells.put(part, "minecraft:comparator[facing=south,mode=compare,powered=false]");
+        cells.put(part.offset(1, 0, 0), "minecraft:diamond_block"); // nobody has one
+        cells.forEach((c, state) -> { if (c.y() == 65) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 65, -4), Map.of(STONE, 8, "minecraft:comparator", 1));
+        b.start();
+        b.run(2);
+        b.job.crew().board.expectScaffold(part, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+        w.set(part, ReachWork.SCAFFOLD);
+        b.run(j -> w.state(part).startsWith("minecraft:comparator") || j.crew().phase() == Phase.DETAILS, 1_500); // then all of them come out
+        assertTrue(w.state(part).startsWith("minecraft:comparator"), w.state(part) + " " + b.job.snapshot());
+    }
+
+    /**
      * The last hoppers of a sorter lie behind a gap one block and a half high, on half slabs: who takes the block over that out stands on the slab and puts
      * them against the comparators (live base, January 1).
      */
@@ -2248,6 +2383,35 @@ class WideSiteTest {
         for (Cell c : boxes) assertFalse(w.state(c).contains("shulker"), c.text());
         assertTrue(most >= 2, "one carries several: " + most);
         assertTrue(carriers.size() <= 2, "and half of them have other work: " + carriers);
+    }
+
+    /**
+     * In a hole two deep with a rail on its floor, round it powder: nothing goes up under his own feet there, and five of ten bots sat in it one in the other
+     * (live base, January 1). Powder on firm ground is taken out and put back like any block.
+     */
+    @Test
+    void aBodyOnARailInAHoleStepsOutThroughThePowderBesideIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hole = new Cell(0, 65, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            cells.put(new Cell(x, 65, z), OBSIDIAN);
+            cells.put(new Cell(x, 66, z), "minecraft:green_concrete_powder");
+        }
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) if (Math.max(Math.abs(x), Math.abs(z)) == 3) cells.put(new Cell(x, 65, z), STONE); // a step up to it
+        cells.put(hole, "minecraft:powered_rail[powered=false,shape=east_west,waterlogged=false]");
+        cells.remove(hole.offset(0, 1, 0));
+        cells.forEach(w::set);
+        cells.put(hole.offset(0, 1, 0), "minecraft:observer[facing=up,powered=false]"); // nobody has one
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", hole, Map.of(STONE, 16, "minecraft:iron_pickaxe", 1, "minecraft:iron_shovel", 1));
+        java.util.BitSet all = new java.util.BitSet();
+        all.set(0, cells.size());
+        b.job.board().restoreLaid(all);
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING, 3_000);
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text());
+        cells.forEach((c, state) -> { if (!state.contains("observer")) assertEquals(state, w.state(c), c.text()); });
     }
 
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 
@@ -26,6 +27,18 @@ final class BoxWays implements SupplyLedger.Ways {
 
     @Override
     public List<Cell> legs(Cell from, Cell box) {
+        Cell stand = stand(box);
+        List<Cell> way = stand == null ? null : crew.siteWalks.way(from, stand);
+        return way == null || !WayLegs.round(from, stand, way) ? List.of() : WayLegs.cut(crew.reach(), way);
+    }
+
+    /** A walk leads to it, as far as the crew knows. One in a closed room has floor beside it and no way there. */
+    boolean leads(Cell from, Cell box) {
+        Cell stand = stand(box);
+        return stand != null && crew.siteWalks.walk(from, stand) != Batch.NEVER;
+    }
+
+    private Cell stand(Cell box) {
         Cell stand = null;
         long nearest = Long.MAX_VALUE;
         for (int dx = -BESIDE; dx <= BESIDE; dx++) for (int dz = -BESIDE; dz <= BESIDE; dz++) for (int dy = -1; dy <= 1; dy++) {
@@ -35,7 +48,6 @@ final class BoxWays implements SupplyLedger.Ways {
             stand = c;
             nearest = d;
         }
-        List<Cell> way = stand == null ? null : crew.siteWalks.way(from, stand);
-        return way == null || !WayLegs.round(from, stand, way) ? List.of() : WayLegs.cut(crew.reach(), way);
+        return stand;
     }
 }

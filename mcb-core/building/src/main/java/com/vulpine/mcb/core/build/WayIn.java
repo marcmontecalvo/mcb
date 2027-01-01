@@ -128,7 +128,7 @@ final class WayIn {
         if (crew.digIns.low(n)) room.set(0, n.offset(0, 2, 0)); // it stands on that, half a block higher
         if (dy != 0) room.add((dy > 0 ? a.cell() : n).offset(0, 2, 0));
         for (Cell c : room) {
-            if (out.contains(c) || open(c)) continue;
+            if (out.contains(c) || open(c) || crew.digIns.climbed(c)) continue;
             if (!within.test(c) || !comesOut.computeIfAbsent(c, k -> comesOut(crew, body, k, tick))) return null;
             out.add(c);
         }

@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * What an eye sees: the ray the game clips ({@code ClipContext.Block.OUTLINE, Fluid.NONE}) and
@@ -19,6 +20,12 @@ final class Sight {
         {0, 0.44}, {0.25, 0.44}, {-0.25, 0.44},
         // near the other edges: a face seen past a neighbour's rim shows only a strip at its far edge
         {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44}};
+    /**
+     * As well on a block that does not fill its cell, between the corners of the side edges: the near end of a hopper's rim is all that shows of it past
+     * the block over the cell (PlacementLogic.RIM_OFFSETS).
+     */
+    private static final double[][] RIM_OFFSETS = {{0.44, 0.25}, {-0.44, 0.25}, {0.44, -0.25}, {-0.44, -0.25}};
+    private static final double[][] OFFSETS = Stream.of(HIT_OFFSETS, RIM_OFFSETS).flatMap(Stream::of).toArray(double[][]::new);
 
     /** The ray enters this outline face of {@code cell} at {@code point}; {@code inside}: it starts inside the shape. */
     record Hit(Cell cell, Face face, Vec point, boolean inside) {}
@@ -145,15 +152,21 @@ final class Sight {
         throw new IllegalArgumentException("axis " + axis);
     }
 
+    /** Where on a face of a block with this outline it is aimed at. */
+    static double[][] offsets(List<Box3> outline) {
+        return outline.size() == 1 && outline.getFirst().equals(Box3.FULL) ? HIT_OFFSETS : OFFSETS;
+    }
+
     /**
      * The sample points on {@code face} of the block in {@code block}: the plane is the outline's own
      * extent on that axis (a chest top is at 0.875, not on the cube's plane; an empty outline uses the
-     * middle), spread by {@link #HIT_OFFSETS}.
+     * middle), spread by {@link #offsets}.
      */
     static List<Vec> facePoints(Cell block, Face face, List<Box3> outline) {
         double plane = plane(face, outline);
-        var out = new ArrayList<Vec>(HIT_OFFSETS.length);
-        for (double[] o : HIT_OFFSETS) out.add(facePoint(block, face, plane, o));
+        double[][] offsets = offsets(outline);
+        var out = new ArrayList<Vec>(offsets.length);
+        for (double[] o : offsets) out.add(facePoint(block, face, plane, o));
         return out;
     }
 

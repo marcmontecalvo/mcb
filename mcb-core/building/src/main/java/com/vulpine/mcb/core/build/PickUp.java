@@ -8,6 +8,9 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -27,7 +30,11 @@ final class PickUp implements Task {
     private Status status = Status.RUNNING;
     private String reason = "";
 
-    PickUp(Body body, Fallen fallen, Drop drop, WalkRules rules) {
+    /** The ends of the legs of the way there, one after the other: a drop far off is gone for by the way the crew knows. */
+    private final Deque<Cell> legs;
+
+    PickUp(Body body, Fallen fallen, Drop drop, WalkRules rules, List<Cell> legs) {
+        this.legs = new ArrayDeque<>(legs);
         this.body = body;
         this.fallen = fallen;
         this.drop = drop;
@@ -52,7 +59,14 @@ final class PickUp implements Task {
         if (walk == null) {
             Set<Cell> stands = fallen.stands(drop);
             if (stands.isEmpty()) return end(Status.DONE, ""); // the floor there has just been opened
-            walk = body.goTo(Goal.standOn(stands), rules);
+            walk = body.goTo(legs.isEmpty() ? Goal.standOn(stands) : Goal.near(legs.getFirst(), 1.5, 1), rules);
+        }
+        if (!legs.isEmpty() && walk.status().terminal()) {
+            if (walk.status() == Action.Status.FAILED && Action.hindered(walk.reason())) return end(Status.FAILED, walk.reason());
+            if (walk.status() == Action.Status.DONE) legs.removeFirst();
+            else legs.clear(); // from here on it looks for the way by itself
+            walk = null;
+            return status;
         }
         switch (walk.status()) {
             case RUNNING -> {
