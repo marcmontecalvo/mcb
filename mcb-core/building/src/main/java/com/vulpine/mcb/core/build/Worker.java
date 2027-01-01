@@ -1266,6 +1266,7 @@ final class Worker implements Route {
     }
 
     private WorkerStats.Use walk(Scout.Walk w, long tick) {
+        if (crew.wide() && crew.siteWalks.closed(body.pose().cell(), w.spot().stand())) return WorkerStats.Use.IDLE; // it chooses again by the new map
         ClaimTable claims = crew.claims();
         if (!claims.claim(ClaimKey.stand(w.spot().stand()), id, tick)) {
             idleShareDone = false;
