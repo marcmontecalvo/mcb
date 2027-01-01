@@ -12,6 +12,7 @@ New here? Read the [README](../README.md), then [STATUS.md](STATUS.md).
 | [DECISIONS.md](DECISIONS.md) | Why each choice was made |
 | [IMPLEMENTED.md](IMPLEMENTED.md) | Dated record of finished work, with runs and limits |
 | [RUN_EVIDENCE.md](RUN_EVIDENCE.md) | Runs cited by removed documents. Listing a run here keeps it from being pruned |
+| [BEST_RUNS.md](BEST_RUNS.md) | The fastest finished run of each kind, kept with full logs to compare new runs with |
 
 ## Architecture
 
