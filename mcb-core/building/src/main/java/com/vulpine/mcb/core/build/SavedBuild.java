@@ -89,12 +89,14 @@ final class SavedBuild {
         if (saved.get("animals") != null) crew.herd.stock().restore(CellLists.map(saved.get("animals"), "animals"));
         CellLists.cells(saved.get("furnaces"), "furnaces").forEach(crew.ledger().furnaces()::note);
         if (saved.get("boxes") != null) CellLists.cells(saved.get("boxes"), "boxes").forEach(crew.ledger()::addContainer);
-        // what is in them is known too: after each restart ten bots opened the base's 400 boxes again, for eight minutes (January 1)
+        // and what is in them, for a crew that no longer knows
         if (saved.get("stock") != null) for (Object o : CellLists.list(saved.get("stock"), "stock")) {
             Map<String, Object> m = CellLists.map(o, "stock");
             Map<String, Integer> items = new LinkedHashMap<>();
             CellLists.map(m.get("items"), "stock").forEach((item, n) -> items.put(item, CellLists.whole(n, "stock")));
-            crew.ledger().observe(CellLists.cells(m.get("cell"), "stock").getFirst(), items, 0, jobId);
+            Cell box = CellLists.cells(m.get("cell"), "stock").getFirst();
+            // the crew may remember it itself, and better
+            if (crew.ledger().container(box).filter(CrewStock.Container::known).isEmpty()) crew.ledger().observe(box, items, 0, jobId);
         }
         CellLists.cells(saved.get("crafting_table"), "crafting_table")
             .forEach(c -> crew.ledger().noteStation(Recipe.Station.CRAFTING_TABLE, c));

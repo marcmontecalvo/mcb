@@ -570,6 +570,25 @@ class WideSiteTest {
         assertNull(reach.check(hanging, cut), "the other column stands by itself now");
     }
 
+    /** And what the crew remembers from before the job went on is no older than that. */
+    @Test
+    void boxesSeenBeforeARestartStayReadOnAWideSite() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = ends();
+        cells.forEach(w::set);
+        cells.put(new Cell(0, 65, 8), "minecraft:bookshelf"); // nobody has it
+        Cell box = new Cell(-6, 65, -6);
+        w.putContainer(box, "minecraft:chest", Map.of("minecraft:bricks", 64));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        b.sim.step();
+        b.sim.step();
+        b.job.crew().ledger().stock().observe(box, Map.of("minecraft:bricks", 64), 0, "b0");
+        b.add("b0", new Cell(-4, 65, -4), Map.of());
+        b.start();
+        b.run(400);
+        assertEquals(0, b.job.crew().ledger().container(box).orElseThrow().seenTick(), "nobody opened it again");
+    }
+
     /** For six items nobody had the crew opened all 400 boxes of the base again every two minutes (live, January 1): whoever fills one tells it. */
     @Test
     void readBoxesStayReadOnAWideSite() {
