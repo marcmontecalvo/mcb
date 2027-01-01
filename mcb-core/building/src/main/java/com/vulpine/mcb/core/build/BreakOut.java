@@ -37,6 +37,8 @@ final class BreakOut {
     /** Blocks a body falls without harm. */
     private static final int FALL = 3;
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    /** As {@link #FACES}, and a block up beside it: the lid over the head, and the floor one steps out over. */
+    private static final int[][] AND_A_STEP = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0, 1, 1}, {0, 1, -1}};
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
     /** The blocks to take out, in the order they come out, and the cell outside that the way out comes to. */
@@ -102,7 +104,7 @@ final class BreakOut {
         if (one != null) return one;
         Set<List<Cell>> pairs = new LinkedHashSet<>();
         for (Cell first : near) {
-            for (int[] d : FACES) {
+            for (int[] d : deep ? AND_A_STEP : FACES) {
                 Cell second = first.offset(d[0], d[1], d[2]);
                 if (!second.equals(first) && breakable(crew, body, second, tick)) {
                     pairs.add(List.copyOf(new TreeSet<>(List.of(first, second))));

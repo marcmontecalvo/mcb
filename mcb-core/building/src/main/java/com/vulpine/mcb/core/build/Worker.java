@@ -949,7 +949,7 @@ final class Worker implements Route {
         if (more) open.removeIf(this::wayDown);
         ScaffoldPlans.Plan climb = crew.scaffolding.of(id);
         // first the way out, then the work: what it builds next could close over the place the way out needs
-        if (marooned && climb != null) open.removeIf(t -> !climb.cells().contains(t.cell()));
+        if (marooned && climb != null) open.removeIf(t -> !climb.cells().contains(t.cell()) || climb.out() && t.kind() == BuildTask.Kind.PLACE);
         List<BuildTask> own = open.stream().filter(t -> crew.supplies.mine(assignment, t, id)).toList();
         BuildTask here = local(work, own, feet, hitAvoids, tick);
         if (here == null) {

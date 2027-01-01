@@ -326,6 +326,13 @@ final class ShutIn {
             crew.breakOuts.start(body, pocket, found);
             return new Again();
         }
+        if (deep && body.inventory().count(ScaffoldPlans.ITEM) > 0) {
+            Cell lid = egress.lid(feet, c -> BreakOut.breakable(crew, body, c, tick) && crew.reach().check(body.pose(), Openings.breaking(c)) == null);
+            if (lid != null) {
+                crew.waysOut.mayClimb();
+                return new Edit(Openings.breaking(lid));
+            }
+        }
         Move spend = spend(egress, feet, pocket, tick);
         if (spend != null) return spend;
         if (!told) {

@@ -133,6 +133,11 @@ final class WaysOut {
         return !pockets().contains(feet) || tick >= noColumn.getOrDefault(feet, Long.MIN_VALUE);
     }
 
+    /** A block over somebody's head comes out: a column may lead out of where none did. */
+    void mayClimb() {
+        noColumn.clear();
+    }
+
     void noColumn(Cell feet, long tick) {
         noColumn.put(feet, tick + COLUMN_AGAIN);
     }

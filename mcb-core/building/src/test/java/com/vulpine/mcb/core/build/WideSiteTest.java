@@ -389,6 +389,22 @@ class WideSiteTest {
         assertSame(next, crew.whole(), "nothing has changed since");
     }
 
+    /** The lid of a hole comes out where a column leads out past it. Three bots put theirs on over their own heads (live tower, January 1). */
+    @Test
+    void theLidOfADeepHoleComesOutForAColumn() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++) for (int y = 65; y <= 70; y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int x = 40; x <= 41; x++) for (int y = 66; y <= 67; y++) w.set(new Cell(x, y, 40), "minecraft:air");
+        for (int y = 69; y <= 70; y++) w.set(new Cell(41, y, 40), "minecraft:air");
+        for (int y = 65; y <= 70; y++) w.set(new Cell(80, y, 40), ReachWork.SCAFFOLD);
+        Egress egress = new Egress(job(w, cells).crew());
+        assertEquals(List.of(), egress.climb(new Cell(40, 66, 40)));
+        assertEquals(new Cell(41, 68, 40), egress.lid(new Cell(40, 66, 40), c -> true));
+        assertNull(egress.lid(new Cell(40, 66, 40), c -> false));
+    }
+
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */
     @Test
     void aWayOfThreeBlocksIsDugWhereNoneOfTwoLeadsOut() {
