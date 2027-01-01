@@ -945,6 +945,50 @@ class WideSiteTest {
     }
 
     /**
+     * A bot dug away the ground that a repeater stands on, and ground is filled in again in the clean-up, which never came: the repeater waited for the ground,
+     * and the clean-up for the repeater, with 120 torches of a sorter behind it (live base, January 1).
+     */
+    @Test
+    void groundThatSomethingStandsOnIsFilledInBeforeTheCleanUp() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell repeater = new Cell(0, 65, 0), ground = new Cell(0, 64, 0), elsewhere = new Cell(5, 64, 5);
+        String dirt = w.state(ground);
+        cells.put(repeater, "minecraft:repeater[delay=1,facing=west,locked=false,powered=false]");
+        cells.forEach(w::set);
+        w.set(repeater, "minecraft:air");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, 0), Map.of(STONE, 32, "minecraft:repeater", 1, "minecraft:dirt", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        while (b.job.crew().phase() == Phase.SITE) b.run(1);
+        for (Cell c : List.of(ground, elsewhere)) w.set(c, "minecraft:air");
+        b.job.crew().restores.restore(Map.of(ground, dirt, elsewhere, dirt));
+        for (int i = 0; i < 40 && b.job.crew().phase() != Phase.CLEANUP && !w.state(repeater).startsWith("minecraft:repeater"); i++) b.run(10);
+        assertTrue(w.state(repeater).startsWith("minecraft:repeater"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(elsewhere), "that has time");
+    }
+
+    /** The only way in leads through stones with redstone dust on them: a player takes them out, the dust pops off, and he lays it again (live base, January 1). */
+    @Test
+    void aWayInMayLeadThroughBlocksWithDustOnThem() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -1; x < 6; x++) for (int y = 65; y < 70; y++) for (int z = -1; z < 6; z++) cells.put(new Cell(x, y, z), OBSIDIAN);
+        for (int x = 1; x < 4; x++) for (int y = 66; y < 69; y++) for (int z = 1; z < 4; z++) cells.remove(new Cell(x, y, z));
+        for (int x = -1; x < 1; x++) for (int y = 66; y < 68; y++) cells.put(new Cell(x, y, 2), STONE);
+        cells.put(new Cell(-1, 68, 2), "minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]");
+        cells.forEach(w::set);
+        Cell post = new Cell(2, 68, 3);
+        cells.put(post, LOG);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-6, 65, i), Map.of("minecraft:oak_log", 1, STONE, 8, "minecraft:redstone", 4, "minecraft:dirt", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()));
+    }
+
+    /**
      * The ground is shared out by what can go in now. The live tower had 1,200 blocks of a platform to lay on one side and thousands that wait on
      * the other: the platform was one bot's, and nine went about for single blocks (December 30).
      */

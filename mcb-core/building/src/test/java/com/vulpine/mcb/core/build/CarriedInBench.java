@@ -137,6 +137,10 @@ final class CarriedInBench {
             return;
         }
         b.start();
+        if (Boolean.getBoolean("bench.cleanup")) { // the clean-up at once, as after a long standstill
+            b.run(2);
+            giveUp(b.job);
+        }
         // a crew that goes on remembers its boxes: unread, ten bots took all loads on trust and went by other rules than live
         if (from != null) for (Cell c : boxes) b.job.crew().ledger().stock().observe(c, b.sim.world().container(c).orElseThrow().snapshot().counts(), 0, "b0");
         Set<String> traced = Set.of(System.getProperty("bench.trace", "").split(","));
@@ -240,6 +244,16 @@ final class CarriedInBench {
         System.out.println("WALK " + walk.status() + " " + walk.reason());
     }
 
+    private static void giveUp(BuildJob job) {
+        try {
+            var abandon = BuildJob.class.getDeclaredMethod("abandon");
+            abandon.setAccessible(true);
+            abandon.invoke(job);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static void dugIn(SimBuild b, String id, Cell target) {
         SimBody body = b.sim.body(id);
         var place = b.job.crew().whole().place(target);
@@ -317,6 +331,16 @@ final class CarriedInBench {
         List<BuildTask> riders = open.stream().filter(t -> t.reachOnly() && LocalOrder.layerOk(work, t)).toList();
         System.out.println("POOL " + work.pool().tasks().size() + " open " + open.size() + " layer " + layer.size() + " riders " + riders.size()
             + " zones with layer " + layer.stream().map(BuildTask::zone).distinct().count() + " zones left " + work.zones().size());
+        Map<String, Integer> standing = new TreeMap<>();
+        Set<Cell> offered = new java.util.HashSet<>();
+        for (BuildTask t : work.pool().tasks()) offered.add(t.cell());
+        for (Cell c : crew.board.scaffolds().keySet()) {
+            String why = offered.contains(c) ? crew.deferrals.deferred(c, now) ? "put off" : crew.scaffoldBusy(c, null) ? "offered, in use" : "offered"
+                : crew.heldScaffolds(now).contains(c) ? "held for a walk" : crew.waysOutLeft.kept().contains(c) ? "a way out that stays"
+                : crew.guarded().contains(c) ? "guarded" : crew.scaffoldBusy(c, null) ? "in use" : "not offered";
+            standing.merge(why, 1, Integer::sum);
+        }
+        System.out.println("POOL scaffolds " + standing);
         Map<Integer, Integer> heights = new TreeMap<>();
         layer.forEach(t -> heights.merge(t.cell().y(), 1, Integer::sum));
         System.out.println("POOL layer by height " + heights);

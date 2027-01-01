@@ -289,10 +289,11 @@ final class BreakOut {
 
     /** Nothing beside the blocks hangs on them. */
     private boolean holdsNothing(List<Cell> blocks) {
-        return holdsNothing(crew, blocks);
+        return holdsNothing(crew, blocks, c -> false);
     }
 
-    static boolean holdsNothing(Crew crew, List<Cell> blocks) {
+    /** But for what of it may come down with them. */
+    static boolean holdsNothing(Crew crew, List<Cell> blocks, Predicate<Cell> spared) {
         WorldView world = crew.board.world();
         BlockFacts facts = crew.board.facts();
         WorldView out = Openings.over(world, air(blocks));
@@ -300,7 +301,7 @@ final class BreakOut {
             for (int[] d : FACES) {
                 Cell n = c.offset(d[0], d[1], d[2]);
                 String state = world.state(n);
-                if (blocks.contains(n) || state == null || States.REPLACEABLE.contains(States.parse(state).name())) continue;
+                if (blocks.contains(n) || spared.test(n) || state == null || States.REPLACEABLE.contains(States.parse(state).name())) continue;
                 if (Gate.check(n, state, world, facts) == null && Gate.check(n, state, out, facts) != null) return false;
             }
         }
