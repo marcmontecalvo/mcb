@@ -68,6 +68,11 @@ final class Trails {
         byBody.computeIfAbsent(id, k -> new Trail()).step(feet);
     }
 
+    /** The way it came by is of no use to it any more. */
+    void forget(String id) {
+        byBody.remove(id);
+    }
+
     void keep(Collection<String> bodies) {
         byBody.keySet().retainAll(bodies);
     }

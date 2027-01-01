@@ -577,6 +577,8 @@ final class Crew {
      * could collapse the support from under that teammate.
      */
     boolean scaffoldBusy(Cell c, String self) {
+        // who has nothing to do just now still has to get down
+        if (wide() && members.keySet().stream().anyMatch(id -> !id.equals(self) && lastWays.needs(id, c))) return true;
         if (active.isEmpty()) return false;
         if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null
             && (leansOn(id, members.get(id).pose(), c) || phase != Phase.CLEANUP && board.scaffolds().containsKey(c) && trails.leads(id, c)));
@@ -739,6 +741,11 @@ final class Crew {
     Set<Cell> guarded() {
         refresh();
         return guarded;
+    }
+
+    /** On a wide site the last scaffolds come down after those who still need them ({@link LastWays}). */
+    boolean comingDown() {
+        return wide() && phase == Phase.CLEANUP && !board.scaffolds().isEmpty() && lastWays.changing();
     }
 
     /** What the template builds (not its air) and what the job must not edit. */
@@ -930,7 +937,9 @@ final class Crew {
         deferred.addAll(breakOuts.held());
         long generation = deferrals.generation();
         Cell pulse = pulses.holds(tick);
-        if (work != null && Objects.equals(workPulse, pulse) && workVersion == board.version() && workGeneration == deferrals.generation()
+        boolean waysOld = phase == Phase.CLEANUP && wide() && !board.scaffolds().isEmpty() && lastWays.old(tick);
+        if (waysOld) lastWays.look(tick);
+        if (work != null && !waysOld && Objects.equals(workPulse, pulse) && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workAbandoned == abandoned && workStock.equals(stock) && workPlans == scaffolding.version()
             && workWalkScaffolds == walkScaffoldsVersion && workTrees == felling.version()
             && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
@@ -1827,7 +1836,8 @@ final class Crew {
             .filter(c -> house.near(c, Supplies.HERE) && board.index(c) < 0 && !unreachable.contains(c))
             .min(Comparator.comparingLong((Cell c) -> outside(house, c)).thenComparing(Comparator.naturalOrder())).orElse(null);
         if (chest == null || flat(chest, feet) > MEETING_FAR) return null;
-        if (wide() && Trips.far(feet, chest)) return null; // from the floors of a tower nobody goes down to wait
+        // from the floors of a tower nobody goes down to wait, but for the last scaffolds to come down after him
+        if (wide() && phase != Phase.CLEANUP && Trips.far(feet, chest)) return null;
         if (flat(chest, feet) <= MEETING + 1 && Math.abs(chest.y() - feet.y()) <= 1) return null;
         Set<Cell> taken = taken(self, tick), wanted = wantedByOthers(self);
         List<Cell> stands = new ArrayList<>();

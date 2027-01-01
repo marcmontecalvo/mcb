@@ -34,6 +34,11 @@ final class LastWays {
      * went through was a reason to do it again. The tower's server ran at 15 ticks a second (live, January 1).
      */
     static final int EVERY = 400;
+    /** In the clean-up, where nothing else is left to do: each who has climbed down sets some more of them free. */
+    private static final int EVERY_LAST = 100;
+    /** Found the same so often, they are what stays. */
+    private static final int SAME = 3;
+    private int same;
 
     private final Crew crew;
     private Set<Cell> work = Set.of();
@@ -52,7 +57,8 @@ final class LastWays {
     /** The roots of what nobody needs for {@code left}; none while it is not known how the crew gets there. */
     List<Cell> spare(Collection<Cell> left, Set<Cell> held, long tick) {
         if (left.isEmpty() || left.size() > (crew.wide() ? LAST_OF_MANY : LAST_FEW) || crew.board.scaffolds().isEmpty()) return List.of();
-        boolean anew = !holds(left) && (!crew.wide() || tick - found >= EVERY);
+        // on a wide site also when nothing changed: who climbed down meanwhile needs his way no longer, and who went up another one does
+        boolean anew = crew.wide() ? old(tick) : !holds(left);
         if (anew) {
             found = tick;
             find(left);
@@ -101,6 +107,53 @@ final class LastWays {
         }
     }
 
+    /** The ways may be others by now. */
+    boolean old(long tick) {
+        return tick - found >= (crew.phase() == Phase.CLEANUP ? EVERY_LAST : EVERY);
+    }
+
+    /** In the clean-up of a wide site all scaffolds may go but for those a teammate needs to get down by: who needs which as of now. */
+    void look(long tick) {
+        if (!old(tick)) return;
+        found = tick;
+        Map<String, Set<Cell>> before = Map.copyOf(needed);
+        hangs = Cleanup.hangs(crew.board.world(), crew.board.scaffolds().keySet());
+        out();
+        same = needed.equals(before) ? same + 1 : 0;
+    }
+
+    /** The body gets out of the site by way of this piece, or that stands on it. */
+    boolean needs(String id, Cell c) {
+        return needed.getOrDefault(id, Set.of()).contains(c);
+    }
+
+    /** The ways out of all who have one, and by {@link #needed} what each of them stands on. */
+    private List<List<Cell>> out() {
+        List<List<Cell>> all = new ArrayList<>();
+        needed.clear();
+        for (var b : crew.members().values()) {
+            List<Cell> out = crew.waysOut.from(b.pose().cell(), Map.of());
+            if (out == null) continue; // it is in the air or shut in; what it stands on is busy (Crew.scaffoldBusy)
+            all.add(out);
+            if (!crew.wide()) continue;
+            Set<Cell> on = new HashSet<>();
+            for (Cell c : out) for (Cell s : List.of(c, c.offset(0, -1, 0))) {
+                if (hangs.containsKey(s)) holdUp(s, on);
+                else if (crew.board.scaffolds().containsKey(s)) on.add(s); // a block put down for a step
+            }
+            needed.put(b.id(), on);
+            if (on.isEmpty()) crew.trails.forget(b.id()); // from the ground it goes up another way
+        }
+        return all;
+    }
+
+    private final Map<String, Set<Cell>> needed = new HashMap<>();
+
+    /** More may come down yet, once those above have climbed down. */
+    boolean changing() {
+        return same < SAME;
+    }
+
     private boolean holds(Collection<Cell> left) {
         return ways != null && work.containsAll(left)
             && ways.entrySet().stream().allMatch(e -> e.getValue().equals(crew.board.world().state(e.getKey())));
@@ -111,9 +164,11 @@ final class LastWays {
         ways = null;
         Set<Cell> all = new HashSet<>();
         List<Cell> from = null;
-        for (var b : crew.members().values()) {
-            List<Cell> out = crew.waysOut.from(b.pose().cell(), Map.of());
-            if (out == null) continue; // it is in the air or shut in; what it stands on is busy (Crew.scaffoldBusy)
+        if (crew.wide()) {
+            looked = Set.copyOf(crew.board.scaffolds().keySet());
+            hangs = Cleanup.hangs(crew.board.world(), looked);
+        }
+        for (List<Cell> out : out()) {
             all.addAll(out);
             from = out;
         }
@@ -145,9 +200,6 @@ final class LastWays {
             found.put(under, crew.board.world().state(under));
         }
         ways = found;
-        if (!crew.wide()) return;
-        looked = Set.copyOf(crew.board.scaffolds().keySet());
-        hangs = Cleanup.hangs(crew.board.world(), looked);
     }
 
     /**

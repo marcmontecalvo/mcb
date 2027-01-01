@@ -785,7 +785,7 @@ public final class BuildJob implements Job {
      * another job, no body standing where a block goes, no tower still to go up, no chest being backed off from.
      */
     private boolean stuck(long tick) {
-        return idleTicks >= BLOCKED_TICKS && !crew.waits.any() && !crew.occupiedTarget(shutInBodies(), tick) && !crew.towerToCome(tick)
+        return idleTicks >= BLOCKED_TICKS && !crew.comingDown() && !crew.waits.any() && !crew.occupiedTarget(shutInBodies(), tick) && !crew.towerToCome(tick)
             && !crew.fallen.waiting(tick) && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && allLooked(tick);
     }
 

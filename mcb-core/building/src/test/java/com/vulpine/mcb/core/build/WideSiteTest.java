@@ -2001,6 +2001,40 @@ class WideSiteTest {
         assertNull(b.job.stats().get("b0").failed.get("no_effect"), "without a stroke in vain");
     }
 
+    /**
+     * A column in a shaft, indoors by the drawing, is the only way down for who works on the floor above. It was cleared away with all that stands
+     * indoors as the details began, and eight of the tower's ten bots sat up there for good (live, January 1). It comes down after them.
+     */
+    @Test
+    void theColumnInTheShaftStaysUntilEverybodyIsDown() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 18; x <= 22; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y < 85; y++) {
+            boolean wall = x == 18 || x == 22 || z == -2 || z == 2, door = x == 18 && z == 0 && y < 67;
+            cells.put(new Cell(x, y, z), wall && !door ? STONE : "minecraft:air");
+        }
+        List<Cell> column = new ArrayList<>();
+        for (int y = 65; y <= 85; y++) column.add(new Cell(19, y, -1));
+        for (int x = 14; x <= 26; x++) for (int z = -6; z <= 6; z++) cells.put(new Cell(x, 85, z), column.contains(new Cell(x, 85, z)) ? "minecraft:air" : STONE);
+        cells.forEach(w::set);
+        for (int x = 14; x <= 26; x++) for (int z : new int[] {-6, 6}) cells.put(new Cell(x, 86, z), "minecraft:torch");
+        Cell chest = new Cell(8, 65, -12);
+        w.putContainer(chest, "minecraft:chest", Map.of());
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(chest));
+        b.add("b0", new Cell(16, 86, -4), Map.of("minecraft:torch", 26));
+        b.add("b1", new Cell(10, 65, -4), Map.of());
+        for (Cell c : column) {
+            b.job.crew().board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", 0);
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(state), w.state(c), c.text()));
+        assertTrue(b.sim.body("b0").feet().y() < 70, "b0 at " + b.sim.body("b0").feet().text());
+        assertTrue(b.sim.body("b0").vitals().health() >= 20, "and climbed down");
+    }
+
     /** With a dozen blocks to go the tower's other bots stood by while 12,000 scaffolds waited to come down (live, December 31). */
     @Test
     void whoHasNothingToBuildTakesOutWhatIsInNobodysWay() {
