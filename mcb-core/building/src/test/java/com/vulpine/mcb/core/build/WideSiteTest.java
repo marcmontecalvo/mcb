@@ -2385,6 +2385,35 @@ class WideSiteTest {
         assertTrue(carriers.size() <= 2, "and half of them have other work: " + carriers);
     }
 
+    /**
+     * In a hole two deep with a rail on its floor, round it powder: nothing goes up under his own feet there, and five of ten bots sat in it one in the other
+     * (live base, January 1). Powder on firm ground is taken out and put back like any block.
+     */
+    @Test
+    void aBodyOnARailInAHoleStepsOutThroughThePowderBesideIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hole = new Cell(0, 65, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            cells.put(new Cell(x, 65, z), OBSIDIAN);
+            cells.put(new Cell(x, 66, z), "minecraft:green_concrete_powder");
+        }
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) if (Math.max(Math.abs(x), Math.abs(z)) == 3) cells.put(new Cell(x, 65, z), STONE); // a step up to it
+        cells.put(hole, "minecraft:powered_rail[powered=false,shape=east_west,waterlogged=false]");
+        cells.remove(hole.offset(0, 1, 0));
+        cells.forEach(w::set);
+        cells.put(hole.offset(0, 1, 0), "minecraft:observer[facing=up,powered=false]"); // nobody has one
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", hole, Map.of(STONE, 16, "minecraft:iron_pickaxe", 1, "minecraft:iron_shovel", 1));
+        java.util.BitSet all = new java.util.BitSet();
+        all.set(0, cells.size());
+        b.job.board().restoreLaid(all);
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING, 3_000);
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text());
+        cells.forEach((c, state) -> { if (!state.contains("observer")) assertEquals(state, w.state(c), c.text()); });
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

@@ -177,9 +177,17 @@ final class PlacementLogic {
             {0, 0.44}, {0.25, 0.44}, {-0.25, 0.44},
             // near the other edges: a face seen past a neighbour's rim shows only a strip at
             // its far edge (a floor hole seen from beside it: run 20261102T220055011884Z)
-            {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44},
-            // between the corners of a side edge: the near end of a hopper's rim, which is all that shows of it past the block over the cell
-            {0.44, 0.25}, {-0.44, 0.25}, {0.44, -0.25}, {-0.44, -0.25}};
+            {0, -0.44}, {0.44, 0}, {-0.44, 0}, {0.44, 0.44}, {-0.44, 0.44}, {0.44, -0.44}, {-0.44, -0.44}};
+    /**
+     * As well on a block that does not fill its cell, between the corners of the side edges: the near end of a hopper's rim is all that shows of it past
+     * the block over the cell.
+     */
+    static final double[][] RIM_OFFSETS = {{0.44, 0.25}, {-0.44, 0.25}, {0.44, -0.25}, {-0.44, -0.25}};
+
+    /** Where on a face it is aimed at, of a block that fills its cell or not. */
+    static double[][] offsets(boolean full) {
+        return full ? HIT_OFFSETS : java.util.stream.Stream.of(HIT_OFFSETS, RIM_OFFSETS).flatMap(java.util.stream.Stream::of).toArray(double[][]::new);
+    }
 
     /** Vector from a block's centre to a point on the given face: centre of the face plus (u, v). */
     static double[] facePoint(String face, double u, double v) {

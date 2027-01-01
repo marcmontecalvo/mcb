@@ -89,11 +89,9 @@ class GoldenReachSightTest {
             if (category != null && !asAir.ok() && taller(air.get((String) c.get("world")), target)) category = "generator_outline_taller_than_a_cell";
             // Python never clicked the block that is replaced (a layer of snow, a vine); vanilla does
             if (category != null && verdict.ok() && verdict.click().source().equals(target)) category = "click_on_the_replaced_block";
-            if ("java_accepts".equals(category) && GoldenReach.onASideEdge(verdict.click())) category = "aim_point_python_did_not_have";
             if (category != null) tally.differ(category, i, c.get("source") + " " + verdict.reason());
         }
         expect(tally, Map.of(
-            "aim_point_python_did_not_have", GoldenReach.ids("446"),
             "click_on_the_replaced_block", GoldenReach.ids("9"),
             "generator_outline_taller_than_a_cell", GoldenReach.ids("337"),
             // Python reads a cell it was not told about as nothing in the way, and an unlisted target as empty; reach

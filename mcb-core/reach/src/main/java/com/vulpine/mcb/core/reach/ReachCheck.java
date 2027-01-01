@@ -193,7 +193,7 @@ public final class ReachCheck {
             if (anyPoint ? toward(face, eye, target) == turned >= 6 : turned >= 6) continue;
             if (only != null && face != only) continue;
             double plane = Sight.plane(face, outline);
-            for (double[] offset : Sight.HIT_OFFSETS) {
+            for (double[] offset : Sight.offsets(outline)) {
                 Vec point = Sight.facePoint(target, face, plane, offset);
                 if (eye.distance(point) > reach) continue;
                 inReach++;

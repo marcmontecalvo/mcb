@@ -419,6 +419,7 @@ final class BodyBuild {
         double reach = player.blockInteractionRange();
         var out = new ArrayList<BlockHitResult>();
         var shape = level.getBlockState(block).getShape(level, block, CollisionContext.of(player));
+        double[][] offsets = PlacementLogic.offsets(net.minecraft.world.level.block.Block.isShapeFullBlock(shape));
         for (Direction face : faces) {
             // The face of the block's own outline, not of a full cube: a chest top is at 0.875, so
             // points on the cube plane lay in the air above it and no ray ever met the chest (run
@@ -427,7 +428,7 @@ final class BodyBuild {
             double plane = shape.isEmpty() ? 0.5
                     : PlacementLogic.facePlane(face.getAxisDirection() == Direction.AxisDirection.POSITIVE,
                         shape.min(axis), shape.max(axis));
-            for (double[] offset : PlacementLogic.HIT_OFFSETS) {
+            for (double[] offset : offsets) {
                 double[] v = PlacementLogic.facePoint(face.getSerializedName(), offset[0], offset[1]);
                 v[axis.ordinal()] = plane;
                 Vec3 point = Vec3.atCenterOf(block).add(v[0], v[1], v[2]);
