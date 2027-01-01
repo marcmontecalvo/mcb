@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.scaffold.Footing;
 import com.vulpine.mcb.core.build.scaffold.Cleanup;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
@@ -576,6 +577,7 @@ final class Crew {
      */
     boolean scaffoldBusy(Cell c, String self) {
         if (active.isEmpty() || !board.scaffolds().containsKey(c)) return false;
+        if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null && leansOn(id, members.get(id).pose(), c));
         Set<Cell> roots = new HashSet<>();
         for (String id : active) {
             if (id.equals(self)) continue;
@@ -590,11 +592,45 @@ final class Crew {
         if (roots.isEmpty()) return false;
         // asked of a thousand scaffolds by one decision, and the answer is one set for them all
         if (joined == null || joinedVersion != board.version() || !roots.equals(joinedRoots)) {
-            joined = joinedScaffolds(roots);
+            joined = joinedScaffolds(roots, Integer.MAX_VALUE);
             joinedRoots = roots;
             joinedVersion = board.version();
         }
         return joined.contains(c);
+    }
+
+    private record Leaning(Cell feet, long version, Map<Cell, Set<Cell>> on, Set<Cell> tower) {}
+
+    /** Scaffolding of no more pieces than this is a tower or a shaft of its own: who is on it needs all of it, to get down or out. */
+    private static final int OWN_TOWER = 64;
+
+    private final Map<String, Leaning> leaning = new HashMap<>();
+    private static final int[][] STEPS = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    /**
+     * The body would come down with {@code c}, where it is or a step on. On a wide site all scaffolds hang together: with one bot anywhere on them
+     * nothing came down, and nine others walked up to what they then had to leave (live tower, January 1). What they need to get down stays by
+     * {@link LastWays}.
+     */
+    private boolean leansOn(String id, Pose pose, Cell c) {
+        Cell feet = pose.cell();
+        Leaning l = leaning.get(id);
+        if (l == null || !l.feet().equals(feet) || l.version() != board.version()) {
+            Map<Cell, Set<Cell>> on = new HashMap<>();
+            for (int[] s : STEPS) {
+                Cell at = feet.offset(s[0], 0, s[1]);
+                Set<Cell> pieces = Footing.leansOn(board.world(), at);
+                if (!pieces.isEmpty()) on.put(at, pieces);
+            }
+            Set<Cell> under = new HashSet<>();
+            for (Cell s : supportCells(pose)) if (board.scaffolds().containsKey(s)) under.add(s);
+            Set<Cell> tower = under.isEmpty() ? under : joinedScaffolds(under, OWN_TOWER);
+            l = new Leaning(feet, board.version(), on, tower.size() > OWN_TOWER ? Set.of() : tower);
+            leaning.put(id, l);
+        }
+        if (l.tower().contains(c)) return true;
+        for (var e : l.on().entrySet()) if (e.getValue().contains(c) && Footing.drops(board.world(), e.getKey(), c)) return true;
+        return false;
     }
 
     /** The cells the crew stands on and in. */
@@ -606,10 +642,11 @@ final class Crew {
     private Set<Cell> joined, joinedRoots;
     private long joinedVersion;
 
-    private Set<Cell> joinedScaffolds(Set<Cell> roots) {
+    /** The scaffolds that hang together with these; no longer looked for with more than {@code most} of them. */
+    private Set<Cell> joinedScaffolds(Set<Cell> roots, int most) {
         Set<Cell> seen = new HashSet<>(roots);
         ArrayDeque<Cell> todo = new ArrayDeque<>(roots);
-        while (!todo.isEmpty()) {
+        while (!todo.isEmpty() && seen.size() <= most) {
             Cell at = todo.poll();
             for (int[] d : SIX) {
                 Cell next = at.offset(d[0], d[1], d[2]);
@@ -635,6 +672,7 @@ final class Crew {
     void remove(String id) {
         moving.remove(id);
         active.remove(id);
+        leaning.remove(id);
         if (walkScaffolds.remove(id) != null) walkScaffoldsVersion++;
         walking.remove(id);
         members.remove(id);

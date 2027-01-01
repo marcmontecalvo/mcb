@@ -28,8 +28,21 @@ public final class Footing {
 
     /** The piece still hangs from a column that stands on something with {@code cut} gone: {@link Towers#scaffoldDistance} without it. */
     static boolean holds(WorldView world, Cell piece, Cell cut) {
-        if (piece.equals(cut)) return false;
-        Set<Cell> seen = new HashSet<>(Set.of(cut));
+        return !piece.equals(cut) && holds(world, piece, new HashSet<>(Set.of(cut)));
+    }
+
+    /**
+     * The scaffolding a body with its feet in {@code feet} stands on or hangs in, and what that hangs from: with any other piece gone it still holds.
+     * Empty when it stands on no scaffolding.
+     */
+    public static Set<Cell> leansOn(WorldView world, Cell feet) {
+        Cell on = States.isScaffolding(world.state(feet)) ? feet : feet.offset(0, -1, 0);
+        Set<Cell> seen = new HashSet<>();
+        if (States.isScaffolding(world.state(on))) holds(world, on, seen);
+        return seen;
+    }
+
+    private static boolean holds(WorldView world, Cell piece, Set<Cell> seen) {
         List<Cell> level = List.of(piece);
         for (int far = 0; far < ScaffoldGame.UNSTABLE && !level.isEmpty(); far++) {
             List<Cell> next = new ArrayList<>();

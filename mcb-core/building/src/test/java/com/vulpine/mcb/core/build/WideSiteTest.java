@@ -520,6 +520,22 @@ class WideSiteTest {
         assertTrue(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"));
         w.set(new Cell(30, 68, 20), "minecraft:air");
         assertFalse(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"), "it no longer hangs together with his");
+        for (int x = 21; x <= 26; x++) {
+            w.set(new Cell(x, 70, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(x, 70, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        for (int y = 66; y <= 70; y++) {
+            w.set(new Cell(27, y, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(27, y, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        b.sim.body("b0").setPose(20.5, 71, 20.5);
+        assertTrue(crew.scaffoldBusy(new Cell(27, 66, 20), "b1"), "so small a one he may need to get down by");
+        for (int y = 66; y <= 85; y++) for (int z = 21; z <= 24; z++) {
+            w.set(new Cell(27, y, z), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(27, y, z), ReachWork.SCAFFOLD, "b0");
+        }
+        assertTrue(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "his own column");
+        assertFalse(crew.scaffoldBusy(new Cell(27, 66, 20), "b1"), "his own holds without the other end of the bridge");
     }
 
     /** Nine bots of the tower broke the foot of the scaffolding they stood on and fell to their deaths in one night (live, January 1). */
