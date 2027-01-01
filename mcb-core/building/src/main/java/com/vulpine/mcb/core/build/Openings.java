@@ -578,7 +578,7 @@ final class Openings {
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
         boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state);
-        if (!plain || States.FLUIDS.contains(s.name())
+        if (!plain || States.isWet(state) // its water would stay behind and run down
             || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
         if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block
         if (crew.ledger().containers().stream().anyMatch(c -> c.cell().equals(n))) return false;

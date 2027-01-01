@@ -1814,6 +1814,22 @@ class WideSiteTest {
         assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), String.valueOf(b.job.snapshot()));
     }
 
+    /** Taken out, a stair with water in it leaves the water behind, which runs down over the work (live base, January 1). */
+    @Test
+    void aBlockWithWaterInItIsNotTakenOutToGetAtAnother() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell dry = new Cell(0, 65, 0), wet = new Cell(4, 65, 0);
+        for (Cell c : List.of(dry, wet)) cells.put(c, "minecraft:cobblestone_stairs[facing=south,half=bottom,shape=straight,waterlogged=" + c.equals(wet) + "]");
+        cells.forEach(w::set);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(2, 65, 3), Map.of("minecraft:iron_pickaxe", 1));
+        b.start();
+        Crew crew = b.job.crew();
+        assertTrue(crew.openings.removable(dry));
+        assertFalse(crew.openings.removable(wet));
+    }
+
     /** At the end of every leg of a far walk a body came to rest in the middle of a cell, thirteen ticks of sixty (the live base in the simulator, January 1). */
     @Test
     void theEndOfALegIsPassedWithoutAStop() {
