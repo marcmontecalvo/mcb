@@ -39,12 +39,18 @@ final class CleanupTasks {
      */
     static List<Cell> clearOf(BuildBoard board, Collection<Cell> work, Set<Cell> used) {
         Set<Cell> away = new HashSet<>();
-        Map<Cell, List<Cell>> boxes = new HashMap<>();
-        for (Cell w : work) boxes.computeIfAbsent(LastWays.box(w, 0, 0, 0), k -> new ArrayList<>()).add(w);
+        Map<Cell, List<Cell>> boxes = boxes(work);
         for (Set<Cell> part : components(board.scaffolds().keySet())) {
             if (part.stream().noneMatch(c -> used.contains(c) || LastWays.nearOne(boxes, c))) away.addAll(part);
         }
         return away.isEmpty() ? List.of() : Cleanup.actions(board.template(), board.world(), away);
+    }
+
+    /** These cells by the boxes of {@link LastWays#box}, for {@link LastWays#nearOne}. */
+    static Map<Cell, List<Cell>> boxes(Collection<Cell> work) {
+        Map<Cell, List<Cell>> boxes = new HashMap<>();
+        for (Cell w : work) boxes.computeIfAbsent(LastWays.box(w, 0, 0, 0), k -> new ArrayList<>()).add(w);
+        return boxes;
     }
 
     static boolean near(Cell a, Cell b) {

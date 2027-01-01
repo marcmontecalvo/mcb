@@ -1848,6 +1848,37 @@ class WideSiteTest {
         assertTrue(new LastWays(crew).spare(left, Set.of(), b.sim.tick()).isEmpty(), "the last block is in that one");
     }
 
+    /**
+     * All scaffolds of the tower hung together in a few large structures, and one way up a structure kept all of it: 4,900 for its last 80 cells
+     * (live, January 1). Of a structure only the way stays, with what it hangs from.
+     */
+    @Test
+    void ofAStructureOnlyTheWayUpStays() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell last = new Cell(20, 85, -30);
+        for (int x = 14; x <= 20; x++) cells.put(new Cell(x, 84, -30), STONE);
+        cells.forEach(w::set);
+        cells.put(last, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-60, 65, 0), Map.of(STONE, 1));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        List<Cell> up = new ArrayList<>(), rest = new ArrayList<>();
+        for (int y = 65; y <= 84; y++) up.add(new Cell(21, y, -30));
+        for (int x = 22; x <= 40; x++) rest.add(new Cell(x, 70, -30)); // from one column to the next
+        for (int x : new int[] {28, 34, 40}) for (int y = 65; y <= 74; y++) if (y != 70) rest.add(new Cell(x, y, -30));
+        for (List<Cell> part : List.of(up, rest)) for (Cell c : part) {
+            crew.board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        List<Cell> spare = new LastWays(crew).spare(List.of(last), Set.of(), b.sim.tick());
+        assertEquals(Set.of(new Cell(28, 65, -30), new Cell(34, 65, -30), new Cell(40, 65, -30)), Set.copyOf(spare));
+        // whoever works on top of one of them keeps that one
+        assertEquals(Set.of(new Cell(28, 65, -30), new Cell(34, 65, -30)), Set.copyOf(new LastWays(crew).spare(List.of(last), Set.of(new Cell(40, 74, -30)), b.sim.tick())));
+    }
+
     /** Taken out, a stair with water in it leaves the water behind, which runs down over the work (live base, January 1). */
     @Test
     void aBlockWithWaterInItIsNotTakenOutToGetAtAnother() {

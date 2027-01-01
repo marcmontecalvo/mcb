@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.scaffold.Cleanup;
+import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +40,10 @@ final class LastWays {
     /** The cells the ways go through and stand on, with what is in them; null when no ways are known. */
     private Map<Cell, String> ways;
     private long found = Long.MIN_VALUE / 2;
+    /** On a wide site: the scaffolding as it stood at the last look with how far each piece hangs from its column, and with it all else that is temporary. */
+    private Map<Cell, Integer> hangs = Map.of();
+    private Set<Cell> looked = Set.of();
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     LastWays(Crew crew) {
         this.crew = crew;
@@ -53,7 +59,33 @@ final class LastWays {
         if (ways == null) return List.of();
         Set<Cell> used = new HashSet<>(ways.keySet());
         used.addAll(held);
-        return CleanupTasks.clearOf(crew.board, left, used);
+        return crew.wide() ? cutFree(left, used) : CleanupTasks.clearOf(crew.board, left, used);
+    }
+
+    /**
+     * On a wide site all scaffolds hang together in a few large structures, and one way up a structure kept all of it: 4,900 of the tower's for 80
+     * cells (live, January 1). Of each only the cells of a way stay, those near the work, and what these stand on and hang from.
+     */
+    private List<Cell> cutFree(Collection<Cell> left, Set<Cell> used) {
+        Map<Cell, List<Cell>> boxes = CleanupTasks.boxes(left);
+        Set<Cell> stay = new HashSet<>();
+        for (Cell c : hangs.keySet()) if (used.contains(c) || nearOne(boxes, c)) holdUp(c, stay);
+        // what went up since the last look is somebody's
+        List<Cell> spare = crew.board.scaffolds().keySet().stream().filter(c -> looked.contains(c) && !stay.contains(c) && !used.contains(c) && !nearOne(boxes, c)).toList();
+        return spare.isEmpty() ? List.of() : Cleanup.actions(crew.board.template(), crew.board.world(), spare);
+    }
+
+    /** The scaffolding cell and all it hangs from, down to the one that stands on something. */
+    private void holdUp(Cell cell, Set<Cell> stay) {
+        for (Cell c = cell; c != null && stay.add(c); ) {
+            Cell below = c.offset(0, -1, 0), next = hangs.containsKey(below) ? below : null;
+            int far = hangs.getOrDefault(c, 0);
+            if (next == null && far > 0) for (int[] d : SIDES) {
+                Cell n = c.offset(d[0], 0, d[1]);
+                if (hangs.getOrDefault(n, ScaffoldGame.UNSTABLE) == far - 1) next = n;
+            }
+            c = next;
+        }
     }
 
     private boolean holds(Collection<Cell> left) {
@@ -100,6 +132,9 @@ final class LastWays {
             found.put(under, crew.board.world().state(under));
         }
         ways = found;
+        if (!crew.wide()) return;
+        looked = Set.copyOf(crew.board.scaffolds().keySet());
+        hangs = Cleanup.hangs(crew.board.world(), looked);
     }
 
     /**
