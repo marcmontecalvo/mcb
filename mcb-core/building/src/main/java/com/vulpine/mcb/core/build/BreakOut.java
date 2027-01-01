@@ -31,6 +31,8 @@ import java.util.function.Predicate;
 final class BreakOut {
     /** The most blocks one way out takes: a wall two thick, or one too high to step over with a single block out. */
     static final int MOST = 2;
+    /** Blocks a body falls without harm. */
+    private static final int FALL = 3;
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
@@ -139,10 +141,27 @@ final class BreakOut {
             String beside = world.state(c.offset(d[0], d[1], d[2]));
             if (beside == null || States.isWet(beside)) return false;
         }
-        if (crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c))) return false;
+        if (stoodOn(crew, c)) return false;
         Map<String, Integer> cost = Materials.cost(target, facts);
         return cost.size() == 1 && cost.values().iterator().next() == 1
             && crew.reach().harvests(state, body.inventory().counts().keySet());
+    }
+
+    /** Somebody stands on the block who would come to harm without it, or who is not shut in and works there. A few steps down hurt nobody. */
+    private static boolean stoodOn(Crew crew, Cell c) {
+        Cell feet = c.offset(0, 1, 0);
+        if (crew.members().values().stream().noneMatch(m -> m.pose().cell().equals(feet))) return false;
+        return !soft(crew.board, c) || new Egress(crew).trap(feet) == null;
+    }
+
+    /** Under the block is a floor, no further down than a body falls unhurt. */
+    private static boolean soft(BuildBoard board, Cell c) {
+        for (int down = 1; down <= FALL; down++) {
+            String state = board.world().state(c.offset(0, -down, 0));
+            if (state != null && States.isSolid(state, board.facts())) return true;
+            if (!BlockState.isAir(String.valueOf(state))) return false;
+        }
+        return false;
     }
 
     /**

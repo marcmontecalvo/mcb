@@ -62,6 +62,8 @@ public final class RouteMotor {
         default boolean scaffolding(Point point) { return false; }
         /** Nothing solid is where a body at the point would be; unknown is not open. */
         default boolean open(Point point) { return false; }
+        /** The floor a body could stand on in the cell, at its bottom or partway up; NaN when there is none. */
+        default double floorIn(int x, int y, int z) { return standable(new Point(x, y, z)) ? y : Double.NaN; }
         /** The body cell is scaffolding with its bottom plate (state {@code bottom=true}); false when the world gave no state. */
         default boolean scaffoldPlate(Point point) { return false; }
         /** The stance stands on a scaffolding top: only a body already above it rests there, so getting up is a jump. */
@@ -862,11 +864,11 @@ public final class RouteMotor {
     /** On one side of him there is room for a body and nothing under it to stand on, down to three below. A wall holds him. */
     private static boolean fallsWhenShoved(Geometry geometry, double[] who) {
         int x = (int) Math.floor(who[0]), z = (int) Math.floor(who[2]);
-        double y = Math.rint(who[1]);
+        double y = who[1] + 1e-3;
         for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             if (!geometry.open(new Point(x + d[0], y, z + d[1]))) continue;
             boolean floor = false;
-            for (int dy = 0; dy >= -3 && !floor; dy--) floor = geometry.standable(new Point(x + d[0], y + dy, z + d[1]));
+            for (int dy = 0; dy >= -3 && !floor; dy--) floor = !Double.isNaN(geometry.floorIn(x + d[0], (int) Math.floor(y) + dy, z + d[1]));
             if (!floor) return true;
         }
         return false;

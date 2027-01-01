@@ -305,7 +305,9 @@ final class ShutIn {
             // a walk that only follows: when it fails, the one whose break-out it is carries on
             if (open && looked.add(List.of(other))) return leave(other, Leg.LOOK, tick);
             Step help = open ? null : help(other, tick);
-            return help != null ? help : new Wait("waiting_for_break_out");
+            if (help != null) return help;
+            // the one it waited for is gone, and the way that served him does not serve this body: it finds its own
+            if (!other.out()) return new Wait("waiting_for_break_out");
         }
         if (!marooned) return null;
         Egress egress = new Egress(crew);

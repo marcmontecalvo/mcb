@@ -37,6 +37,11 @@ final class BreakOuts {
             this.blocks = blocks;
             this.exit = exit;
         }
+
+        /** Its breaker got out by it. */
+        boolean out() {
+            return out;
+        }
     }
 
     private final Crew crew;
