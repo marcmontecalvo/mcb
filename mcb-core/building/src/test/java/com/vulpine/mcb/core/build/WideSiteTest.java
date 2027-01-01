@@ -1965,6 +1965,34 @@ class WideSiteTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * The last hoppers of a sorter lie behind a gap one block and a half high, on half slabs: who takes the block over that out stands on the slab and puts
+     * them against the comparators (live base, January 1).
+     */
+    @Test
+    void aHopperBehindALowGapGoesInFromTheSlabOnceTheCeilingIsOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(17, 67, 3);
+        for (int x = 11; x < 25; x++) for (int z = -3; z < 10; z++) for (int y = 65; y < 70; y++) {
+            boolean row = z > 0 && z < 6;
+            String s = x == 18 && y == 66 && row ? "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]" : x == 18 && y == 67 && row ? "minecraft:air" : STONE;
+            cells.put(new Cell(x, y, z), s);
+        }
+        for (int z = 1; z < 6; z++) { // the whole row is of parts that do not come out to get at one
+            cells.put(new Cell(17, 67, z), "minecraft:hopper[enabled=true,facing=west]");
+            cells.put(new Cell(16, 67, z), "minecraft:comparator[facing=east,mode=compare,powered=false]");
+            for (int x = 16; x < 18; x++) cells.put(new Cell(x, 68, z), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        }
+        cells.forEach((c, state) -> { if (!c.equals(hopper)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(8, 65, -5), Map.of(STONE, 64, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32, "minecraft:hopper", 1, "minecraft:smooth_stone_slab", 4));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

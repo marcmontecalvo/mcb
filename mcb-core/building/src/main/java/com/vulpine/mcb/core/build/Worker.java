@@ -513,7 +513,6 @@ final class Worker implements Route {
         if (smelt != null) {
             Task.Status s = smelt.tick(tick);
             if (s == Task.Status.RUNNING) {
-                crew.errand(id, fetch.toward());
                 renew(tick);
                 return WorkerStats.Use.FETCH;
             }
@@ -604,6 +603,7 @@ final class Worker implements Route {
             }
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
+                crew.errand(id, fetch.toward());
                 renew(tick);
                 return WorkerStats.Use.FETCH;
             }
@@ -960,6 +960,7 @@ final class Worker implements Route {
             return decide(tick, false);
         }
         List<BuildTask> open = open(work, tick);
+        if (marooned && shutIn.inItsHole(feet)) open.removeIf(t -> t.kind() == BuildTask.Kind.PLACE && t.cell().x() == feet.x() && t.cell().z() == feet.z() && t.cell().y() > feet.y());
         // a shut-in body's way out comes down last: until then it would only have to go up again
         if (more) open.removeIf(this::wayDown);
         ScaffoldPlans.Plan climb = crew.scaffolding.of(id);

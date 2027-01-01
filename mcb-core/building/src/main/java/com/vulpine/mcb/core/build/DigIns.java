@@ -157,7 +157,7 @@ final class DigIns {
             for (int[] d : Openings.FACES) {
                 if (d[1] != 0) continue;
                 Cell feet = target.offset(d[0], -down, d[2]);
-                if (passable(feet) && passable(feet.offset(0, 1, 0)) && !open(feet.offset(0, -1, 0)) && does(feet, t)) out.add(feet);
+                if (passable(feet) && passable(feet.offset(0, 1, 0)) && !open(feet.offset(0, -1, 0)) && does(feet, t, feet, feet.offset(0, 1, 0))) out.add(feet);
             }
         }
         return out;
@@ -172,15 +172,26 @@ final class DigIns {
         Set<Cell> out = new TreeSet<>();
         for (Cell feet : new Box(target.offset(-HOLE, -HOLE - 1, -HOLE), target.offset(HOLE, 1, HOLE))) {
             Cell head = feet.offset(0, 1, 0);
-            if (feet.equals(target) || head.equals(target) || !passable(feet) || !passable(head) || open(feet.offset(0, -1, 0))) continue;
-            if (does(feet, t)) out.add(feet);
+            if (feet.equals(target) || head.equals(target) || !passable(head)) continue;
+            if (low(feet)) { // on half a block it takes up the cell over its head as well
+                Cell over = feet.offset(0, 2, 0);
+                if (!over.equals(target) && passable(over) && does(feet, t, head, over)) out.add(feet);
+            } else if (passable(feet) && !open(feet.offset(0, -1, 0)) && does(feet, t, feet, head)) {
+                out.add(feet);
+            }
         }
         return out;
     }
 
-    /** With the blocks in the place of its feet and its head out, a body there does the task. */
-    private boolean does(Cell feet, BuildTask t) {
-        return crew.reach().with(Map.of(feet, BlockState.AIR, feet.offset(0, 1, 0), BlockState.AIR)).check(feet, t) == null;
+    /** With these two out a body there does the task. */
+    private boolean does(Cell feet, BuildTask t, Cell one, Cell other) {
+        return crew.reach().with(Map.of(one, BlockState.AIR, other, BlockState.AIR)).check(feet, t) == null;
+    }
+
+    /** The lower half of a block is in the cell, and a body stands on that. */
+    private boolean low(Cell feet) {
+        String s = crew.board.world().state(feet);
+        return s != null && s.contains("_slab[") && s.contains("type=bottom");
     }
 
     /**
