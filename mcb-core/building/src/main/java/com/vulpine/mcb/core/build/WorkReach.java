@@ -152,6 +152,9 @@ public interface WorkReach {
     /** {@link com.vulpine.mcb.core.reach.WalkFlood#inside}: the steps to each cell a walk inside {@code within} comes to; null when they are more than {@code limit}. */
     default com.vulpine.mcb.core.reach.WalkFlood inside(Cell from, Box within, int limit) { return null; }
 
+    /** The walks of this decision from {@code from}, to {@code cells} cells at most; null from a port that knows none. */
+    default com.vulpine.mcb.core.reach.WalkFlood around(Cell from, int cells) { return null; }
+
     /** How much every question asked of this port so far took. A port that searches nothing answers none. */
     default Effort effort() {
         return new Effort();

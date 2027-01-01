@@ -54,6 +54,13 @@ public final class Batch {
         return new Batch(world, ReachCheck.REACH, shared);
     }
 
+    /** The walks from a body's cell, the same this batch goes by, to {@code cells} cells at most. */
+    public WalkFlood flood(Cell from, int maxDrop, int cells) {
+        WalkFlood flood = spots.flood(from, maxDrop);
+        flood.further(cells);
+        return flood;
+    }
+
     /**
      * The pending work doable from {@code stand} (its centre eye), in an order that works: each
      * item is checked on the world with the items before it done, so a row placed block by block

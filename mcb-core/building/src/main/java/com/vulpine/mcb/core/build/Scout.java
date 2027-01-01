@@ -8,9 +8,11 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,6 +60,8 @@ final class Scout {
         /** The walk found to each zone from where the body stands, and what it is worth: it goes on looking from there on its next decision. */
         private final Map<Zone, Found> found = new HashMap<>();
         private Cell from;
+        /** So many of the blocks round here ({@link Scout#beside}) were asked for a stand; -1: all of them, and there is none. */
+        private int beside;
 
         private void at(Cell feet) {
             if (!feet.equals(from)) over();
@@ -70,6 +74,7 @@ final class Scout {
             found.clear();
             helped.clear();
             traded.clear();
+            beside = 0;
         }
     }
 
@@ -148,7 +153,10 @@ final class Scout {
         }
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         boolean kept = crew.wide() && egress.shut(feet); // shut in: the other end of the site is no concern of its
-        boolean toBuild = crew.wide() && crew.phase() == Phase.STRUCTURE && open.stream().anyMatch(t -> t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE);
+        // with fewer blocks left than bodies, those who carry none of them take down what is over: 12,000 scaffolds waited for the tower's last dozen
+        List<BuildTask> build = crew.wide() && crew.phase() == Phase.STRUCTURE
+            ? open.stream().filter(t -> t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE).toList() : List.of();
+        boolean toBuild = !build.isEmpty() && (build.size() >= crew.members().size() || build.stream().anyMatch(t -> LocalOrder.affordable(t, inv)));
         for (BuildTask t : open) {
             if (kept && !inPocket(feet, t.cell())) continue;
             // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it
@@ -208,6 +216,11 @@ final class Scout {
         if (!later.isEmpty()) return new Store(later);
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
+            if (!look.marooned && (trip.more() || trip.best() == null || trip.best().spot().walk() > NEXT_DOOR)) {
+                Trip beside = beside(work, worth.values(), look, missed);
+                if (beside.more()) return new Planned();
+                if (beside.best() != null && (trip.best() == null || beside.best().spot().walk() < trip.best().spot().walk())) trip = beside;
+            }
             if (trip.more()) return new Planned();
             if (trip.best() != null) {
                 // a round of the boxes comes before a few blocks far off
@@ -360,6 +373,45 @@ final class Scout {
             most = known.worth();
         }
         return new Trip(best, false);
+    }
+
+    /** Within this walk (blocks) a body takes what it has found; further off it asks first what it passes on the way. */
+    private static final double NEXT_DOOR = 20;
+    /** Cells of the walks it looks at for that: a floor, or a hundred steps up and down between scaffolds. */
+    private static final int ROUND_HERE = 10_000;
+    /** Blocks it asks for a stand in one decision, and how many that have one it chooses from. */
+    private static final int ASKED = 150, CHOICE = 8;
+
+    /**
+     * The nearest block it has something for, by the steps to it and whatever its zone. The zones are ranked as the crow flies and only the first few
+     * looked into: with the base nearly done, ten bots crossed it on walks of 300 to 500 blocks for one block each, with two dozen they could
+     * have placed within 25 steps (the live base in the simulator, December 31).
+     */
+    private static Trip beside(Crew.Work work, Collection<List<BuildTask>> worth, Search look, Round missed) {
+        if (missed.beside < 0) return new Trip(null, false);
+        Crew crew = look.crew;
+        WalkFlood walks = crew.reach().around(look.feet, ROUND_HERE);
+        if (walks == null) return new Trip(null, false);
+        List<BuildTask> all = new ArrayList<>();
+        for (List<BuildTask> can : worth) for (BuildTask t : can) if (!t.reachOnly()) all.add(t);
+        List<Trips.Near> near = Trips.byWalk(all, walks);
+        int until = Math.min(near.size(), missed.beside + ASKED);
+        while (missed.beside < until) {
+            // most of what is this near is behind a wall or over a ceiling: only what a body sees from some cell is worth a search
+            List<BuildTask> some = new ArrayList<>();
+            while (missed.beside < until && some.size() < CHOICE) {
+                Trips.Near n = near.get(missed.beside++);
+                if (n.cells().stream().anyMatch(c -> !c.equals(look.feet) && crew.reach().check(c, n.task()) == null)) some.add(n.task());
+            }
+            if (some.isEmpty()) continue;
+            Ranked found = spotOfAll(work, some, crew.zoneOf(some.getFirst()), look);
+            if (found == null) continue;
+            Walk walk = found.walk();
+            return new Trip(new Walk(crew.zoneOf(walk.covers().getFirst()), walk.spot(), walk.covers()), false);
+        }
+        if (until < near.size()) return new Trip(null, true);
+        missed.beside = -1;
+        return new Trip(null, false);
     }
 
     /** The walk, or a block that goes in through an opening nearer by ({@link ScaffoldMoves#pane}). */

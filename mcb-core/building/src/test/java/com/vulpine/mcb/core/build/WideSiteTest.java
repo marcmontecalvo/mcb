@@ -367,6 +367,49 @@ class WideSiteTest {
         assertTrue(ScaffoldMoves.comesFor(crew, "there", new Cell(40, 80, 10), lamp));
     }
 
+    /**
+     * What the body's own search did not come to is not next door: the other side of a wall is as far as the way round it. Two cells as far from
+     * outside as each other counted as side by side, and walks said to be 2, 3 and 17 blocks took 840, 2,011 and 2,402 ticks (the live base in
+     * the simulator, December 31).
+     */
+    @Test
+    void theOtherSideOfAWallIsAsFarOffAsTheWayRoundIt() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 90; x++) for (int y = 65; y < 70; y++) cells.put(new Cell(x, y, 40), STONE);
+        for (int z = 0; z < 80; z++) cells.put(new Cell(0, 65, z), STONE);
+        cells.forEach(w::set);
+        Crew crew = job(w, cells).crew();
+        crew.siteWalks.at(0);
+        Cell here = new Cell(45, 65, 39), there = new Cell(45, 65, 41);
+        assertNotNull(crew.siteWalks.way(new Cell(91, 65, 40), there), "the map begins at the end of the wall");
+        assertTrue(crew.siteWalks.reckoned(here, there) >= 80, "round the wall: " + crew.siteWalks.reckoned(here, there));
+        assertTrue(crew.siteWalks.walk(here, there) <= 10, "at least: " + crew.siteWalks.walk(here, there));
+        Cell far = new Cell(85, 65, 10);
+        assertEquals(crew.siteWalks.walk(here, far), crew.siteWalks.reckoned(here, far), "over the open ground");
+    }
+
+    /**
+     * What is down the passage comes before what is behind the wall, in however many zones. Ten bots walked 300 to 500 blocks for one block each, with
+     * two dozen they could have placed within 25 steps (the live base in the simulator, December 31).
+     */
+    @Test
+    void whatIsNearOnFootComesBeforeWhatIsNearBehindAWall() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = -50; x < 70; x++) for (int y = 65; y < 90; y++) cells.put(new Cell(x, y, 40), STONE);
+        cells.forEach(w::set);
+        for (int x = -40; x < 60; x += 8) for (int z = 42; z < 66; z += 8) cells.put(new Cell(x, 65, z), STONE);
+        Cell near = new Cell(10, 65, 10);
+        cells.put(near, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 65, 38), Map.of(STONE, 64));
+        b.start();
+        b.run(j -> w.state(near).equals(STONE), 1_200);
+        assertEquals(STONE, w.state(near));
+        assertEquals(3001, ((Number) b.job.snapshot().get("done")).intValue(), "the first of them");
+    }
+
     /** One map of the site serves every body that can walk out and in again, for a while also after a change. */
     @Test
     void theCrewSharesWhatItKnowsOfTheWalks() {
@@ -1365,6 +1408,27 @@ class WideSiteTest {
         assertTrue(left.stream().allMatch(c -> "minecraft:dirt".equals(w.state(c))), "the block first");
         b.run(j -> false, 2000);
         assertTrue(left.stream().allMatch(c -> "minecraft:air".equals(w.state(c))), "and then those");
+    }
+
+    /** With a dozen blocks to go the tower's other bots stood by while 12,000 scaffolds waited to come down (live, December 31). */
+    @Test
+    void whoHasNothingToBuildTakesOutWhatIsInNobodysWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(45, 65, 0);
+        List<Cell> left = new ArrayList<>();
+        for (int x = -15; x <= -13; x++) for (int z = -1; z <= 1; z++) left.add(new Cell(x, 65, z));
+        left.forEach(c -> cells.put(c, "minecraft:air"));
+        w.set(new Cell(-45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 10), Map.of(STONE, 4));
+        b.add("b1", new Cell(0, 65, 0), Map.of());
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        left.forEach(c -> w.set(c, "minecraft:dirt"));
+        b.run(j -> STONE.equals(w.state(block)), 2000);
+        assertEquals(STONE, w.state(block), String.valueOf(b.job.snapshot()));
+        assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), "in the meantime");
     }
 
     /** With no storey left with much to do 850 details and panes under the tower's roof still waited for its last blocks (live, December 31). */

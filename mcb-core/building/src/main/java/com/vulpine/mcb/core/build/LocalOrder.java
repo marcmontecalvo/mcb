@@ -135,8 +135,8 @@ final class LocalOrder {
         switch (t.kind()) {
             case PLACE, SCAFFOLD -> {
                 if (c.equals(stand) || c.equals(stand.offset(0, 1, 0)) || stand.equals(otherHalf(t))) return false;
-                // never close the last way off the body's own spot (Python's would_trap)
-                if (Exits.traps(crew.board.world(), stand, c)) return false;
+                // never close the last way off the body's own spot (Python's would_trap); scaffolding closes none: it is the way up out of a shaft
+                if (!com.vulpine.mcb.core.build.rules.States.isScaffolding(t.state()) && Exits.traps(crew.board.world(), stand, c)) return false;
             }
             case BREAK -> {
                 if (c.equals(stand.offset(0, -1, 0))) return false; // the body would drop into the hole
