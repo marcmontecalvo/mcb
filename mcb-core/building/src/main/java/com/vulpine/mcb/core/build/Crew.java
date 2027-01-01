@@ -979,7 +979,8 @@ final class Crew {
         Map<String, Integer> reserve = phase == Phase.SITE ? siteReserve(stock, lying) : Map.of();
         boolean anyEmpty = phase == Phase.SITE && anyEmptyForFill(stock);
         List<Object> rest = List.of(board.lasting(), stock, quiet);
-        scaffolding.settledAt(rest);
+        if (wide() && abandoned) scaffolding.settledNear(board, stock, tick);
+        else scaffolding.settledAt(rest);
         openings.askedAt(rest);
         openings.review(tick);
         breakOuts.review(tick);

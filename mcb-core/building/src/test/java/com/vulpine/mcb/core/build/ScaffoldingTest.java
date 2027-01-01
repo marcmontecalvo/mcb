@@ -451,4 +451,32 @@ class ScaffoldingTest {
         assertFalse(crew.scaffolding.settled(target, "b0"));
         assertTrue(crew.scaffolding.tried(target, first), "the next is another one");
     }
+
+    /** In the late clean-up every piece that came down made a tower to each of 150 others a new question, for ten bots (live tower, January 1). */
+    @Test
+    void inTheLateCleanUpOnlyWhatChangesNearATargetMakesItAnotherQuestion() {
+        SimWorld w = ground();
+        Cell near = new Cell(0, 72, 0), far = new Cell(-6, 72, 20), done = new Cell(-6, 65, 0);
+        w.set(done, STONE);
+        BuildJob job = new BuildRig(w, new Simulation(w).hub()).job(BuildRig.template(new LinkedHashMap<>(Map.of(done, STONE, far, STONE, near, STONE))), BuildOptions.defaults());
+        BuildBoard board = job.crew().board;
+        ScaffoldPlans plans = new ScaffoldPlans();
+        plans.settledNear(board, Map.of(), 1);
+        plans.settle(near, "b0");
+        plans.settle(far, "b0");
+        plans.settle(far, "b1");
+        board.onChange(near.offset(2, 0, 0), BlockState.AIR, STONE);
+        plans.settledNear(board, Map.of(SCAFFOLDING, 5), 2);
+        assertFalse(plans.settled(near, "b0"));
+        assertTrue(plans.settled(far, "b0"));
+        assertEquals(2, plans.settledBy(far));
+        plans.lacks(SCAFFOLDING, 3);
+        plans.settledNear(board, Map.of(SCAFFOLDING, 5), 3);
+        assertTrue(plans.settled(far, "b0"), "no more of it has come in");
+        plans.settledNear(board, Map.of(SCAFFOLDING, 9), 4);
+        assertFalse(plans.settled(far, "b0"), "and now it has");
+        plans.settle(far, "b0");
+        plans.settledNear(board, Map.of(), 20_000);
+        assertFalse(plans.settled(far, "b0"), "now and then all is asked again");
+    }
 }

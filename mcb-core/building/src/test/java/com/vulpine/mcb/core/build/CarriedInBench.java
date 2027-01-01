@@ -211,6 +211,10 @@ final class CarriedInBench {
                 heard[0] = Math.max(heard[0], e.seq());
                 if (told.contains(e.type())) System.out.println("EV " + t + " " + e.type() + " " + e.data());
             }
+            for (String id : System.getProperty("bench.tasks", "").split(",")) if (!id.isEmpty()) { // what the body does, as it changes
+                String now = b.job.stats().get(id).task + " failed " + b.job.stats().get(id).failed;
+                if (!now.equals(tasks.put(id, now))) System.out.println("TASK " + t + " " + id + " " + at(b, id).text() + " " + now);
+            }
             if (Boolean.getBoolean("bench.raised")) { // who puts scaffolds up, and while it does what
                 Map<Cell, ?> up = b.job.board().scaffolds();
                 for (Cell c : up.keySet()) if (raised.add(c) && t > 0) {
@@ -285,6 +289,7 @@ final class CarriedInBench {
         }
     }
 
+    private static final Map<String, String> tasks = new java.util.HashMap<>();
     private static final java.util.Set<Cell> raised = new java.util.HashSet<>();
     private static final Map<String, Integer> raisedBy = new java.util.HashMap<>();
 
