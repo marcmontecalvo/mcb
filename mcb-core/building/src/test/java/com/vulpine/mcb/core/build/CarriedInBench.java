@@ -277,6 +277,11 @@ final class CarriedInBench {
         var place = b.job.crew().whole().place(target);
         BuildTask t = new BuildTask(BuildTask.Kind.PLACE, target, place.state(), null, Map.of(), null, false, 0, false, true, false, false);
         Scout.Dig dig = b.job.crew().digIns.make(id, body.feet(), t, 0);
+        for (String one : System.getProperty("bench.walks", "").split(";")) if (!one.isEmpty()) { // from where the body is, and whether it is outside there
+            Cell c = Cell.parse(one);
+            System.out.println("DIG walk " + one + " " + b.job.crew().siteWalks.walk(body.feet(), c) + " stands " + b.job.crew().reach().world().standable(c) + " out " + (b.job.crew().waysOut.from(c, Map.of()) != null)
+                + " comes out " + WayIn.comesOut(b.job.crew(), body, c, 0) + " state " + b.job.crew().board.world().state(c));
+        }
         System.out.println("DIG " + (dig == null ? null : dig.goal()));
         Crew crew = b.job.crew();
         BreakOuts.Hold in = crew.breakOuts.of(id);

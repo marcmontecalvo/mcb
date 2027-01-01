@@ -2202,6 +2202,29 @@ class WideSiteTest {
     }
 
     /**
+     * The same beside a part that is still to go in, which might have been put against the scaffold: it has the floor to go on, and does not hold it up
+     * (six pistons over a cobblestone generator, live base, January 1).
+     */
+    @Test
+    void aScaffoldBesideAPartThatHasTheFloorToGoOnComesOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 65, z), STONE);
+        Cell part = new Cell(16, 66, 1);
+        cells.put(part, "minecraft:comparator[facing=south,mode=compare,powered=false]");
+        cells.put(part.offset(1, 0, 0), "minecraft:diamond_block"); // nobody has one
+        cells.forEach((c, state) -> { if (c.y() == 65) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 65, -4), Map.of(STONE, 8, "minecraft:comparator", 1));
+        b.start();
+        b.run(2);
+        b.job.crew().board.expectScaffold(part, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+        w.set(part, ReachWork.SCAFFOLD);
+        b.run(j -> w.state(part).startsWith("minecraft:comparator") || j.crew().phase() == Phase.DETAILS, 1_500); // then all of them come out
+        assertTrue(w.state(part).startsWith("minecraft:comparator"), w.state(part) + " " + b.job.snapshot());
+    }
+
+    /**
      * The last hoppers of a sorter lie behind a gap one block and a half high, on half slabs: who takes the block over that out stands on the slab and puts
      * them against the comparators (live base, January 1).
      */
