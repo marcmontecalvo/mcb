@@ -39,6 +39,9 @@ final class SiteWalks {
     /** A place one only gets down from (a roof, a ledge) is no wider than this: what lies further off is not on it. */
     private static final int LEDGE = 48;
 
+    /** Steps over open floor within which a body's own search has come to everything: 2,500 cells are about so many steps each way. */
+    private static final int SEARCHED = 35;
+
     private final Crew crew;
     private final Box within;
     private WalkFlood steps;
@@ -98,6 +101,17 @@ final class SiteWalks {
         // to another floor it is the way to the stairs and from there: two cells one over the other are as far from outside, and not near
         if (here >= 0 && Math.abs(from.y() - to.y()) > STOREY) return Math.max(flat, steps.joined(from, to));
         return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
+    }
+
+    /**
+     * As {@link #walk}, for one whose own search ({@link WalkFlood#LIMIT}) did not come to {@code to}: over open floor it would have, so what lies
+     * this near is behind a wall, and the way there goes back to where the two ways from outside part. Taken for next door because both are as
+     * far from outside, such stands cost the base's bots walks of 2,000 ticks for a block each (the live base in the simulator, December 31).
+     */
+    int reckoned(Cell from, Cell to) {
+        int least = walk(from, to);
+        if (least < 0 || Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z()) > SEARCHED) return least;
+        return Math.max(least, steps.joined(from, to));
     }
 
     /** The cells of the map at this height, in cell order. */

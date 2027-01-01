@@ -1,7 +1,9 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -65,6 +67,39 @@ final class Trips {
             out.add(left.subList(0, n));
             left = left.subList(n, left.size());
         }
+    }
+
+    /** The side of the boxes the cells of a flood are sorted into: what an arm reaches, so that a block looks into its own box and those round it. */
+    private static final int BOX = 6;
+
+    /** A block and the cells within an arm's length of it that the body walks to, nearest first, whatever is between. */
+    record Near(BuildTask task, List<Cell> cells) {}
+
+    /**
+     * Those of {@code tasks} that a cell the body walks to is within an arm's length of, nearest first by the steps to it. Nearest as the crow
+     * flies, a block behind a wall came before the one down the passage (the live base in the simulator, December 31).
+     */
+    static List<Near> byWalk(Collection<BuildTask> tasks, WalkFlood walks) {
+        Map<Cell, Integer> costs = walks.costs();
+        Map<Cell, List<Cell>> boxes = new HashMap<>();
+        for (Cell c : costs.keySet()) boxes.computeIfAbsent(box(c), k -> new ArrayList<>()).add(c);
+        List<Near> out = new ArrayList<>();
+        for (BuildTask t : tasks) {
+            Cell at = box(t.cell());
+            List<Cell> cells = new ArrayList<>();
+            for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+                for (Cell c : boxes.getOrDefault(at.offset(x, y, z), List.of())) if (LocalOrder.near(t, c)) cells.add(c);
+            }
+            if (cells.isEmpty()) continue;
+            cells.sort(Comparator.comparing((Cell c) -> costs.get(c)).thenComparing(c -> c));
+            out.add(new Near(t, cells));
+        }
+        out.sort(Comparator.comparing((Near n) -> costs.get(n.cells().getFirst())).thenComparing(n -> n.task().cell()));
+        return out;
+    }
+
+    private static Cell box(Cell c) {
+        return new Cell(Math.floorDiv(c.x(), BOX), Math.floorDiv(c.y(), BOX), Math.floorDiv(c.z(), BOX));
     }
 
     /**

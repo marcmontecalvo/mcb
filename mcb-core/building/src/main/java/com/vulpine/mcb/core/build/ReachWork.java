@@ -94,6 +94,11 @@ public final class ReachWork implements WorkReach {
     }
 
     @Override
+    public WalkFlood around(Cell from, int cells) {
+        return (heldBatch != null ? heldBatch : new Batch(reachWorld())).flood(from, MAX_DROP, cells);
+    }
+
+    @Override
     public <T> T inOneWorld(ToIntBiFunction<Cell, Cell> shared, Supplier<T> decision) {
         if (held != null) return decision.get();
         held = reachWorld();

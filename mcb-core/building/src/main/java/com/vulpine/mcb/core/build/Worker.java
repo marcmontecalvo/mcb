@@ -885,7 +885,7 @@ final class Worker implements Route {
         String from = String.valueOf(stats.task);
         try {
             crew.siteWalks.at(tick);
-            return crew.reach().inOneWorld(crew.siteWalks::walk, () -> decide(tick, true));
+            return crew.reach().inOneWorld(crew.siteWalks::reckoned, () -> decide(tick, true));
         } finally {
             long reads = crew.reach().effort().reads() - before;
             pace.spent(reads, crew.members().size(), tick);
