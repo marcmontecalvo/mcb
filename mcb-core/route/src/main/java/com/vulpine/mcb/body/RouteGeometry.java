@@ -45,6 +45,12 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return "minecraft:water".equals(fluid) || "minecraft:flowing_water".equals(fluid);
     }
 
+    /** Feet at this height are in the bowl of a composter or a cauldron. */
+    static boolean inBowl(Map<String, Object> cell, double feet) {
+        return cell != null && feet - Math.floor(feet + 1e-6) > 1e-6 && cell.get("block") instanceof String name
+                && (name.endsWith("cauldron") || name.equals("minecraft:composter"));
+    }
+
     /** The 0.6-wide body column at (x, z) from bottom to top meets no collision box, hazard or unknown cell. */
     public boolean clear(double x, double z, double bottom, double top) {
         return clear(x, z, bottom, top, Set.of());
@@ -60,7 +66,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                     var cell = cell(cx, cy, cz);
                     if (!leaving.isEmpty() && leaving.contains(new Key(cx, cy, cz))) continue;
                     // Wading (RoutePlanner.clearColumn): water in the feet cell only; the head stays dry.
-                    if (cy == feet && cell != null && waterFluid(cell.get("fluid"))
+                    if ((cy == feet || cy == feet + 1 && inBowl(cell((int) Math.floor(x), feet, (int) Math.floor(z)), bottom)) && cell != null && waterFluid(cell.get("fluid"))
                             && List.of().equals(cell.get("collision_boxes")) && !HAZARDS.contains(cell.get("block"))) continue;
                     // So is the water in a slab or a stair it stands on the low part of.
                     if (!admitted(cell) && !(cy == feet && holdsWater(cell))) return false;
