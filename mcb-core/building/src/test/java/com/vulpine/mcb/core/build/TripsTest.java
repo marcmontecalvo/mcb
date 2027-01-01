@@ -118,4 +118,13 @@ class TripsTest {
         assertFalse(Trips.fetchFirst(new Tour(Map.of(), Map.of(FEET, Map.of("minecraft:glass", 60)), 60 / 1600.0), 1, 40, 120), "it carries nearly as much");
         assertFalse(Trips.fetchFirst(Tour.NONE, 1, 0, 120));
     }
+
+    /** One source, and a bag of empty buckets for the water that waits: it is worth as many blocks as it fills (live base, December 31). */
+    @Test
+    void aSourceIsWorthTheBucketsItFills() {
+        BuildTask scoop = new BuildTask(BuildTask.Kind.USE, new Cell(40, 80, 0), null, BuildTask.BUCKET, Map.of(BuildTask.BUCKET, 1), null, false, 0, false, false, false, false);
+        assertEquals(Trips.zone(row(1, 40, 80), FEET, false, 0, FRONT), Trips.zone(List.of(scoop), FEET, false, 0, FRONT, 1));
+        assertTrue(Trips.zone(List.of(scoop), FEET, false, 0, FRONT, 9) > 3 * Trips.zone(row(1, 40, 80), FEET, false, 0, FRONT));
+        assertEquals(Trips.zone(row(1, 40, 80), FEET, false, 0, FRONT), Trips.zone(row(1, 40, 80), FEET, false, 0, FRONT, 9), "elsewhere they fill nothing");
+    }
 }

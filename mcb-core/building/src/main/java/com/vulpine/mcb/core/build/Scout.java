@@ -172,12 +172,14 @@ final class Scout {
         // a survival crew's site of several floors: what is worth the way to it, and a level is finished before it is left
         boolean trips = crew.wide() && crew.phase() == Phase.STRUCTURE;
         Map<Zone, List<BuildTask>> worth = trips ? new HashMap<>() : Map.of();
+        // what it would fill at a source: no more than there is to pour
+        int fills = (int) Math.min(inv.count(BuildTask.BUCKET), !trips ? 0 : open.stream().filter(t -> t.bucket() && !t.scoop()).limit(64).count());
         for (Zone z : ranked) {
             if (trips) {
                 // whoever carries a block and is near does it: held to the part each has, bots passed what a teammate was to do for one block 200 steps on
                 List<BuildTask> can = ready.getOrDefault(z, List.of()).stream().filter(t -> LocalOrder.affordable(t, inv)).toList();
                 worth.put(z, can);
-                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), Trips.waiting(can), crew.supplies.front()));
+                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), Trips.waiting(can), crew.supplies.front(), fills));
             } else score.put(z, zoneScore(crew, work, ready.get(z), z, self, feet, own, tick));
         }
         ranked.sort(Comparator.<Zone>comparingDouble(score::get).thenComparingInt(Zone::x).thenComparingInt(Zone::z));
@@ -189,6 +191,7 @@ final class Scout {
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
         Search look = new Search(crew, egress, self, feet, part, offCentre, hitAvoids, tick, assignment);
+        look.fills = fills;
         if (look.marooned && ScaffoldMoves.leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = ScaffoldMoves.load(crew, self, inv, tick);
@@ -216,7 +219,7 @@ final class Scout {
         if (!later.isEmpty()) return new Store(later);
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
-            if (!look.marooned && scattered(crew) && (trip.more() || trip.best() == null || trip.best().spot().walk() > NEXT_DOOR)) {
+            if (!look.marooned && scattered(crew) && (trip.best() == null || Trips.refills(trip.best().covers(), fills) == 0) && (trip.more() || trip.best() == null || trip.best().spot().walk() > NEXT_DOOR)) {
                 Trip beside = beside(work, worth.values(), look, missed);
                 if (beside.more()) return new Planned();
                 if (beside.best() != null && (trip.best() == null || beside.best().spot().walk() < trip.best().spot().walk())) trip = beside;
@@ -364,7 +367,8 @@ final class Scout {
                     continue;
                 }
                 WorkReach.Spot spot = found.walk().spot();
-                known = new Found(found.walk(), Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
+                int more = Trips.refills(found.walk().covers(), look.fills);
+                known = new Found(found.walk(), Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()) + more, mine.size() + more, spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
                     Trips.waiting(mine), found.walk().covers().stream().allMatch(t -> Trips.aside(t.cell().y(), look.crew.supplies.front()))));
                 missed.found.put(z, known);
             }
@@ -627,6 +631,8 @@ final class Scout {
         final boolean marooned;
         /** Tasks reachable or covered by an on-site teammate from their current position: not deferred globally. */
         final Set<Cell> peerReached = new HashSet<>();
+        /** Empty buckets that are filled where one is ({@link Trips#refills}). */
+        int fills;
         /** The best walk found to a stand it could not walk out of again. */
         Walk trap;
         double trapScore;

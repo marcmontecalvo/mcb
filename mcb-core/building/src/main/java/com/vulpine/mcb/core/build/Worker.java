@@ -955,15 +955,35 @@ final class Worker implements Route {
         if (here == null) {
             List<BuildTask> help = open.stream().filter(t -> crew.supplies.canHelp(assignment, t, id)
                 || crew.claims().owner(Scout.cover(t.cell()), tick).filter(id::equals).isPresent()
-                || crew.wide() && cameFor(t.cell())).toList();
+                || crew.wide() && (cameFor(t.cell()) || t.scoop())).toList(); // a source is everybody's
             here = local(work, help, feet, hitAvoids, tick);
         }
         if (here != null) return edit(here, tick);
+        if (filling(work, tick)) {
+            stats.state = "working";
+            stats.task = "fill buckets";
+            return WorkerStats.Use.ACT;
+        }
         // nothing in reach: what lies a few steps off is picked up in passing, before the walk to the next cell
         Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
     }
+
+    /**
+     * It has just filled a bucket, and has more of them than full ones for the water that waits: the source is there again in a moment. Each bucket by
+     * itself was a walk of 30 blocks there and back for every one of 1,350 stairs (live base, December 31).
+     */
+    private boolean filling(Crew.Work work, long tick) {
+        int empty = body.inventory().count(BuildTask.BUCKET);
+        if (!crew.wide() || tick - filledAt > REFILL || empty == 0 || empty > 1 && body.inventory().freeSlots() == 0) return false;
+        int full = body.inventory().count("minecraft:water_bucket");
+        return work.pool().tasks().stream().filter(t -> t.bucket() && !t.scoop() && t.item().equals("minecraft:water_bucket")).limit(full + 1L).count() > full;
+    }
+
+    /** Ticks in which water runs together to a source again, and a few more. */
+    private static final long REFILL = 20;
+    private long filledAt = -REFILL - 1;
 
     /**
      * Its walk was for this cell, whoever else has his eye on it: it set out since it was nearer ({@link Scout}), and the one further off kept the claim. It
@@ -1491,6 +1511,7 @@ final class Worker implements Route {
             Edits.Outcome out = Edits.settle(crew, stats, body, id, task, a, ok, tick);
             if (out.landed()) {
                 last = task.cell();
+                if (task.scoop()) filledAt = tick;
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();
                 if (task.kind() == BuildTask.Kind.PLACE) crew.supplies.placed(last);
             }

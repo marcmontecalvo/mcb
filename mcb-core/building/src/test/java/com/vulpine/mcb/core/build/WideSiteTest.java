@@ -1451,6 +1451,30 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /** Each bucket by itself was a walk there and back for every one of 1,350 stairs (the live base in the simulator, December 31). */
+    @Test
+    void bucketsAreFilledAllInOneVisit() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 5; x++) for (int z = 0; z < 3; z++) { // the one in the middle fills again from the two beside it
+            cells.put(new Cell(x, 65, z), x == 0 || z == 0 || x == 4 || z == 2 ? STONE : "minecraft:water[level=0]");
+        }
+        List<Cell> wet = new ArrayList<>();
+        for (int i = 0; i < 6; i++) wet.add(new Cell(30 + i, 65, 2));
+        cells.forEach(w::set);
+        for (Cell c : wet) {
+            cells.put(c, "minecraft:cobblestone_stairs[facing=south,half=bottom,shape=straight,waterlogged=true]");
+            w.set(c, "minecraft:cobblestone_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]");
+        }
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        SimBody body = b.add("b0", new Cell(7, 65, 1), Map.of("minecraft:bucket", 6));
+        b.start();
+        b.run(j -> body.inventory().count("minecraft:water_bucket") == 6, 600);
+        assertEquals(6, body.inventory().count("minecraft:water_bucket"), String.valueOf(b.job.snapshot()));
+        b.run(1_500);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
     /** A bot set out for a block that one much further off had his eye on, stood there, and might not place it (live tower, December 31). */
     @Test
     void whoStandsBeforeTheBlockPlacesItWhoeverElseIsOnHisWay() {
