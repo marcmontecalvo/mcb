@@ -85,6 +85,16 @@ class WayLegsTest {
         assertTrue(legs.lead(reach, FEET, ABOVE, null), "when a leg fails it is still led once more");
         legs.none();
         assertFalse(legs.ahead(reach, FEET, ABOVE, null), "the crew knows no way");
-        assertFalse(legs.ahead(reach, FEET, new Cell(30, 65, 0), way), "on the same floor it finds its own");
+        assertFalse(legs.ahead(reach, FEET, new Cell(20, 65, 0), way), "a near stand on its floor it finds by itself");
+    }
+
+    /** Live base, January 1: walks of 30 to 190 blocks on one floor were searched for in one piece, up to the limit, and again after each stretch. */
+    @Test
+    void aFarWalkOnOneFloorGoesInLegsToo() {
+        floors(true);
+        Cell far = new Cell(38, 65, 0);
+        List<Cell> way = reach.wayOut(FEET, java.util.Map.of(), far::equals, 20_000, c -> 0, java.util.Set.of());
+        assertTrue(legs.ahead(reach, FEET, far, way));
+        assertEquals(far, all().getLast());
     }
 }

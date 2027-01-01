@@ -99,7 +99,7 @@ final class StartNode {
     private static final double CHAIN = 19.0 / 32;
 
     /** The floor of a hopper is 5/16 under its rim. */
-    private static final double HOPPER_RIM = 5.0 / 16;
+    static final double HOPPER_RIM = 5.0 / 16;
 
     /** A scaffold's bottom plate is 2/16 above its cell. */
     private static final double PLATE = 2.0 / 16;

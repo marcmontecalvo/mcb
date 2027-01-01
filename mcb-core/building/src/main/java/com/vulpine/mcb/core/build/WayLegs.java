@@ -52,10 +52,10 @@ final class WayLegs {
         return Math.abs(from.y() - to.y()) > FLOOR || way.size() > 2 * steps(from, to) + 2 * LEG;
     }
 
-    /** From the start on, for a stand the way goes {@link #round} to. */
+    /** From the start on, for every stand that is not near: one search for a far walk costs the more the further it goes, and the crew has the way. */
     boolean ahead(WorkReach reach, Cell feet, Cell stand, List<Cell> known) {
         boolean near = Math.abs(feet.y() - stand.y()) <= FLOOR && steps(feet, stand) <= NEXT;
-        return known != null && !near && round(feet, stand, known) && along(reach, stand, known);
+        return known != null && !near && along(reach, stand, known);
     }
 
     /** The ends of the legs of {@code way}, but for the last one: where the way itself ends. */
