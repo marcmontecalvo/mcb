@@ -90,6 +90,23 @@ class PourSimTest {
         assertBuilt(b, cells);
     }
 
+    /** Two walls of a small pool are living coral. Put in first, as walls are, it died in the dry and came out again, over and over (live base, January 1). */
+    @Test
+    void livingCoralBesideWaterGoesInAfterIt() {
+        String coral = "minecraft:tube_coral_block";
+        Map<Cell, String> cells = basin(2, BRICKS);
+        Cell water = new Cell(1, 66, 1);
+        List<Cell> corals = List.of(new Cell(2, 66, 1), new Cell(1, 66, 2));
+        cells.put(water, WATER);
+        corals.forEach(c -> cells.put(c, coral));
+        SimBuild b = build(cells, 1, Map.of(BRICKS, 64, coral, 2, "minecraft:water_bucket", 1, "minecraft:scaffolding", 16));
+        b.run(job -> {
+            for (Cell c : corals) assertTrue(!coral.equals(b.sim.world().state(c)) || WATER.equals(b.sim.world().state(water)), "in the dry at " + c.text());
+            return job.status().terminal();
+        }, 4000);
+        assertBuilt(b, cells);
+    }
+
     @Test
     void lavaTakesABucketForEachCell() {
         Map<Cell, String> cells = basin(1, LAVA);

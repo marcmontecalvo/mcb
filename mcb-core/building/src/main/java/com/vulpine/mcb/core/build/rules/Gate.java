@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.Arrays;
 import java.util.Set;
 
 /** Can this state be placed here right now, and if not, why not (build_plan._gate). */
@@ -35,6 +36,8 @@ public final class Gate {
         for (String s : around) touchesSolid |= holds(state, s, facts);
         touchesSolid |= ClickRules.isDust(around[5]);
         if (!touchesSolid) return GateReason.FLOATING;
+
+        if (States.livesInWater(state) && Arrays.stream(around).noneMatch(s -> s.startsWith("minecraft:water[") || States.isWaterlogged(s))) return GateReason.SUPPORT;
 
         BlockState target = States.parse(state);
         String ident = target.name();

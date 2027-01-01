@@ -52,14 +52,19 @@ final class LastWays {
     /** The roots of what nobody needs for {@code left}; none while it is not known how the crew gets there. */
     List<Cell> spare(Collection<Cell> left, Set<Cell> held, long tick) {
         if (left.isEmpty() || left.size() > (crew.wide() ? LAST_OF_MANY : LAST_FEW) || crew.board.scaffolds().isEmpty()) return List.of();
-        if (!holds(left) && (!crew.wide() || tick - found >= EVERY)) {
+        boolean anew = !holds(left) && (!crew.wide() || tick - found >= EVERY);
+        if (anew) {
             found = tick;
             find(left);
         }
-        if (ways == null) return List.of();
-        Set<Cell> used = new HashSet<>(ways.keySet());
+        Set<Cell> used = new HashSet<>(ways == null ? Set.of() : ways.keySet());
         used.addAll(held);
-        return crew.wide() ? cutFree(left, used) : CleanupTasks.clearOf(crew.board, left, used);
+        List<Cell> spare = ways == null ? List.of() : crew.wide() ? cutFree(left, used) : CleanupTasks.clearOf(crew.board, left, used);
+        if (anew && crew.wide()) {
+            crew.ctx.hub().emit(crew.jobId, "job_last_ways", Map.of("left", left.size(), "ways", ways == null ? -1 : ways.size(), "held", held.size(),
+                "scaffolds", crew.board.scaffolds().size(), "stood_on", crew.trails.cells().size(), "spare", spare.size()));
+        }
+        return spare;
     }
 
     /**

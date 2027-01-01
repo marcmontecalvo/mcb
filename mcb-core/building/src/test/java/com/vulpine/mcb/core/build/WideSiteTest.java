@@ -1876,6 +1876,33 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /**
+     * A cobblestone generator: pistons that look down on a closed room one block high. They go in from below, by somebody who looks up from a hole in
+     * the floor of that room (live base, January 1).
+     */
+    @Test
+    void pistonsOverALowRoomGoInFromAHoleInItsFloor() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String piston = "minecraft:piston[facing=down]";
+        List<Cell> pistons = new ArrayList<>();
+        for (int x = 13; x < 22; x++) for (int z = -1; z < 8; z++) for (int y = 65; y < 71; y++) {
+            boolean inside = x > 15 && x < 19 && z > 1 && z < 5, post = (x == 13 || x == 21) && (z == -1 || z == 7);
+            Cell c = new Cell(x, y, z);
+            if (y == 68 && inside || y == 65 && !post || y == 66 && !post && !inside) continue; // hoppers hang under its floor, over a crawl space
+            cells.put(c, y == 69 && inside ? piston : y == 68 ? "minecraft:white_stained_glass" : STONE);
+            if (y == 69 && inside) pistons.add(c);
+        }
+        cells.forEach((c, state) -> { if (!pistons.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 65, -4), Map.of(STONE, 64, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32, "minecraft:piston", 9,
+            "minecraft:white_stained_glass", 8));
+        b.start();
+        b.run(10_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(state), w.state(c), c.text()));
+    }
+
     /** Each bucket by itself was a walk there and back for every one of 1,350 stairs (the live base in the simulator, December 31). */
     @Test
     void bucketsAreFilledAllInOneVisit() {

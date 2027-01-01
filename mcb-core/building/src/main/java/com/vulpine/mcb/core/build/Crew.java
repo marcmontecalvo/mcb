@@ -1328,20 +1328,32 @@ final class Crew {
         if (scaffolding.building() || openings.live() || breakOuts.live()) return true;
         // the tower a scaffold is taken down from holds nothing up
         for (Cell c : deferred) {
-            if (deferrals.stanceless(c, tick) && scaffolding.pending(c, members.keySet()) && !board.scaffolds().containsKey(c)) return true;
+            if (deferrals.stanceless(c, tick) && towerPending(c) && !board.scaffolds().containsKey(c)) return true;
         }
         return false;
     }
 
+    /** On a wide site no more bodies than this look for a tower to a cell before nothing waits for it any longer. */
+    private static final int ENOUGH_LOOKED = 3;
+
+    /**
+     * Somebody may still put something up for the cell. On a small site each body looks for itself: one that is shut in, or far off, finds other towers.
+     * On a wide one the redstone of the whole base waited until ten bodies had been to each of 44 cells (live, January 1).
+     */
+    private boolean towerPending(Cell c) {
+        if (!wide()) return scaffolding.pending(c, members.keySet());
+        return members.keySet().stream().filter(m -> !scaffolding.pending(c, Set.of(m))).count() < Math.min(ENOUGH_LOOKED, members.size());
+    }
+
     /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */
     boolean towerToCome(long tick) {
-        return scaffolding.any() || stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.any() || stanceless(tick).stream().anyMatch(t -> towerPending(t.cell()));
     }
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
         return scaffolding.building(this::awaited) || openings.live(this::awaited) || breakOuts.live(this::awaited)
-            || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && scaffolding.pending(t.cell(), members.keySet()));
+            || stanceless(tick).stream().anyMatch(t -> t.structure() && !stuck(t.cell()) && towerPending(t.cell()));
     }
 
     /**
