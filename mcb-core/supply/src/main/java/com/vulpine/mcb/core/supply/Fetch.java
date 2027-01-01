@@ -190,6 +190,11 @@ public final class Fetch implements Task {
         return status == Status.RUNNING && phase == Phase.RUN && run.walking();
     }
 
+    /** The chest it walks to; null when it is not under way to one. */
+    public Cell toward() {
+        return walking() ? cell : null;
+    }
+
     /** Stops cleanly at the first clean point (immediately if walking/planning; after finishing any put-down/transfer), releasing reservations with no shortfall. */
     public void wrapUp() {
         if (status != Status.RUNNING) return;
