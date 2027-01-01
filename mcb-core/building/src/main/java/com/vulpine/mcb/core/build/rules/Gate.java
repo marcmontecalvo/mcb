@@ -48,7 +48,7 @@ public final class Gate {
         if (!wetBelow && !itsOwn && !States.FLUIDS.contains(ident) && States.FLUIDS.contains(States.parse(belowState).name())) {
             return GateReason.UNFILLED; // over water: fill the column with dirt first, never float
         }
-        if (facts.of(ident).gravity() && !States.isSolid(belowState, facts)) return GateReason.BELOW;
+        if (facts.of(ident).gravity() && !States.isSolid(belowState, facts) && !bears(belowState)) return GateReason.BELOW;
 
         String axis = target.property("axis");
         if ("z".equals(axis) && !solidAt(world, facts, pos, 0, 0, -1, 0, 0, 1)) return GateReason.FLOATING;
@@ -62,6 +62,11 @@ public final class Gate {
             return sup.equals(below) ? GateReason.BELOW : GateReason.SUPPORT;
         }
         return null;
+    }
+
+    /** Thin as it is, sand stays on it: it falls through nothing but what a placed block replaces. */
+    private static boolean bears(String below) {
+        return ClickRules.isDust(below) || States.parse(below).name().endsWith("rail");
     }
 
     /** What only stands on or hangs at something and keeps no water out: dust, a repeater, a torch. Doors and ladders and what can be waterlogged stay. */

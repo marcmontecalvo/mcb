@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -90,12 +91,13 @@ final class WayIn {
         Map<Cell, Cell> begun = new HashMap<>();
         for (At a : next) begun.put(a.cell(), a.cell());
         Set<Cell> done = new LinkedHashSet<>();
-        int tried = 0;
+        Set<Set<Cell>> tried = new HashSet<>();
         while (!next.isEmpty() && done.size() < LOOKED_AT) {
             At a = next.poll();
             if (!done.add(a.cell())) continue;
             if (!a.out().isEmpty() && outside(a)) {
-                if (++tried > TRIED) return null;
+                if (!tried.add(a.out())) continue; // from the next cell it is the same
+                if (tried.size() > TRIED) return null;
                 Found f = walked(a, begun.get(a.cell()));
                 if (f != null) return f;
                 continue; // what is beyond it is outside as well
@@ -117,6 +119,7 @@ final class WayIn {
     private At with(At a, Cell n, int dy, int steps) {
         Set<Cell> out = new LinkedHashSet<>(a.out());
         List<Cell> room = new ArrayList<>(List.of(n, n.offset(0, 1, 0)));
+        if (crew.digIns.low(n)) room.set(0, n.offset(0, 2, 0)); // it stands on that, half a block higher
         if (dy != 0) room.add((dy > 0 ? a.cell() : n).offset(0, 2, 0));
         for (Cell c : room) {
             if (out.contains(c) || open(c)) continue;

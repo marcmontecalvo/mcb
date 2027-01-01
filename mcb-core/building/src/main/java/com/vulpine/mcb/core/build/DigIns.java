@@ -221,7 +221,7 @@ final class DigIns {
     }
 
     /** The lower half of a block is in the cell, and a body stands on that. */
-    private boolean low(Cell feet) {
+    boolean low(Cell feet) {
         String s = crew.board.world().state(feet);
         return s != null && s.contains("_slab[") && s.contains("type=bottom");
     }
