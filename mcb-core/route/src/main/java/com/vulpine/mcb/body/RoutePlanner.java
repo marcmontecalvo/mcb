@@ -2181,8 +2181,7 @@ public final class RoutePlanner {
             var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, takeOff(node) + 1) : blockSurfaces(x + d[0], z + d[1], y);
             for (double ty : possible) {
                 var target = new Node(x + d[0], ty, z + d[1]);
-                if (pit(target)) continue;
-                if (shapes ? stepClear(node, target) : blockStepClear(node, target)) {
+                if (shapes ? stepClear(node, target) && !trap(target) : blockStepClear(node, target)) {
                     if (ty < y) addFall(node, target, heightCost(ty - y), out); else out.add(new Move(target, heightCost(ty - y)));
                     if (reached != null) reached.add(target);
                 }
@@ -2737,11 +2736,15 @@ public final class RoutePlanner {
         }
         return false;
     }
-    /** The bowl of a cauldron or a composter: a step down from beside it, and out again only by a jump onto its rim, which is no step. */
-    private boolean pit(Node node) {
+    /** The bowl of a cauldron or a composter with no step out of it on any side: into it there may be one, and a body that took it sat there for good. */
+    private boolean trap(Node node) {
         if (integral(node.y)) return false;
         var in = cell(node.x, (int) Math.floor(node.y), node.z);
-        return in != null && in.get("block") instanceof String name && (name.endsWith("cauldron") || name.equals("minecraft:composter"));
+        if (in == null || !(in.get("block") instanceof String name) || !(name.endsWith("cauldron") || name.equals("minecraft:composter"))) return false;
+        for (var d : DIRECTIONS)
+            for (double y : surfaces(node.x + d[0], node.z + d[1], Math.floor(node.y), node.y + 1))
+                if (stepClear(node, new Node(node.x + d[0], y, node.z + d[1]))) return false;
+        return true;
     }
 
     /** How high a body stands as it jumps off: from the bowl of a hopper it steps onto the rim first. */

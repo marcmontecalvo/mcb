@@ -53,6 +53,17 @@ class RouteMotorShoveTest {
         assertEquals(1, forward(motor(), tunnel, 1.8, 9, .5));
     }
 
+    /** On winding stairs of slabs nobody falls: seven bots of the tower waited for each other there for 16,000 ticks (live, December 31). */
+    @Test
+    void onStairsOfSlabsNobodyFalls() {
+        var world = new TestWorld(-2, 9, 0, 14, -2, 2).fill(STONE, -2, 9, 0, 6, -2, 2);
+        for (int x = -2; x <= 9; x++) for (int z = -2; z <= 2; z++) world.slab(x, z == 0 ? 8 : 7, z);
+        var motor = new RouteMotor("s", List.of(new RouteMotor.Point(0, 8.5, 0), new RouteMotor.Point(1, 8.5, 0), new RouteMotor.Point(2, 8.5, 0),
+            new RouteMotor.Point(3, 8.5, 0)), new RouteMotor.Policy(true, true, true, RoutePlanner.LANDING_MAX));
+        motor.others(List.of(new double[] {1.8, 8.5, .5}));
+        assertEquals(1, motor.tick(new RouteMotor.Pose(.5, 8.5, .5, 0, 0, -90, true, 20), new RouteGeometry(world)).forward());
+    }
+
     @Test
     void whoIsBehindIsNotWaitedFor() {
         assertEquals(1, forward(motor(), ledge(), -1.2, 9, .5));

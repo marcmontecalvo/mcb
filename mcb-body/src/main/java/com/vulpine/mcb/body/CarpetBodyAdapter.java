@@ -127,7 +127,7 @@ public final class CarpetBodyAdapter {
             spot -> !level.containsAnyLiquid(size.makeBoundingBox(spot)) && !level.noCollision(size.makeBoundingBox(spot.add(0, -.1, 0)).deflate(1e-4)));
     }
 
-    /** In or over a cauldron or a composter: there is no way out of those for a body. */
+    /** In or over a cauldron or a composter: without room over the rim there is no way out of those for a body. */
     private static boolean pit(ServerLevel level, Vec3 spot) {
         var at = BlockPos.containing(spot);
         for (int down = 0; down <= 3; down++) { // it is looked for up to two blocks over the place, and falls back in from there

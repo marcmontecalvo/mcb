@@ -29,9 +29,16 @@ import java.util.function.Predicate;
  * needs. The fewest blocks win; among equals the ones that need no spare, then the shorter way out.
  */
 final class BreakOut {
-    /** The most blocks one way out takes: a wall two thick, or one too high to step over with a single block out. */
-    static final int MOST = 2;
+    /**
+     * The most blocks one way out takes: a wall two thick, or one too high to step over with a single block out. On a wide site three, for a wall
+     * with a floor behind it: three bots sat in a hole between two floors of the tower for an hour (live, December 31).
+     */
+    static final int MOST = 2, MOST_OF_WIDE = 3;
+    /** Blocks a body falls without harm. */
+    private static final int FALL = 3;
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    /** As {@link #FACES}, and a block up beside it: the lid over the head, and the floor one steps out over. */
+    private static final int[][] AND_A_STEP = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0, 1, 1}, {0, 1, -1}};
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
     /** The blocks to take out, in the order they come out, and the cell outside that the way out comes to. */
@@ -43,6 +50,9 @@ final class BreakOut {
 
     /** A set of blocks that opens a way: how many of them take a spare to put back, and the way. */
     private record Way(List<Cell> blocks, int spares, List<Cell> route) {}
+
+    /** A hole of no more cells than this is worth looking deeper for, and so many of the sets that open it are followed: each may take a search of the whole site. */
+    private static final int HOLE = 24, WAYS = 40;
 
     /** Blocks looked at, the nearest to the body: a pocket can be all the space under a mansion. */
     private static final int LOOKED_AT = 400;
@@ -59,16 +69,18 @@ final class BreakOut {
     private final Set<Cell> pocket;
     private final Predicate<Cell> past;
     private final boolean fellShort;
+    private final boolean deep;
     private final boolean knownWays;
     private final long tick;
 
-    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
+    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, boolean deep, long tick) {
         this.crew = crew;
         this.body = body;
         this.feet = body.pose().cell();
         this.pocket = pocket;
         this.past = egress.past(feet);
         this.fellShort = fellShort;
+        this.deep = deep;
         this.knownWays = crew.wide() && Egress.room(crew).contains(feet);
         this.tick = tick;
     }
@@ -79,7 +91,12 @@ final class BreakOut {
      * of the pocket as it stands failed, so that fall is no way out; a walk, or a fall by the opened cells, is.
      */
     static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
-        return new BreakOut(crew, egress, body, pocket, fellShort, tick).search();
+        return find(crew, egress, body, pocket, fellShort, false, tick);
+    }
+
+    /** With {@code deep} ways of {@link #MOST_OF_WIDE} blocks too, which takes long: once for a place as it is. */
+    static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, boolean deep, long tick) {
+        return new BreakOut(crew, egress, body, pocket, fellShort, deep, tick).search();
     }
 
     private Found search() {
@@ -88,16 +105,44 @@ final class BreakOut {
             .filter(c -> breakable(crew, body, c, tick)).limit(LOOKED_AT).sorted().toList();
         Found one = best(near.stream().map(List::of).toList());
         if (one != null) return one;
+        Found two = best(pairs(near, FACES));
+        if (two != null || !deep || pocket.size() > HOLE) return two;
+        // which of them open a place at all is known for little, where it leads is not
+        List<List<Cell>> steps = pairs(near, AND_A_STEP);
+        two = best(steps.stream().filter(this::opens).limit(WAYS).toList());
+        if (two != null) return two;
+        Set<List<Cell>> more = new LinkedHashSet<>();
+        for (List<Cell> pair : steps) {
+            for (Cell c : pair) {
+                for (int[] d : FACES) {
+                    Cell third = c.offset(d[0], d[1], d[2]);
+                    if (pair.contains(third) || !breakable(crew, body, third, tick)) continue;
+                    Set<Cell> three = new TreeSet<>(pair);
+                    three.add(third);
+                    more.add(List.copyOf(three));
+                }
+            }
+        }
+        return best(more.stream().filter(this::opens).limit(WAYS).toList());
+    }
+
+    private List<List<Cell>> pairs(List<Cell> near, int[][] beside) {
         Set<List<Cell>> pairs = new LinkedHashSet<>();
         for (Cell first : near) {
-            for (int[] d : FACES) {
+            for (int[] d : beside) {
                 Cell second = first.offset(d[0], d[1], d[2]);
                 if (!second.equals(first) && breakable(crew, body, second, tick)) {
                     pairs.add(List.copyOf(new TreeSet<>(List.of(first, second))));
                 }
             }
         }
-        return best(List.copyOf(pairs));
+        return List.copyOf(pairs);
+    }
+
+    /** With these out a walk leads from the hole to a cell that is neither of it nor theirs. */
+    private boolean opens(List<Cell> blocks) {
+        Set<Cell> behind = BreakOuts.behind(pocket, blocks);
+        return crew.reach().beyond(pocket, air(blocks), Set.of(), HOLE * 4, c -> !behind.contains(c)) != null;
     }
 
     /** The template cells a body in the pocket walks against: round its feet and head, over a step, and under it. */
@@ -139,10 +184,27 @@ final class BreakOut {
             String beside = world.state(c.offset(d[0], d[1], d[2]));
             if (beside == null || States.isWet(beside)) return false;
         }
-        if (crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c))) return false;
+        if (stoodOn(crew, c)) return false;
         Map<String, Integer> cost = Materials.cost(target, facts);
         return cost.size() == 1 && cost.values().iterator().next() == 1
             && crew.reach().harvests(state, body.inventory().counts().keySet());
+    }
+
+    /** Somebody stands on the block who would come to harm without it, or who is not shut in and works there. A few steps down hurt nobody. */
+    private static boolean stoodOn(Crew crew, Cell c) {
+        Cell feet = c.offset(0, 1, 0);
+        if (crew.members().values().stream().noneMatch(m -> m.pose().cell().equals(feet))) return false;
+        return !soft(crew.board, c) || new Egress(crew).trap(feet) == null;
+    }
+
+    /** Under the block is a floor, no further down than a body falls unhurt. */
+    private static boolean soft(BuildBoard board, Cell c) {
+        for (int down = 1; down <= FALL; down++) {
+            String state = board.world().state(c.offset(0, -down, 0));
+            if (state != null && States.isSolid(state, board.facts())) return true;
+            if (!BlockState.isAir(String.valueOf(state))) return false;
+        }
+        return false;
     }
 
     /**

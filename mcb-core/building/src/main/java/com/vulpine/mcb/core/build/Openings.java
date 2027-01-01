@@ -215,7 +215,7 @@ final class Openings {
             if (o.filling() ? crew.board.done(o.target()) : standing(o.target())) {
                 tried.remove(o.target());
                 close(o);
-            } else if (standing(first(o)) ? crew.deferrals.stanceless(first(o), tick) : lost(o, tick) || waits(o.target())) {
+            } else if (standing(first(o)) ? crew.deferrals.stanceless(first(o), tick) : lost(o, tick) || waits(o.target(), tick)) {
                 abandon(o);
             }
         }
@@ -223,8 +223,8 @@ final class Openings {
     }
 
     /** Since it was opened something else has to go in first. */
-    private boolean waits(Cell target) {
-        PlaceCell p = crew.wide() ? crew.whole().place(target) : null;
+    private boolean waits(Cell target, long tick) {
+        PlaceCell p = crew.wide() ? crew.whole(tick).place(target) : null;
         return p != null && p.glazingHeld();
     }
 
@@ -278,9 +278,9 @@ final class Openings {
     private boolean lost(Opening o, long tick) {
         Cell t = o.target();
         if (crew.deferrals.stanceless(t, tick) && !crew.scaffolding.pending(t, crew.members().keySet())) return true;
-        PlaceCell p = crew.whole().place(t);
+        PlaceCell p = crew.whole(tick).place(t);
         if (p != null) return p.shortOfStock();
-        FillCell f = crew.whole().fill(t);
+        FillCell f = crew.whole(tick).fill(t);
         return f != null && f.status() == FillCell.Status.SHORT;
     }
 

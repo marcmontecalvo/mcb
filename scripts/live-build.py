@@ -283,7 +283,11 @@ class Build:
             return snap
         for bot in self.bots:  # one it let go helps again
             if bot.bridge.body_id not in (snap.get("bodies") or []):
-                jobs_client.join_job(bot.bridge, self.job, bot.bridge.body_id)
+                try:
+                    jobs_client.join_job(bot.bridge, self.job, bot.bridge.body_id)
+                except jobs_client.JobError as error:
+                    if "body_in_job" not in str(error):
+                        raise  # else it has come back since the snapshot: the server was slow
                 print(f"{bot.name} joins again", flush=True)
         return self.snapshot()
 

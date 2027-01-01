@@ -36,16 +36,31 @@ class ScaffoldPlanningTest {
                 () -> "level walk through the scaffold corridor: " + result.route());
     }
 
-    /** Down into a cauldron is a step, and out over its rim there is none: two bots of the tower sat in one for good (live, December 31). */
-    @Test
-    void noWayGoesThroughACauldron() {
-        var world = new TestWorld(0, 4, 0, 7, 0, 0).fill("minecraft:stone", 0, 4, 0, 1, 0, 0).clear(2, 2, 1, 1, 0, 0);
-        var cauldron = Map.<String, Object>of("block", "minecraft:cauldron", "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0, 0, 0, 1, .25, 1),
-                List.of(0, .25, 0, .125, 1, 1), List.of(.875, .25, 0, 1, 1, 1), List.of(.125, .25, 0, .875, 1, .125), List.of(.125, .25, .875, .875, 1, 1)));
-        RouteGeometry.Reader cells = (x, y, z) -> x == 2 && y == 1 && z == 0 ? cauldron : world.cell(x, y, z);
-        var result = new RoutePlanner(cells, new RoutePlanner.Node(1, 2, 0), new RoutePlanner.Node(3, 2, 0), 0, 3, true)
+    private static final Map<String, Object> CAULDRON = Map.of("block", "minecraft:cauldron", "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0, 0, 0, 1, .25, 1),
+            List.of(0, .25, 0, .125, 1, 1), List.of(.875, .25, 0, 1, 1, 1), List.of(.125, .25, 0, .875, 1, .125), List.of(.125, .25, .875, .875, 1, 1)));
+
+    /** From x {@code from} to 3 along a bench with a cauldron let into it at 2 and {@code over} the third block up on both sides of that. */
+    private static boolean past(Map<String, Object> over, double y, int from) {
+        var world = new TestWorld(0, 4, 0, 7, 0, 0).fill("minecraft:stone", 0, 4, 0, 1, 0, 0);
+        RouteGeometry.Reader cells = (x, h, z) -> x == 2 && h == 1 && z == 0 ? CAULDRON : over != null && x != 2 && h == 3 && z == 0 ? over : world.cell(x, h, z);
+        var result = new RoutePlanner(cells, new RoutePlanner.Node(from, y, 0), new RoutePlanner.Node(3, 2, 0), 0, 3, true)
                 .withPolicy(true, true, true, true, true, 1).search(2_000);
-        assertTrue(result.route().stream().noneMatch(n -> n.x() == 2 && n.y() < 2), () -> String.valueOf(result.route()));
+        return result.status().equals("reached");
+    }
+
+    /** Over its rim a jump of less than a block gets a body out again. In the giant base the one way out of an aisle goes over composters (December 31). */
+    @Test
+    void theWayGoesThroughACauldron() {
+        assertTrue(past(null, 2, 1));
+        assertTrue(past(null, 1.25, 2));
+    }
+
+    /** Down into a cauldron is a step, and where there is no room to jump over its rim there is none out: two bots of the tower sat in one for good (live, December 31). */
+    @Test
+    void noWayGoesIntoACauldronThereIsNoneOutOf() {
+        var hatch = Map.<String, Object>of("block", "minecraft:spruce_trapdoor", "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0, .8125, 0, 1, 1, 1)));
+        assertFalse(past(hatch, 1.25, 2));
+        assertFalse(past(hatch, 2, 1));
     }
 
     /**

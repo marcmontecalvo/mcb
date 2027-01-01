@@ -123,6 +123,11 @@ final class Trips {
 
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
     static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front) {
+        return zone(tasks, feet, held, waiting, front, 0);
+    }
+
+    /** {@code fills}: the empty buckets in the bag that water waits for; each is filled where one is. */
+    static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front, int fills) {
         double way = Double.MAX_VALUE;
         Cell next = null;
         for (BuildTask t : tasks) {
@@ -131,7 +136,16 @@ final class Trips {
             way = w;
             next = t.cell();
         }
-        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, aside(next.y(), front));
+        int n = tasks.size() + refills(tasks, fills);
+        return next == null ? 0 : walk(n, n, way, held, waiting, aside(next.y(), front));
+    }
+
+    /**
+     * What filling buckets at the source among these brings besides the one: the others in the bag are filled in the same place. Counted as one block,
+     * 1,350 stairs of the base waited for their water with 380 empty buckets about, and the one source was nobody's nearest (live, December 31).
+     */
+    static int refills(List<BuildTask> tasks, int fills) {
+        return fills > 1 && tasks.stream().anyMatch(BuildTask::scoop) ? fills - 1 : 0;
     }
 
     /**

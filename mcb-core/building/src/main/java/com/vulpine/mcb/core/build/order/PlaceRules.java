@@ -216,7 +216,8 @@ public final class PlaceRules {
         makeCells(structureLeft, othersLeft);
 
         LinkedHashMap<String, Integer> remaining = remaining(stock);
-        PourRules.Pours pours = table.pours.plan(stock, deferred, hold.cells, pourAnyway);
+        // on a wide site a wall that is set aside comes yet: poured without it the water runs out and washes away what is below
+        PourRules.Pours pours = table.pours.plan(stock, deferred, board.wide() && othersLeft ? Set.of() : hold.cells, pourAnyway);
         pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         // an item only a chest lacks holds up no block: the scaffold step still runs
         boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());

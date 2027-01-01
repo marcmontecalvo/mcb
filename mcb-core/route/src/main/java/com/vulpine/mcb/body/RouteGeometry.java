@@ -604,7 +604,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
      * path, a carpet: RoutePlanner's surfaces), with the body's 1.8 clear over it; NaN when there is none. The cell
      * is the one the feet of a body standing there are in.
      */
-    public double floorIn(int x, int y, int z) {
+    @Override public double floorIn(int x, int y, int z) {
         double support = support(x + .5, z + .5, y, y + 1 - 1e-3);
         return Double.isFinite(support) && clear(x + .5, z + .5, support, support + 1.8) ? support : Double.NaN;
     }

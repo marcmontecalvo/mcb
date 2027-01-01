@@ -4,7 +4,9 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.scaffold.Towers;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.world.FixedCells;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -14,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 
 /**
@@ -34,13 +37,22 @@ final class Egress {
 
     private final Crew crew;
     private final Box room;
+    private final WorldView world;
+    private final Map<Cell, String> placed;
     /** The cell outside the room last asked about, and whether no walk leads from it to the site. */
     private Cell askedOf;
     private boolean cutOff;
 
     Egress(Crew crew) {
+        this(crew, Map.of());
+    }
+
+    /** As if these blocks were there, or gone: for {@link #climb} only. */
+    private Egress(Crew crew, Map<Cell, String> placed) {
         this.crew = crew;
         this.room = room(crew);
+        this.world = placed.isEmpty() ? crew.board.world() : Openings.over(crew.board.world(), placed);
+        this.placed = placed;
     }
 
     /**
@@ -198,7 +210,7 @@ final class Egress {
     }
 
     private boolean standable(Cell c) {
-        String under = crew.board.world().state(c.offset(0, -1, 0));
+        String under = world.state(c.offset(0, -1, 0));
         return under != null && States.isSolid(under, crew.board.facts()) && clear(c) && clear(c.offset(0, 1, 0));
     }
 
@@ -211,25 +223,53 @@ final class Egress {
         List<Cell> feet = new ArrayList<>(here);
         if (feet.size() == 1) return List.of(); // a body does not build where it stands, and there is nowhere else
         feet.sort(Comparator.comparingLong(from::distanceSquared).thenComparing(Comparator.naturalOrder()));
-        Set<Cell> reserved = FixedCells.copyOf(crew.reserved()).but(toPour(feet), Set.of());
+        List<Cell> column = climb(from, here, feet, toCome(feet, false));
+        // where every cell over it is to hold a block yet: the column comes down again for them
+        return column.isEmpty() ? climb(from, here, feet, toCome(feet, true)) : column;
+    }
+
+    /** The block over somebody's head, one of those that may come out, without which a column leads out of the hole; null when there is none. */
+    Cell lid(Cell from, Predicate<Cell> comesOut) {
+        for (Cell p : new TreeSet<>(walked(from))) {
+            Cell c = p.offset(0, 2, 0);
+            if (!clear(c) && comesOut.test(c) && !new Egress(crew, Map.of(c, BlockState.AIR)).climb(from).isEmpty()) return c;
+        }
+        return null;
+    }
+
+    private List<Cell> climb(Cell from, Set<Cell> here, List<Cell> feet, Set<Cell> open) {
+        Set<Cell> reserved = FixedCells.copyOf(crew.reserved()).but(open, Set.of());
         for (int high = 1; high <= Towers.MAX_TOWER; high++) {
             for (Cell foot : feet) {
                 Cell top = foot.offset(0, high, 0);
-                List<Cell> column = Towers.column(top, crew.board.world(), crew.board.facts(), reserved);
-                if (column.size() == high && leaves(top, here) && frees(from, column)) return column;
+                List<Cell> column = Towers.column(top, world, crew.board.facts(), reserved);
+                if (whole(column, foot, high) && leaves(top, here) && frees(from, column)) return column;
             }
         }
         return List.of();
     }
 
-    /** The cells over these that are to hold water or lava: a column stands there as well as in air, and is gone before it is poured. */
-    private Set<Cell> toPour(List<Cell> feet) {
+    /** From the foot to the top, what is to be put up and the scaffolding that stands there already. */
+    private boolean whole(List<Cell> column, Cell foot, int high) {
+        if (column.isEmpty()) return false;
+        for (int up = 0; up < high; up++) {
+            Cell c = foot.offset(0, up, 0);
+            if (!column.contains(c) && !States.isScaffolding(world.state(c))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * The open cells over these that are to hold water or lava, and with {@code blocks} those that are to hold anything: a column stands there as
+     * well as in air, and is gone before they are filled.
+     */
+    private Set<Cell> toCome(List<Cell> feet, boolean blocks) {
         Set<Cell> out = new HashSet<>();
         for (Cell foot : feet) {
             for (int up = 0; up <= Towers.MAX_TOWER; up++) {
                 Cell c = foot.offset(0, up, 0);
                 int i = crew.board.index(c);
-                if (i >= 0 && States.FLUIDS.contains(States.parse(crew.board.target(i)).name())) out.add(c);
+                if (i >= 0 && (blocks ? clear(c) : States.FLUIDS.contains(States.parse(crew.board.target(i)).name()))) out.add(c);
             }
         }
         return out;
@@ -241,7 +281,7 @@ final class Egress {
      * the next one goes up beside it.
      */
     private boolean frees(Cell from, List<Cell> column) {
-        Map<Cell, String> placed = new HashMap<>();
+        Map<Cell, String> placed = new HashMap<>(this.placed);
         for (Cell c : column) placed.put(c, ReachWork.SCAFFOLD);
         return room.contains(from) ? crew.waysOut.from(from, placed) != null : crew.reach().wayOut(from, placed, past(from)) != null;
     }
@@ -261,7 +301,7 @@ final class Egress {
     }
 
     private boolean clear(Cell c) {
-        String s = crew.board.world().state(c);
+        String s = world.state(c);
         return s != null && !States.isSolid(s, crew.board.facts()) && !States.FLUIDS.contains(States.parse(s).name());
     }
 }

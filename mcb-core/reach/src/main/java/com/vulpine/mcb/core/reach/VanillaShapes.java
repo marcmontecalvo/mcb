@@ -14,7 +14,7 @@ import java.util.List;
  * overwhelming majority of blocks (stone, planks, ores, glass, leaves, ...).
  *
  * <p>Approximated: double chests (one single-chest box), beds (one 9/16 box), hoppers and
- * anvils (boxes of the right extent, not every pixel), cauldrons and other bowls (full cube).
+ * anvils (boxes of the right extent, not every pixel), cauldrons (without the gaps between their feet).
  */
 final class VanillaShapes {
     private static final Box3 CHEST = px(1, 0, 1, 15, 14, 15);
@@ -57,6 +57,8 @@ final class VanillaShapes {
             case "soul_sand", "mud" -> new Shape(List.of(px(0, 0, 0, 16, 14, 16)), List.of(Box3.FULL));
             case "honey_block" -> Shape.solid(px(1, 0, 1, 15, 15, 15));
             case "hopper" -> hopper();
+            case "composter" -> bowl(2);
+            case "cauldron", "water_cauldron", "lava_cauldron", "powder_snow_cauldron" -> bowl(4);
             case "enchanting_table" -> Shape.solid(px(0, 0, 0, 16, 12, 16));
             case "repeater", "comparator" -> Shape.solid(px(0, 0, 0, 16, 2, 16));
             case "daylight_detector" -> Shape.solid(px(0, 0, 0, 16, 6, 16));
@@ -112,6 +114,12 @@ final class VanillaShapes {
         boolean headAlongZ = "east".equals(facing) || "west".equals(facing);
         return List.of(px(2, 0, 2, 14, 4, 14), px(3, 4, 4, 13, 5, 12), px(4, 5, 6, 12, 10, 10),
                 headAlongZ ? px(3, 10, 0, 13, 16, 16) : px(0, 10, 3, 16, 16, 13));
+    }
+
+    /** A rim two sixteenths wide round a hollow with its floor {@code floor} sixteenths up, however full it is. */
+    private static Shape bowl(double floor) {
+        return Shape.solid(px(0, 0, 0, 16, floor, 16), px(0, floor, 0, 2, 16, 16), px(14, floor, 0, 16, 16, 16),
+                px(2, floor, 0, 14, 16, 2), px(2, floor, 14, 14, 16, 16));
     }
 
     private static Shape hopper() {

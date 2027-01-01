@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
@@ -274,6 +275,26 @@ class BreakOutTest {
         room.assertFinished();
         assertEquals(1, room.broken.size(), "one way out serves both: " + room.broken);
         assertEquals(1, room.events("job_break_out").size());
+    }
+
+    /**
+     * Two bodies fill the hole they are shut in, and only its floor comes out: each stood on a block of it, and a block somebody stands on was left
+     * alone. Three bots of the tower stood like that for hours (live, December 31). A step down hurts nobody, and it is the way out for both.
+     */
+    @Test
+    void bodiesThatFillTheirHoleTakeTheFloorOut() {
+        Map<Cell, String> walls = new LinkedHashMap<>();
+        for (int x = 2; x <= 5; x++) for (int z = 2; z <= 4; z++) for (int y = 67; y <= 70; y++) {
+            boolean hole = z == 3 && (x == 3 || x == 4);
+            if (!hole || y == 70) walls.put(new Cell(x, y, z), BEDROCK);
+            else if (y == 67) walls.put(new Cell(x, y, z), PLANKS);
+        }
+        Room room = new Room(walls, Set.of());
+        room.begin = new Cell(3, 68, 3);
+        room.start(Map.of(PLANKS, 4));
+        room.build.sim.hub().join(BuildRig.JOB, room.build.add("b1", new Cell(4, 68, 3), Map.of(PLANKS, 4)));
+        room.build.run(4000);
+        room.assertFinished();
     }
 
     @Test
@@ -558,6 +579,36 @@ class BreakOutTest {
         assertEquals(STONE, s.world.state(TOP));
     }
 
+    /** The one it followed is out and the way has closed behind him: it waited for him for good (live tower, December 31). */
+    @Test
+    void aFollowerThatCannotGoAfterTheOtherLooksForItsOwnWay() {
+        Cell spot = TOP.offset(1, -1, 0);
+        Scripted s = Scripted.twoInATightPocket(ring(BEDROCK, 2), STONE, spot,
+            Puppet.items(PLANKS, 8, STONE, 2, PICKAXE, 1), Puppet.items(STONE, 2, PICKAXE, 1));
+        var closed = s.fails;
+        ScriptedBody[] follower = {null};
+        s.fails = (body, walk) -> {
+            if (closed.test(body, walk)) return true;
+            List<JobEvent> out = s.events("job_break_out");
+            if (follower[0] != null || out.isEmpty() || body.id().equals(out.getFirst().data().get("body")) || !s.follows(body.id())) return false;
+            follower[0] = body;
+            s.job.crew().board.expect(TOP, STONE, "b0", s.tick);
+            s.world.set(TOP, STONE);
+            return true;
+        };
+        for (int i = 0; i < 1000 && follower[0] == null; i++) s.run(1);
+        assertNotNull(follower[0], "one goes after the other");
+        int waited = 0;
+        while (waited < 1000 && Scripted.inRing(follower[0].pose().cell())) {
+            s.run(1);
+            waited++;
+        }
+        assertTrue(waited < 100, "it sat there for " + waited + " ticks");
+        s.run(3000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(STONE, s.world.state(TOP));
+    }
+
     @Test
     void aWayPassesTheCellsItWalksAndFallsThrough() {
         List<Cell> way = List.of(new Cell(0, 70, 0), new Cell(1, 66, 0), new Cell(2, 66, 0));
@@ -728,6 +779,12 @@ class BreakOutTest {
 
         private static Cell goal(ScriptedBody.Call walk) {
             return ((Goal.StandOn) walk.args().getFirst()).cells().first();
+        }
+
+        /** The body is on the walk that goes after the one who broke out. */
+        boolean follows(String id) {
+            String task = String.valueOf(((Map<?, ?>) ((Map<?, ?>) job.snapshot().get("bodies")).get(id)).get("task"));
+            return task.startsWith("walk ") && task.endsWith(" out");
         }
 
         List<JobEvent> events(String type) {

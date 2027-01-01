@@ -107,6 +107,26 @@ class PourRulesTest {
         assertEquals(2, ready(plan(Set.of(new Cell(0, 1, 1)))).size());
     }
 
+    /**
+     * On a wide site there is time for a wall nobody gets to just now. The base's channel was poured over two hoppers that were set aside: it ran out
+     * there, washed the redstone under it away, and two bots put that back for an hour (live, January 1).
+     */
+    @Test
+    void onAWideSiteAWallThatIsSetAsideIsWaitedForWhileThereIsOtherWork() {
+        basin(2, 2, 1, 1, WATER);
+        buildAll(COBBLE);
+        Cell wall = new Cell(0, 1, 1), far = new Cell(80, 1, 80);
+        world.set(wall, "minecraft:air");
+        world.fill(new Box(new Cell(80, 0, 80), new Cell(80, 0, 80)), STONE);
+        cells.put(far, COBBLE);
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(90, 4, 90), cells);
+        BuildBoard board = new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1));
+        assertEquals(Set.of(), ready(new PlaceRules(board).plan(Stock.of(stock), Set.of(wall), Set.of())));
+        world.set(far, COBBLE);
+        board = new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1));
+        assertFalse(ready(new PlaceRules(board).plan(Stock.of(stock), Set.of(wall), Set.of())).isEmpty(), "nothing else is left");
+    }
+
     @Test
     void theLowestLayerIsPouredFirst() {
         basin(2, 1, 1, 2, WATER);

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.BlockState;
@@ -45,7 +46,10 @@ final class ShutIn {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
-    private enum Look { FALL, WALK, SPEND }
+    private enum Look { FALL, WALK, SPEND, DIG, LID }
+
+    /** Ticks until the lid of the hole is looked at again. */
+    private static final int LID_AGAIN = 200;
 
     private final Crew crew;
     private final Body body;
@@ -305,7 +309,9 @@ final class ShutIn {
             // a walk that only follows: when it fails, the one whose break-out it is carries on
             if (open && looked.add(List.of(other))) return leave(other, Leg.LOOK, tick);
             Step help = open ? null : help(other, tick);
-            return help != null ? help : new Wait("waiting_for_break_out");
+            if (help != null) return help;
+            // the one it waited for is gone, and the way that served him does not serve this body: it finds its own
+            if (!other.out()) return new Wait("waiting_for_break_out");
         }
         if (!marooned) return null;
         Egress egress = new Egress(crew);
@@ -317,11 +323,22 @@ final class ShutIn {
         Move out = drop(egress, feet, pocket, tick);
         if (out == null) out = look(egress, feet, pocket, tick);
         if (out != null) return out;
-        BreakOut.Found found = BreakOut.find(crew, egress, body, pocket, fellShort.contains(tried(Look.FALL, pocket)), tick);
+        boolean deep = crew.wide() && looked.add(tried(Look.DIG, pocket));
+        BreakOut.Found found = BreakOut.find(crew, egress, body, pocket, fellShort.contains(tried(Look.FALL, pocket)), deep, tick);
         if (found != null) {
             stood = null;
             crew.breakOuts.start(body, pocket, found);
             return new Again();
+        }
+        // asked again after a while: another who stood in the way may have moved
+        if (crew.wide() && body.inventory().count(ScaffoldPlans.ITEM) > 0 && looked.add(List.of(Look.LID, ground(pocket), tick / LID_AGAIN))) {
+            Cell lid = egress.lid(feet, c -> BreakOut.breakable(crew, body, c, tick));
+            for (Cell c = lid; c != null; c = c.offset(0, -1, 0)) { // the scaffolding right under it is in the way of arm and eye
+                if (!c.equals(lid) && !States.isScaffolding(crew.board.world().state(c))) break;
+                if (crew.bodyIn(c, id) || crew.reach().check(body.pose(), Openings.breaking(c)) != null) continue;
+                crew.waysOut.mayClimb();
+                return new Edit(Openings.breaking(c));
+            }
         }
         Move spend = spend(egress, feet, pocket, tick);
         if (spend != null) return spend;
