@@ -2414,6 +2414,29 @@ class WideSiteTest {
         cells.forEach((c, state) -> { if (!state.contains("observer")) assertEquals(state, w.state(c), c.text()); });
     }
 
+    /**
+     * And nobody goes into that hole for the observer over the rail: from there it would have to be put in from under the rail, which lies on the block
+     * that would come out for it.
+     */
+    @Test
+    void nobodyDigsInUnderWhatLiesOnTheGround() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -6; x <= 6; x++) for (int z = -6; z <= 6; z++) for (int y = 61; y < 64; y++) w.set(new Cell(x, y, z), STONE);
+        Cell hole = new Cell(0, 65, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y < 67; y++) cells.put(new Cell(x, y, z), OBSIDIAN);
+        cells.put(hole, "minecraft:powered_rail[powered=false,shape=east_west,waterlogged=false]");
+        cells.remove(hole.offset(0, 1, 0));
+        cells.forEach(w::set);
+        cells.put(hole.offset(0, 1, 0), "minecraft:observer[facing=up,powered=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-5, 65, 0), Map.of(STONE, 16, "minecraft:observer", 1, "minecraft:iron_pickaxe", 1, "minecraft:iron_shovel", 1));
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING, 3_000);
+        assertEquals(List.of(), b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_dig_in")).map(e -> String.valueOf(e.data())).toList());
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text());
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

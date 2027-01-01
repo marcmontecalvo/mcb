@@ -178,8 +178,7 @@ final class BreakOut {
         boolean carpet = name.endsWith("_carpet") && !name.equals("minecraft:moss_carpet");
         if (!(carpet || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_concrete_powder") || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
         if (!carpet && States.supportKind(s, facts) != null) return false;
-        // what falls lies there again when it is put back, as long as there is something under it
-        if (facts.of(name).gravity() && !States.isSolid(world.state(c.offset(0, -1, 0)), facts)) return false;
+        if (wouldFall(crew, name, c)) return false;
         String above = world.state(c.offset(0, 1, 0));
         if (above == null || States.isScaffolding(above) || facts.of(States.parse(above).name()).gravity()) return false;
         for (int[] d : FACES) {
@@ -190,6 +189,12 @@ final class BreakOut {
         Map<String, Integer> cost = Materials.cost(target, facts);
         return cost.size() == 1 && cost.values().iterator().next() == 1
             && crew.reach().harvests(state, body.inventory().counts().keySet());
+    }
+
+    /** It does not stay there when it is put back: what falls lies there again only when there is something under it. */
+    static boolean wouldFall(Crew crew, String name, Cell c) {
+        BlockFacts facts = crew.board.facts();
+        return facts.of(name).gravity() && !States.isSolid(crew.board.world().state(c.offset(0, -1, 0)), facts);
     }
 
     /** Somebody stands on the block who would come to harm without it, or who is not shut in and works there. A few steps down hurt nobody. */
