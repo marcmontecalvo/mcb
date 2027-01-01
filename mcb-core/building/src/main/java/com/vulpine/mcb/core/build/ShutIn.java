@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.BlockState;
@@ -45,7 +46,10 @@ final class ShutIn {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
-    private enum Look { FALL, WALK, SPEND, DIG }
+    private enum Look { FALL, WALK, SPEND, DIG, LID }
+
+    /** Ticks until the lid of the hole is looked at again. */
+    private static final int LID_AGAIN = 200;
 
     private final Crew crew;
     private final Body body;
@@ -326,11 +330,14 @@ final class ShutIn {
             crew.breakOuts.start(body, pocket, found);
             return new Again();
         }
-        if (deep && body.inventory().count(ScaffoldPlans.ITEM) > 0) {
-            Cell lid = egress.lid(feet, c -> BreakOut.breakable(crew, body, c, tick) && crew.reach().check(body.pose(), Openings.breaking(c)) == null);
-            if (lid != null) {
+        // asked again after a while: another who stood in the way may have moved
+        if (crew.wide() && body.inventory().count(ScaffoldPlans.ITEM) > 0 && looked.add(List.of(Look.LID, ground(pocket), tick / LID_AGAIN))) {
+            Cell lid = egress.lid(feet, c -> BreakOut.breakable(crew, body, c, tick));
+            for (Cell c = lid; c != null; c = c.offset(0, -1, 0)) { // the scaffolding right under it is in the way of arm and eye
+                if (!c.equals(lid) && !States.isScaffolding(crew.board.world().state(c))) break;
+                if (crew.bodyIn(c, id) || crew.reach().check(body.pose(), Openings.breaking(c)) != null) continue;
                 crew.waysOut.mayClimb();
-                return new Edit(Openings.breaking(lid));
+                return new Edit(Openings.breaking(c));
             }
         }
         Move spend = spend(egress, feet, pocket, tick);

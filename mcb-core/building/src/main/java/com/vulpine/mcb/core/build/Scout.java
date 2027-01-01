@@ -496,7 +496,9 @@ final class Scout {
             : Crew.bodyCells(body.pose()).stream().filter(c -> placementAt(crew, work, c)).toList();
         if (!feetInWay && clipped.isEmpty()) return null;
         Predicate<Cell> free = c -> !inTheWay.test(c) && !crew.atDeadEnd(self, c);
-        Set<Cell> taken = crew.taken(self, tick);
+        Set<Cell> taken = new HashSet<>(crew.taken(self, tick));
+        // whoever shares its cell is no more in its way than it is in his: two at the foot of a column each waited for the other to go up
+        for (Body b : crew.members().values()) if (!b.id().equals(self) && b.pose().cell().equals(feet)) taken.removeAll(Crew.bodyCells(b.pose()));
         // a stand beside a clipped cell is where a walk may end off its middle, over the edge again
         Predicate<Cell> clear = c -> free.test(c) && clipped.stream().noneMatch(t -> Math.abs(c.x() - t.x()) <= 1
             && Math.abs(c.z() - t.z()) <= 1 && (c.y() == t.y() || c.y() + 1 == t.y()));

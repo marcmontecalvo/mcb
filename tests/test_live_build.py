@@ -83,7 +83,7 @@ def test_a_server_slow_to_come_back_is_asked_again(monkeypatch):
 
 
 def test_a_bot_that_is_back_already_is_not_sent_in_twice(monkeypatch):
-    """A slow server answered late: the snapshot lacked a bot that had joined (live tower, January 1)."""
+    """A slow server: the snapshot lacked a bot that had joined (live tower, January 1)."""
     live = _driver(monkeypatch)
     snap = {"status": "RUNNING", "bodies": ["b0"], "state": {}}
     bots = [

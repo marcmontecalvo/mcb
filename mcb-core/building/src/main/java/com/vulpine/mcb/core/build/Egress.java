@@ -243,10 +243,20 @@ final class Egress {
             for (Cell foot : feet) {
                 Cell top = foot.offset(0, high, 0);
                 List<Cell> column = Towers.column(top, world, crew.board.facts(), reserved);
-                if (column.size() == high && leaves(top, here) && frees(from, column)) return column;
+                if (whole(column, foot, high) && leaves(top, here) && frees(from, column)) return column;
             }
         }
         return List.of();
+    }
+
+    /** From the foot to the top, what is to be put up and the scaffolding that stands there already. */
+    private boolean whole(List<Cell> column, Cell foot, int high) {
+        if (column.isEmpty()) return false;
+        for (int up = 0; up < high; up++) {
+            Cell c = foot.offset(0, up, 0);
+            if (!column.contains(c) && !States.isScaffolding(world.state(c))) return false;
+        }
+        return true;
     }
 
     /**

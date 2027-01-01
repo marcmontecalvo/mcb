@@ -403,6 +403,8 @@ class WideSiteTest {
         assertEquals(List.of(), egress.climb(new Cell(40, 66, 40)));
         assertEquals(new Cell(41, 68, 40), egress.lid(new Cell(40, 66, 40), c -> true));
         assertNull(egress.lid(new Cell(40, 66, 40), c -> false));
+        w.set(new Cell(41, 66, 40), ReachWork.SCAFFOLD).set(new Cell(41, 67, 40), ReachWork.SCAFFOLD);
+        assertEquals(new Cell(41, 68, 40), new Egress(job(w, cells).crew()).lid(new Cell(40, 66, 40), c -> true), "begun already");
     }
 
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */

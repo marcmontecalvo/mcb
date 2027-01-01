@@ -132,8 +132,10 @@ final class LocalOrder {
         for (Body b : crew.members().values()) {
             if (!Crew.bodyCells(b.pose()).contains(t.cell())) continue;
             Set<Cell> hole = new Egress(crew).pocket(b.pose().cell());
-            // what is up of the column already is no room to step aside into
-            if (hole == null || !hole.stream().allMatch(c -> stood.contains(c) || crew.scaffolding.way(c) || crew.scaffolding.way(c.offset(0, -1, 0)))) return false;
+            // what is up of the column already is no room to step aside into, nor is what only the column leads to
+            int level = b.pose().cell().y();
+            if (hole == null || !hole.stream().allMatch(c -> Math.abs(c.y() - level) > 1 || stood.contains(c) || crew.scaffolding.way(c)
+                || crew.scaffolding.way(c.offset(0, -1, 0)))) return false;
         }
         return true;
     }
