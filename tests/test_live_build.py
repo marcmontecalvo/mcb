@@ -114,7 +114,8 @@ def test_a_bot_that_is_back_already_is_not_sent_in_twice(monkeypatch):
 
 
 def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
-    """It was falling when the server went down, or the server was busy for minutes (live tower, January 1)."""
+    """It was falling when the server went down, and died each time it came back there,
+    so it starts from the ground in the end (live tower, January 1)."""
     live = _driver(monkeypatch)
     snap = {"status": "RUNNING", "bodies": ["b0"], "state": {}}
     entries = []
@@ -135,4 +136,4 @@ def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
     build.bots, build.job = [bot], "live-1"
     monkeypatch.setattr(build, "snapshot", lambda: snap, raising=False)
     assert build.back()["status"] == "RUNNING"
-    assert entries == [False] * 4
+    assert entries == [False, False, True, True]

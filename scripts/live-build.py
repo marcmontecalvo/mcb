@@ -258,9 +258,10 @@ class Build:
             for left in range(3, -1, -1):
                 bot.drop()
                 try:
-                    bot.enter(first=False)
+                    # where it stood it may fall to its death each time: then it starts from the ground
+                    bot.enter(first=left < 2)
                     break
-                # it was falling as the server went down, and died; or the server is busy with its first looks round a large site
+                # it was falling as the server went down, and died; or the server is busy
                 except TimeoutError:
                     if not left:
                         raise
