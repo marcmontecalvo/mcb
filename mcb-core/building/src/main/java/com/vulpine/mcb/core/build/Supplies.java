@@ -805,7 +805,7 @@ final class Supplies {
         List<CrewStock.Container> read = crew.ledger().containers().stream()
             .filter(c -> c.known() && !unreachable.contains(c.cell())).toList();
         List<Cell> remembered = read.stream().filter(c -> c.seenTick() < began).map(CrewStock.Container::cell).toList();
-        if (!remembered.isEmpty()) return remembered;
+        if (!remembered.isEmpty() && !crew.wide()) return remembered;
         long last = read.stream().mapToLong(CrewStock.Container::seenTick).max().orElse(Long.MAX_VALUE);
         if (read.isEmpty() || tick - last < (crew.wide() ? WIDE_LOOK_AGAIN : lookInterval)) return List.of();
         return read.stream().map(CrewStock.Container::cell).toList();
