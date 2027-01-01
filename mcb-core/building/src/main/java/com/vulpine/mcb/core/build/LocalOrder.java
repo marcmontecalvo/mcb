@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.order.PlaceCell;
@@ -7,6 +8,7 @@ import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.Exits;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -116,7 +118,24 @@ final class LocalOrder {
     static boolean standOk(Crew crew, Crew.Work work, BuildTask t, Cell stand, String mover) {
         boolean places = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD;
         Cell half = places ? otherHalf(t) : null;
-        return !(places && crew.bodyIn(t.cell(), mover)) && !(half != null && crew.bodyIn(half, mover)) && standFits(crew, t, stand) && layerOk(work, t);
+        return !(places && crew.bodyIn(t.cell(), mover) && !through(crew, t)) && !(half != null && crew.bodyIn(half, mover)) && standFits(crew, t, stand) && layerOk(work, t);
+    }
+
+    /**
+     * Scaffolding goes in where a body stands, as in the game. Made use of for a way out of a hole that is full: whoever is in the cell has none to
+     * step into (three bots in a hole for two, live tower, December 31).
+     */
+    private static boolean through(Crew crew, BuildTask t) {
+        if (t.kind() != BuildTask.Kind.SCAFFOLD || !crew.scaffolding.way(t.cell())) return false;
+        Set<Cell> stood = new HashSet<>();
+        for (Body b : crew.members().values()) stood.add(b.pose().cell());
+        for (Body b : crew.members().values()) {
+            if (!Crew.bodyCells(b.pose()).contains(t.cell())) continue;
+            Set<Cell> hole = new Egress(crew).pocket(b.pose().cell());
+            // what is up of the column already is no room to step aside into
+            if (hole == null || !hole.stream().allMatch(c -> stood.contains(c) || crew.scaffolding.way(c) || crew.scaffolding.way(c.offset(0, -1, 0)))) return false;
+        }
+        return true;
     }
 
     /** Where the other half of a bed comes down with the one that is placed, whoever is there: the game asks nobody. Null for anything else. */

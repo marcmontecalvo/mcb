@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -365,6 +366,49 @@ class WideSiteTest {
         b.job.join(b.add("there", new Cell(40, 80, 10), bag));
         assertTrue(!ScaffoldMoves.comesFor(crew, "under", under.feet(), lamp));
         assertTrue(ScaffoldMoves.comesFor(crew, "there", new Cell(40, 80, 10), lamp));
+    }
+
+    /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */
+    @Test
+    void aWayOfThreeBlocksIsDugWhereNoneOfTwoLeadsOut() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) for (int y = 65; y <= 68; y++) cells.put(new Cell(x, y, z), "minecraft:bedrock");
+        Cell feet = new Cell(2, 66, 40);
+        for (Cell c : List.of(feet, feet.offset(0, 1, 0), new Cell(0, 67, 40))) cells.remove(c);
+        List<Cell> ours = List.of(new Cell(0, 66, 40), new Cell(1, 66, 40), new Cell(1, 67, 40));
+        ours.forEach(c -> cells.put(c, STONE));
+        cells.forEach((c, state) -> { if (!ours.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        for (Cell c : ours) {
+            crew.board.expect(c, STONE, "b0", 0);
+            w.set(c, STONE);
+        }
+        SimBody body = b.add("b0", feet, Map.of(STONE, 64, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32));
+        b.start();
+        Egress egress = new Egress(crew);
+        assertNull(BreakOut.find(crew, egress, body, egress.trap(feet), false, 0), "two are not enough");
+        BreakOut.Found found = BreakOut.find(crew, egress, body, egress.trap(feet), false, true, 0);
+        assertNotNull(found);
+        assertEquals(Set.copyOf(ours), Set.copyOf(found.blocks()));
+    }
+
+    /**
+     * At the bottom of a hole the drawing fills to the top a column of scaffolding leads out, and comes down again for the blocks. Every cell of the
+     * hole was kept for its block, and three bots that held 1,700 scaffolds between them sat in one for an hour (live tower, December 31).
+     */
+    @Test
+    void outOfAHoleTheDrawingFillsABodyClimbsOnScaffolding() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++) for (int y = 65; y <= 69; y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int x = 40; x <= 41; x++) for (int y = 66; y <= 69; y++) w.set(new Cell(x, y, 40), "minecraft:air");
+        for (int y = 65; y <= 69; y++) w.set(new Cell(80, y, 40), ReachWork.SCAFFOLD);
+        List<Cell> column = new Egress(job(w, cells).crew()).climb(new Cell(40, 66, 40));
+        assertFalse(column.isEmpty());
+        assertTrue(column.stream().allMatch(c -> c.x() >= 40 && c.x() <= 41 && c.z() == 40 && c.y() >= 66 && c.y() <= 69), column.toString());
     }
 
     /**

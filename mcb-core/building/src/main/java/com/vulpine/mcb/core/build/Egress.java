@@ -211,7 +211,13 @@ final class Egress {
         List<Cell> feet = new ArrayList<>(here);
         if (feet.size() == 1) return List.of(); // a body does not build where it stands, and there is nowhere else
         feet.sort(Comparator.comparingLong(from::distanceSquared).thenComparing(Comparator.naturalOrder()));
-        Set<Cell> reserved = FixedCells.copyOf(crew.reserved()).but(toPour(feet), Set.of());
+        List<Cell> column = climb(from, here, feet, toCome(feet, false));
+        // where every cell over it is to hold a block yet: the column comes down again for them
+        return column.isEmpty() ? climb(from, here, feet, toCome(feet, true)) : column;
+    }
+
+    private List<Cell> climb(Cell from, Set<Cell> here, List<Cell> feet, Set<Cell> open) {
+        Set<Cell> reserved = FixedCells.copyOf(crew.reserved()).but(open, Set.of());
         for (int high = 1; high <= Towers.MAX_TOWER; high++) {
             for (Cell foot : feet) {
                 Cell top = foot.offset(0, high, 0);
@@ -222,14 +228,17 @@ final class Egress {
         return List.of();
     }
 
-    /** The cells over these that are to hold water or lava: a column stands there as well as in air, and is gone before it is poured. */
-    private Set<Cell> toPour(List<Cell> feet) {
+    /**
+     * The open cells over these that are to hold water or lava, and with {@code blocks} those that are to hold anything: a column stands there as
+     * well as in air, and is gone before they are filled.
+     */
+    private Set<Cell> toCome(List<Cell> feet, boolean blocks) {
         Set<Cell> out = new HashSet<>();
         for (Cell foot : feet) {
             for (int up = 0; up <= Towers.MAX_TOWER; up++) {
                 Cell c = foot.offset(0, up, 0);
                 int i = crew.board.index(c);
-                if (i >= 0 && States.FLUIDS.contains(States.parse(crew.board.target(i)).name())) out.add(c);
+                if (i >= 0 && (blocks ? clear(c) : States.FLUIDS.contains(States.parse(crew.board.target(i)).name()))) out.add(c);
             }
         }
         return out;

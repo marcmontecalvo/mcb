@@ -45,7 +45,7 @@ final class ShutIn {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
-    private enum Look { FALL, WALK, SPEND }
+    private enum Look { FALL, WALK, SPEND, DIG }
 
     private final Crew crew;
     private final Body body;
@@ -319,7 +319,8 @@ final class ShutIn {
         Move out = drop(egress, feet, pocket, tick);
         if (out == null) out = look(egress, feet, pocket, tick);
         if (out != null) return out;
-        BreakOut.Found found = BreakOut.find(crew, egress, body, pocket, fellShort.contains(tried(Look.FALL, pocket)), tick);
+        boolean deep = crew.wide() && looked.add(tried(Look.DIG, pocket));
+        BreakOut.Found found = BreakOut.find(crew, egress, body, pocket, fellShort.contains(tried(Look.FALL, pocket)), deep, tick);
         if (found != null) {
             stood = null;
             crew.breakOuts.start(body, pocket, found);

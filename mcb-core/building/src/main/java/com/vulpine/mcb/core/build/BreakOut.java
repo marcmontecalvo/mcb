@@ -29,8 +29,11 @@ import java.util.function.Predicate;
  * needs. The fewest blocks win; among equals the ones that need no spare, then the shorter way out.
  */
 final class BreakOut {
-    /** The most blocks one way out takes: a wall two thick, or one too high to step over with a single block out. */
-    static final int MOST = 2;
+    /**
+     * The most blocks one way out takes: a wall two thick, or one too high to step over with a single block out. On a wide site three, for a wall
+     * with a floor behind it: three bots sat in a hole between two floors of the tower for an hour (live, December 31).
+     */
+    static final int MOST = 2, MOST_OF_WIDE = 3;
     /** Blocks a body falls without harm. */
     private static final int FALL = 3;
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -61,16 +64,18 @@ final class BreakOut {
     private final Set<Cell> pocket;
     private final Predicate<Cell> past;
     private final boolean fellShort;
+    private final boolean deep;
     private final boolean knownWays;
     private final long tick;
 
-    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
+    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, boolean deep, long tick) {
         this.crew = crew;
         this.body = body;
         this.feet = body.pose().cell();
         this.pocket = pocket;
         this.past = egress.past(feet);
         this.fellShort = fellShort;
+        this.deep = deep;
         this.knownWays = crew.wide() && Egress.room(crew).contains(feet);
         this.tick = tick;
     }
@@ -81,7 +86,12 @@ final class BreakOut {
      * of the pocket as it stands failed, so that fall is no way out; a walk, or a fall by the opened cells, is.
      */
     static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
-        return new BreakOut(crew, egress, body, pocket, fellShort, tick).search();
+        return find(crew, egress, body, pocket, fellShort, false, tick);
+    }
+
+    /** With {@code deep} ways of {@link #MOST_OF_WIDE} blocks too, which takes long: once for a place as it is. */
+    static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, boolean deep, long tick) {
+        return new BreakOut(crew, egress, body, pocket, fellShort, deep, tick).search();
     }
 
     private Found search() {
@@ -99,7 +109,21 @@ final class BreakOut {
                 }
             }
         }
-        return best(List.copyOf(pairs));
+        Found two = best(List.copyOf(pairs));
+        if (two != null || !deep) return two;
+        Set<List<Cell>> more = new LinkedHashSet<>();
+        for (List<Cell> pair : pairs) {
+            for (Cell c : pair) {
+                for (int[] d : FACES) {
+                    Cell third = c.offset(d[0], d[1], d[2]);
+                    if (pair.contains(third) || !breakable(crew, body, third, tick)) continue;
+                    Set<Cell> three = new TreeSet<>(pair);
+                    three.add(third);
+                    more.add(List.copyOf(three));
+                }
+            }
+        }
+        return best(List.copyOf(more));
     }
 
     /** The template cells a body in the pocket walks against: round its feet and head, over a step, and under it. */
