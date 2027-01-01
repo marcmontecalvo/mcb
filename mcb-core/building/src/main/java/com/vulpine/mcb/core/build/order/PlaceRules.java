@@ -63,6 +63,8 @@ public final class PlaceRules {
     private int under = Integer.MIN_VALUE;
     private Set<Cell> sealedCells = Set.of();
     private Set<Cell> pourAnyway = Set.of();
+    /** Blocks taken out to get at a cell behind them, which go back right after: water is poured through such a gap. */
+    private Set<Cell> opened = Set.of();
     private Set<Cell> heldBack = Set.of(), wasHeldBack = Set.of();
     private Set<Cell> barren = Set.of();
     private final TendRules tending;
@@ -130,6 +132,10 @@ public final class PlaceRules {
     }
 
     /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
+    public void opened(Set<Cell> blocks) {
+        opened = Set.copyOf(blocks);
+    }
+
     public void pourAnyway(Set<Cell> cells) {
         pourAnyway = Set.copyOf(cells);
     }
@@ -217,7 +223,7 @@ public final class PlaceRules {
 
         LinkedHashMap<String, Integer> remaining = remaining(stock);
         // on a wide site a wall that is set aside comes yet: poured without it the water runs out and washes away what is below
-        PourRules.Pours pours = table.pours.plan(stock, deferred, board.wide() && othersLeft ? Set.of() : hold.cells, pourAnyway);
+        PourRules.Pours pours = table.pours.plan(stock, deferred, board.wide() && othersLeft ? opened : hold.cells, pourAnyway);
         pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         // an item only a chest lacks holds up no block: the scaffold step still runs
         boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());

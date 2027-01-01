@@ -937,6 +937,8 @@ final class Crew {
         deferred.addAll(stuck.keySet());
         // first: it drops the plans that are done, and the pool rests on what is left of them
         List<BuildTask> planned = scaffolding.tasks(this, tick);
+        rules.opened(openings.out());
+        wholeRules.opened(openings.out());
         Plan plan = rules.plan(obtainable(stock), deferred, board.scaffolds().keySet());
         plans++;
         Pool pool;

@@ -1484,6 +1484,27 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /**
+     * Closed basins with more of the house still to come: a wall was taken out for the bucket, and with a gap in the wall no water was poured. Six such
+     * gaps and four others were all the openings ten bots may have, and the base stood still (live, January 1).
+     */
+    @Test
+    void waterIsPouredThroughTheGapThatWasMadeForIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -38; x++) for (int y = 65; y <= 67; y++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, y, z), "minecraft:gray_concrete");
+        for (int x = -42; x <= -38; x++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, 68, z), OBSIDIAN); // nobody has a pickaxe for the top
+        for (int x = -41; x <= -39; x++) cells.put(new Cell(x, 66, 9), "minecraft:water[level=0]");
+        cells.forEach((c, state) -> { if (!state.contains("water")) w.set(c, state); });
+        Cell later = new Cell(40, 65, 5);
+        cells.put(later, "minecraft:bookshelf"); // nobody has it
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 12), Map.of("minecraft:water_bucket", 3, "minecraft:gray_concrete", 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(8_000);
+        cells.forEach((c, state) -> { if (!c.equals(later)) assertEquals(state, w.state(c), c.text()); });
+    }
+
     /** Two lamps in a floor over a shaft six deep: nobody gets to the bottom of it, and a block at the shaft's wall right under each will do (live tower, December 31). */
     @Test
     void lampsOverADeepShaftGoInOnABlockAtItsWall() {
