@@ -34,6 +34,7 @@ class GoldenSpotsTest {
             String category = run.category();
             run.compareWalk(tally, i);
             run.compareHigh(tally, i);
+            run.compareSlabs(tally, i);
             if (category != null) {
                 tally.differ(category, i, c.get("source") + " placing=" + run.place + " target=" + run.plain.state(run.target) + " " + run.diff());
                 continue;
@@ -84,6 +85,8 @@ class GoldenSpotsTest {
         final List<Cell> python;
         final List<Spot> javaSpots;
         final List<Cell> high;
+        /** Stands on a floor partway up their cell, which Python left out: its eyes were reckoned from the bottom of a cell. */
+        final List<Cell> slabs;
         final List<Cell> java, javaAir;
         /** The recorded walk is Python's own, and the two rules it left out make it Java's. */
         final boolean walkedThroughBlocks;
@@ -108,13 +111,27 @@ class GoldenSpotsTest {
             this.request = new SpotRequest(goal, GoldenSpotCases.here(c.get("position")), Set.of(), Set.of(),
                 GoldenReach.cellSet(c.get("required_support")), cover, ((Number) c.get("max_drop")).intValue());
             this.python = GoldenSpotCases.cellList(c.get("stances"));
-            List<Spot> found = new Spots(strict, reach).find(request);
+            List<Spot> found = new ArrayList<>(new Spots(strict, reach).find(request));
+            this.slabs = found.stream().map(Spot::stand).filter(s -> onSlab(strict, s)).toList();
+            found.removeIf(s -> onSlab(strict, s.stand()));
             this.high = found.stream().filter(s -> s.stand().y() > target.y() + 1).map(Spot::stand).toList();
             this.javaSpots = found.stream().filter(s -> s.stand().y() <= target.y() + 1).toList();
             this.java = stands(javaSpots);
-            this.javaAir = stands(new Spots(asAir, reach).find(request));
+            this.javaAir = stands(new Spots(asAir, reach).find(request).stream().filter(s -> !onSlab(asAir, s.stand())).toList());
             this.walkedThroughBlocks = !javaWalk().equals(pythonWalk()) && near(PythonWalk.costs(plain, request.from(), request.maxDrop(), false)).equals(pythonWalk())
                 && near(PythonWalk.costs(plain, request.from(), request.maxDrop(), true)).equals(javaWalk());
+        }
+
+        static boolean onSlab(ReachWorld world, Cell s) {
+            return !world.standable(s) && world.walkable(s);
+        }
+
+        /** Each of them works from the eye of a body on that floor. */
+        void compareSlabs(GoldenReach.Tally tally, int i) {
+            var check = new ReachCheck(strict, reach);
+            for (Cell s : slabs) {
+                if (!check.check(strict.eyeAt(s), request.goal(), request.supports()).ok()) tally.differ("stand_on_a_slab_that_does_not_work", i, c.get("source") + " " + s);
+            }
         }
 
         List<Cell> stands(List<Spot> spots) {

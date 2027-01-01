@@ -812,7 +812,7 @@ final class Worker implements Route {
      */
     private boolean walkStandTaken() {
         if (walk == null || abandoned || !standWasFree) return false;
-        return !crew.reach().world().standable(walk.spot().stand());
+        return !crew.reach().world().walkable(walk.spot().stand());
     }
 
     /** Its own code threw: it stops what it can and goes no further; leaving does not stop it again. */
@@ -954,7 +954,8 @@ final class Worker implements Route {
         BuildTask here = local(work, own, feet, hitAvoids, tick);
         if (here == null) {
             List<BuildTask> help = open.stream().filter(t -> crew.supplies.canHelp(assignment, t, id)
-                || crew.claims().owner(Scout.cover(t.cell()), tick).filter(id::equals).isPresent()).toList();
+                || crew.claims().owner(Scout.cover(t.cell()), tick).filter(id::equals).isPresent()
+                || crew.wide() && cameFor(t.cell())).toList();
             here = local(work, help, feet, hitAvoids, tick);
         }
         if (here != null) return edit(here, tick);
@@ -962,6 +963,14 @@ final class Worker implements Route {
         Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
+    }
+
+    /**
+     * Its walk was for this cell, whoever else has his eye on it: it set out since it was nearer ({@link Scout}), and the one further off kept the claim. It
+     * stood there, might not place the block, and went to the next stand for it and back again (live tower, December 31).
+     */
+    private boolean cameFor(Cell c) {
+        return reached != null && reached.covers().stream().anyMatch(t -> t.cell().equals(c));
     }
 
     private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, Set<Deferrals.Pair> hitAvoids, long tick) {
@@ -1246,7 +1255,7 @@ final class Worker implements Route {
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
         walkTick = tick;
-        standWasFree = crew.reach().world().standable(w.spot().stand());
+        standWasFree = crew.reach().world().walkable(w.spot().stand());
         reached = null;
         crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));
         task = null;

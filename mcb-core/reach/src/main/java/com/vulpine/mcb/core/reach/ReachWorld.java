@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.core.item.ItemIds;
@@ -236,8 +237,8 @@ public final class ReachWorld {
 
     /**
      * Feet may be in {@code feet} on a walk: {@link #standable}, or on a floor topped partway up the cell with head
-     * room over it (a bottom slab, a path), where a body walking a roof of slabs has its feet. Not a stand to work
-     * from: a stand's eyes are reckoned from the bottom of its cell.
+     * room over it (a bottom slab, a path), where a body walking a roof of slabs has its feet. It works from there too,
+     * with its eyes that much higher ({@link #eyeAt}).
      */
     public boolean walkable(Cell feet) {
         return Double.isFinite(floor(feet));
@@ -255,6 +256,17 @@ public final class ReachWorld {
         double floor = geometry().floorIn(feet.x(), feet.y(), feet.z());
         floors.put(feet, floor);
         return floor;
+    }
+
+    /** A body in the middle of {@code stand}, its feet on the floor there: the bottom of the cell, or the top of a slab in it. */
+    public Pose at(Cell stand) {
+        double floor = floor(stand);
+        return new Pose(stand.x() + 0.5, Double.isFinite(floor) ? floor : stand.y(), stand.z() + 0.5, 0, 0, true);
+    }
+
+    /** The eye of that body. */
+    public Vec eyeAt(Cell stand) {
+        return ReachCheck.eye(at(stand));
     }
 
     private boolean canStand(Cell feet) {

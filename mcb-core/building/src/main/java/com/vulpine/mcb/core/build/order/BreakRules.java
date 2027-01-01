@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.tend.Machines;
+import com.vulpine.mcb.core.tend.Frost;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -63,6 +64,7 @@ final class BreakRules {
             Cell p = board.cell(i);
             if (!scaffolds.isEmpty() && scaffolds.contains(p) && !footholds.contains(p) || deferred.contains(p)) continue;
             String s = world.state(p);
+            if (s != null && s.startsWith("minecraft:brittle_ice") && Frost.source(p, world::state) != null) continue; // its water first ({@link #uses})
             // A leaf where the template wants air goes last: the tree's trunk comes down first.
             keys[n] = s != null && s.contains("_leaves") && facts.airTarget(i) ? 1 : 0;
             open[n++] = p;
@@ -94,6 +96,22 @@ final class BreakRules {
         Cell c = p.offset(0, 1, 0);
         while (States.isScaffolding(board.world().state(c))) c = c.offset(0, 1, 0);
         return !c.equals(p) && board.verdict(c) == Verdict.PLACE && "y".equals(BlockState.property(board.target(board.index(c)), "axis"));
+    }
+
+    /**
+     * Water that runs beside blue ice where a block is to go freezes there as often as the ice is taken out: a bot broke two cells of it by turns for an
+     * hour (live base, December 31). Its source is taken up with a bucket, and poured again when the block is in.
+     */
+    private static void thaw(BuildBoard board, Set<Cell> deferred, Stock stock, List<UseCell> out) {
+        BitSet bits = board.indices(Verdict.BREAK);
+        Set<Cell> sources = new HashSet<>();
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
+            String now = board.world().state(board.cell(i));
+            if (now == null || !now.startsWith("minecraft:brittle_ice")) continue;
+            Cell source = Frost.source(board.cell(i), board.world()::state);
+            if (source == null || deferred.contains(source) || !sources.add(source)) continue;
+            out.add(stock.count(PourRules.BUCKET) > 0 ? new UseCell(source, PourRules.BUCKET, null) : new UseCell(source, null, PourRules.BUCKET));
+        }
     }
 
     private static boolean anyNeighbourToPlace(BuildBoard board, Cell p) {
@@ -136,6 +154,7 @@ final class BreakRules {
                 out.add(new UseCell(p, item, null));
             }
         }
+        thaw(board, deferred, stock, out);
         if (out.stream().anyMatch(u -> !lever(board, u)) || workLeft(board, deferred)) out.removeIf(u -> lever(board, u));
         out.sort(Comparator.comparingInt((UseCell u) -> u.cell().y()).thenComparingInt(u -> u.cell().x())
             .thenComparingInt(u -> u.cell().z()));

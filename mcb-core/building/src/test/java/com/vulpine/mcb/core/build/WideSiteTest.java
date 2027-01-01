@@ -1410,6 +1410,105 @@ class WideSiteTest {
         assertTrue(left.stream().allMatch(c -> "minecraft:air".equals(w.state(c))), "and then those");
     }
 
+    /**
+     * On a roof of slabs a body stands on the slabs. Nobody worked from there, since a stand was the bottom of a cell: hundreds of the base's roof
+     * slabs had no stand, and a bot took one out to stand in its place for the next, that one for the first, and so on for good (live, December 31).
+     */
+    @Test
+    void aRoofOfSlabsIsFinishedFromItsSlabs() {
+        String slab = "minecraft:stone_brick_slab[type=bottom,waterlogged=false]";
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int i = 0; i < 12; i++) for (int z = 0; z < 9; z++) {
+            cells.put(new Cell(i, 65 + i, z), STONE);
+            cells.put(new Cell(i, 66 + i, z), slab);
+            if (i > 0) cells.put(new Cell(i, 64 + i, z), STONE);
+            if (i == 0) cells.put(new Cell(-1, 65, z), slab);
+        }
+        List<Cell> open = List.of(new Cell(6, 72, 4), new Cell(6, 72, 5), new Cell(9, 75, 2));
+        cells.forEach((c, state) -> { if (!open.contains(c)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 4), Map.of("minecraft:stone_brick_slab", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(j -> open.stream().allMatch(c -> slab.equals(w.state(c))), 1_500);
+        open.forEach(c -> assertEquals(slab, w.state(c), c.text() + " " + b.job.snapshot()));
+        assertEquals(0, b.job.stats().get("b0").broken, "nothing is taken out for it");
+    }
+
+    /** A bot set out for a block that one much further off had his eye on, stood there, and might not place it (live tower, December 31). */
+    @Test
+    void whoStandsBeforeTheBlockPlacesItWhoeverElseIsOnHisWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(20, 65, 0);
+        cells.forEach(w::set);
+        cells.put(block, STONE);
+        Cell other = new Cell(8, 72, 0); // what the one stone of the near one is meant for, and nobody gets to
+        cells.put(other, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 10), Map.of(STONE, 4));
+        b.add("b1", new Cell(8, 65, 0), Map.of(STONE, 1));
+        b.start();
+        Crew crew = b.job.crew();
+        b.run(j -> {
+            crew.claims().release(Scout.cover(block), "b1");
+            crew.claims().claim(Scout.cover(block), "b0", b.sim.tick());
+            crew.walking("b0", new Crew.Walking(new Cell(-40, 65, 10), new Cell(18, 65, 0), 400));
+            return b.sim.body("b1").inventory().count(STONE) == 0;
+        }, 400);
+        assertEquals(0, b.sim.body("b1").inventory().count(STONE), String.valueOf(b.job.snapshot()));
+    }
+
+    /** A bot broke two cells of ice by turns for an hour: water runs there beside blue ice, and freezes again at once (live base, December 31). */
+    @Test
+    void theWaterIsTakenUpBeforeTheIceItFreezesTo() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(0, 66, 0), ice = new Cell(1, 66, 0), source = new Cell(0, 67, 0);
+        cells.put(hopper, "minecraft:hopper[enabled=true,facing=down]");
+        cells.put(ice, "minecraft:blue_ice");
+        cells.put(source, "minecraft:water[level=0]");
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            cells.put(new Cell(x, 65, z), STONE);
+            if (x != 0 || z != 0) cells.put(new Cell(x, 67, z), STONE);
+            if ((x != 0 || z != 0) && !(x == 1 && z == 0)) cells.put(new Cell(x, 66, z), STONE);
+        }
+        cells.forEach(w::set);
+        w.set(hopper, "minecraft:brittle_ice[age=0]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-4, 65, 0), Map.of("minecraft:bucket", 1, "minecraft:hopper", 1, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(1);
+        var plan = b.job.crew().whole();
+        assertTrue(plan.breaks().stream().noneMatch(c -> c.cell().equals(hopper)), String.valueOf(plan.breaks()));
+        assertTrue(plan.uses().stream().anyMatch(u -> u.cell().equals(source) && "minecraft:bucket".equals(u.item())), String.valueOf(plan.uses()));
+        w.set(source, "minecraft:air");
+        b.job.crew().board.reread(source);
+        plan = b.job.crew().whole();
+        assertTrue(plan.breaks().stream().anyMatch(c -> c.cell().equals(hopper)), "then the ice");
+    }
+
+    /** Bots went from path to path of the base and dug in vain at each that had a scaffold on it: the shovel wants air over the ground (live, December 31). */
+    @Test
+    void aScaffoldOnAPathComesOffBeforeTheShovel() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell path = new Cell(20, 65, 0);
+        cells.forEach(w::set);
+        cells.put(path, "minecraft:dirt_path");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), Map.of("minecraft:iron_shovel", 1, "minecraft:dirt", 8, "minecraft:scaffolding", 32));
+        b.start();
+        b.run(j -> "minecraft:dirt".equals(w.state(path)), 600);
+        assertEquals("minecraft:dirt", w.state(path), String.valueOf(b.job.snapshot()));
+        Cell over = path.offset(0, 1, 0);
+        b.job.crew().board.expectScaffold(over, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+        w.set(over, ReachWork.SCAFFOLD);
+        b.run(j -> "minecraft:dirt_path".equals(w.state(path)), 1_000);
+        assertEquals("minecraft:dirt_path", w.state(path), String.valueOf(b.job.snapshot()));
+        assertNull(b.job.stats().get("b0").failed.get("no_effect"), "without a stroke in vain");
+    }
+
     /** With a dozen blocks to go the tower's other bots stood by while 12,000 scaffolds waited to come down (live, December 31). */
     @Test
     void whoHasNothingToBuildTakesOutWhatIsInNobodysWay() {

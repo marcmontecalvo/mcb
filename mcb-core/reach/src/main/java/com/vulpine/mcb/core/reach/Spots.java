@@ -157,7 +157,7 @@ public final class Spots {
      */
     private int covers(SpotRequest request, Cell stand) {
         if (request.cover().isEmpty()) return 0;
-        Vec eye = ReachCheck.eyeAt(stand);
+        Vec eye = world.eyeAt(stand);
         Cell head = stand.offset(0, 1, 0);
         int n = 0;
         for (var cover : request.cover().entrySet()) {

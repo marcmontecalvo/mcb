@@ -1,7 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
 import com.vulpine.mcb.core.body.Goal;
-import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +39,7 @@ final class SpotSearch {
         if (why == null && goal.purpose() == Goal.Purpose.BREAK && check.buried(goal.target())) return out;
         for (Cell stand : around(goal)) {
             String refused = goal.avoid().contains(stand) ? "avoided" : request.occupied().contains(stand) ? "occupied"
-                : !world.standable(stand) ? "unstandable" : refused(stand, goal, request.supports());
+                : !world.walkable(stand) ? "unstandable" : refused(stand, goal, request.supports());
             if (refused == null) out.add(stand);
             else if (why != null) why.merge(refused, 1, Integer::sum);
         }
@@ -60,10 +59,10 @@ final class SpotSearch {
     /** Why a body standing in {@code stand} cannot do the goal; null when it can. Says nothing about standing there. */
     String refused(Cell stand, Goal.Reach goal, Set<Cell> supports) {
         boolean place = goal.purpose() == Goal.Purpose.PLACE;
-        if (ReachCheck.fillsCell(goal) && ReachCheck.crowded(new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "crowded";
-        Verdict verdict = check.check(ReachCheck.eyeAt(stand), goal, supports);
+        if (ReachCheck.fillsCell(goal) && ReachCheck.crowded(world.at(stand), goal.target())) return "crowded";
+        Verdict verdict = check.check(world.eyeAt(stand), goal, supports);
         if (!verdict.ok()) return verdict.reason();
-        if (goal.purpose() == Goal.Purpose.BREAK && Footing.needs(world, new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "long_drop";
+        if (goal.purpose() == Goal.Purpose.BREAK && Footing.needs(world, world.at(stand), goal.target())) return "long_drop";
         boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(goal.target().offset(0, -1, 0)));
         return column && !marginOnColumn(stand, goal, supports) ? "column_margin" : null;
     }
@@ -74,7 +73,7 @@ final class SpotSearch {
      * (companion_body._reaches_scaffold_column wanted all five eyes).
      */
     private boolean marginOnColumn(Cell stand, Goal.Reach goal, Set<Cell> supports) {
-        Vec centre = ReachCheck.eyeAt(stand);
+        Vec centre = world.eyeAt(stand);
         for (double[] o : new double[][] {{COLUMN_MARGIN, COLUMN_MARGIN}, {-COLUMN_MARGIN, COLUMN_MARGIN}, {COLUMN_MARGIN, -COLUMN_MARGIN}, {-COLUMN_MARGIN, -COLUMN_MARGIN}}) {
             if (!check.check(centre.add(o[0], 0, o[1]), goal, supports).ok()) return false;
         }

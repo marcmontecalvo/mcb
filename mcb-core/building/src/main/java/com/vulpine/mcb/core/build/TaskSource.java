@@ -4,9 +4,11 @@ import com.vulpine.mcb.core.build.order.BuildOrder;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.scaffold.Cleanup;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +34,9 @@ public interface TaskSource {
     static Map<Phase, TaskSource> standard() {
         Map<Phase, TaskSource> out = new EnumMap<>(Phase.class);
         CleanupTasks cleanup = new CleanupTasks();
-        out.put(Phase.STRUCTURE, (plan, board, aside, towers, towered) -> towers ? structure(BuildOrder.pool(plan, board.wide()), board.wide()) : BuildOrder.pool(plan, board.wide()));
+        out.put(Phase.STRUCTURE, (plan, board, aside, towers, towered) -> towers ? structure(uncovered(BuildOrder.pool(plan, board.wide()), board), board.wide()) : uncovered(BuildOrder.pool(plan, board.wide()), board));
         out.put(Phase.DETAILS, (plan, board, aside, towers, towered) -> detailsThenCleanup(plan, board, aside, towers, towered, cleanup));
-        out.put(Phase.CLEANUP, (plan, board, aside, towers, towered) -> with(BuildOrder.pool(plan, board.wide()), cleanup.all(board)));
+        out.put(Phase.CLEANUP, (plan, board, aside, towers, towered) -> with(uncovered(BuildOrder.pool(plan, board.wide()), board), cleanup.all(board)));
         return out;
     }
 
@@ -43,7 +45,7 @@ public interface TaskSource {
      * is work, not what was {@code unbuilt} by then.
      */
     static Pool cleanupOnly(Plan plan, BuildBoard board, Set<Cell> unbuilt) {
-        List<BuildTask> holes = BuildOrder.pool(plan, board.wide()).tasks().stream()
+        List<BuildTask> holes = uncovered(BuildOrder.pool(plan, board.wide()), board).tasks().stream()
             .filter(t -> t.kind() == BuildTask.Kind.PLACE && !unbuilt.contains(t.cell())).toList();
         return with(new Pool(plan.version(), holes, new LinkedHashMap<>(), false),
             Cleanup.actions(board.template(), board.world(), board.scaffolds().keySet()));
@@ -73,12 +75,23 @@ public interface TaskSource {
      */
     private static Pool detailsThenCleanup(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending,
                                            Predicate<Cell> towered, CleanupTasks cleanup) {
-        Pool pool = BuildOrder.pool(plan, board.wide());
+        Pool pool = uncovered(BuildOrder.pool(plan, board.wide()), board);
         if (board.scaffolds().isEmpty()) return pool;
         List<Cell> breaks = new ArrayList<>(cleanup.indoorStrays(board, towered));
         if (towersPending) return with(pool, breaks); // a tower for the last cells needs the one standing
         if (left(pool, plan, aside).isEmpty()) return with(pool, cleanup.all(board));
         return with(pool, breaks);
+    }
+
+    /**
+     * A shovel makes a path only of ground with nothing on it: a scaffold that stands there comes out first, and until then, or with anything else on
+     * it, the ground waits. Bots went from path to path of the base and dug at each of them in vain (live, December 31).
+     */
+    private static Pool uncovered(Pool pool, BuildBoard board) {
+        Predicate<BuildTask> covered = t -> t.tills() && !BlockState.isAir(String.valueOf(board.world().state(t.cell().offset(0, 1, 0))));
+        if (pool.tasks().stream().noneMatch(covered)) return pool;
+        List<Cell> off = pool.tasks().stream().filter(covered).map(t -> t.cell().offset(0, 1, 0)).filter(board.scaffolds()::containsKey).toList();
+        return with(new Pool(pool.version(), pool.tasks().stream().filter(covered.negate()).toList(), pool.needs(), pool.needScaffoldItem()), off);
     }
 
     /** The cells of the pool somebody may still do: neither given up nor a scaffold set aside. */
@@ -92,7 +105,10 @@ public interface TaskSource {
         if (breaks.isEmpty()) return pool;
         List<BuildTask> tasks = new ArrayList<>(pool.tasks());
         int rank = -breaks.size();
+        Set<Cell> there = new HashSet<>();
+        for (BuildTask t : tasks) if (t.kind() == BuildTask.Kind.BREAK) there.add(t.cell());
         for (Cell c : breaks) {
+            if (!there.add(c)) continue;
             tasks.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, rank++, false, false, false, false));
         }
         return new Pool(pool.version(), tasks, new LinkedHashMap<>(pool.needs()), pool.needScaffoldItem());

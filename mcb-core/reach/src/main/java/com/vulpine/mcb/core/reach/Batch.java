@@ -67,7 +67,7 @@ public final class Batch {
      * along its own new faces counts whole. Work in the body's own cells is never included.
      */
     public List<Work> from(Cell stand, Collection<Work> pending) {
-        return doable(world, ReachCheck.eyeAt(stand), stand, pending);
+        return doable(world, world.eyeAt(stand), stand, pending);
     }
 
     /**
@@ -124,7 +124,7 @@ public final class Batch {
             for (Cell stand : candidates) {
                 var asked = new ArrayList<>(remaining);
                 asked.addAll(along);
-                List<Work> works = doable(done, ReachCheck.eyeAt(stand), stand, asked);
+                List<Work> works = doable(done, done.eyeAt(stand), stand, asked);
                 int wanted = 0;
                 for (Work w : works) if (remaining.contains(w)) wanted++;
                 if (wanted == 0) continue;
@@ -322,7 +322,7 @@ public final class Batch {
 
     /** Every work of the option is still done from where the motor may stop, off the stand's centre. */
     private boolean sound(ReachWorld base, Option o) {
-        return Stands.sound(o.stand(), eye -> doable(base, eye, o.stand(), o.works()).size() == o.works().size());
+        return Stands.sound(base.eyeAt(o.stand()), eye -> doable(base, eye, o.stand(), o.works()).size() == o.works().size());
     }
 
     private static boolean places(List<Work> works) {

@@ -103,16 +103,13 @@ class SpotsTest {
     }
 
     @Test
-    void aSpotWithCleanFeetOutranksOneStandingInASlab() {
-        // the body stands on a slab (feet cell has collision): the clean cell beside it goes first although it is farther
-        // a stand whose feet cell has a collision box (a slab) is no clean stand, and the ranking puts it after clean
-        // ones even when it is nearer and cheaper to walk to
+    void aSlabIsAFloorLikeAnyOther() {
+        // the eye is reckoned from the top of the slab, so there is no step up to come that would move it
         var world = ReachFixtures.world(flat().set(FROM, "minecraft:oak_slab[type=bottom,waterlogged=false]"));
-        assertFalse(Stands.cleanFeet(world, FROM));
-        assertTrue(Stands.cleanFeet(world, FROM.offset(1, 0, 0)));
-        var slab = new Stands.Ranked(FROM, 0, 0, Stands.cleanFeet(world, FROM), false, 0);
-        var clean = new Stands.Ranked(FROM.offset(1, 0, 0), 5, 25, true, false, 0);
-        assertTrue(Stands.ORDER.compare(clean, slab) < 0);
+        assertTrue(Stands.cleanFeet(world, FROM));
+        assertEquals(FROM.y() + 0.5 + ReachCheck.EYE_HEIGHT, world.eyeAt(FROM).y(), 1e-9);
+        assertEquals(FROM.y() + ReachCheck.EYE_HEIGHT, world.eyeAt(FROM.offset(1, 0, 0)).y(), 1e-9);
+        assertTrue(new Spots(world).find(SpotRequest.of(placeAt(FROM.offset(0, 0, 2)), FROM)).stream().anyMatch(s -> s.stand().equals(FROM)));
     }
 
     @Test
@@ -276,10 +273,9 @@ class SpotsTest {
 
     /** Feet in a shut trapdoor's cell are no clean stand either, whatever the walk to it costs. */
     @Test
-    void aSpotWithCleanFeetOutranksOneStandingOnATrapdoor() {
+    void aShutTrapdoorIsAFloorLikeAnyOther() {
         var world = ReachFixtures.world(flat().set(FROM, "minecraft:oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]"));
-        assertFalse(Stands.cleanFeet(world, FROM));
-        assertTrue(Stands.ORDER.compare(new Stands.Ranked(FROM.offset(1, 0, 0), 5, 25, true, false, 0),
-            new Stands.Ranked(FROM, 0, 0, Stands.cleanFeet(world, FROM), false, 0)) < 0);
+        assertTrue(Stands.cleanFeet(world, FROM));
+        assertEquals(FROM.y() + 0.1875 + ReachCheck.EYE_HEIGHT, world.eyeAt(FROM).y(), 1e-9);
     }
 }
