@@ -138,8 +138,9 @@ final class ShutIn {
     }
 
     /**
-     * The last way on a wide site: as {@link #look}, and what the build still needs may be stood on too. What is left standing where nothing
-     * belongs is taken out again as any other such block, and drops what it was.
+     * The last way on a wide site: as {@link #look}, and what the build still needs may be stood on too, and its blocks round the body may come out as
+     * for a {@link DigIns dig in}: who dug in to the middle of a wall is at the bottom of a hole too low to build himself up in, and nine others waited
+     * for him (live tower, January 1). What is left standing where nothing belongs is taken out again as any other such block, and drops what it was.
      */
     private Move spend(Egress egress, Cell feet, Set<Cell> pocket, long tick) {
         List<Object> how = tried(Look.SPEND, pocket);
@@ -147,7 +148,7 @@ final class ShutIn {
         Set<Cell> exits = egress.exits(feet, pocket);
         if (exits.isEmpty()) return null;
         trying = how;
-        var rules = crew.walkRules(tick).withReserved(Map.of());
+        var rules = crew.digIns.rules(feet, tick).withReserved(Map.of());
         return new Move(Goal.standOn(exits), rules.withProtected(FixedCells.copyOf(rules.protectedCells()).but(shaft(pocket), Set.of())), Leg.LOOK, "step out on what it carries");
     }
 

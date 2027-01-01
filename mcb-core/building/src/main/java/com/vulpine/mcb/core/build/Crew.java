@@ -1360,7 +1360,10 @@ final class Crew {
      */
     private boolean towerPending(Cell c) {
         if (!wide()) return scaffolding.pending(c, members.keySet());
-        return members.keySet().stream().filter(m -> !scaffolding.pending(c, Set.of(m))).count() < Math.min(ENOUGH_LOOKED, members.size());
+        if (members.keySet().stream().filter(m -> !scaffolding.pending(c, Set.of(m))).count() >= Math.min(ENOUGH_LOOKED, members.size())) return false;
+        // who is floors away does not come for it ({@link ScaffoldMoves#comesFor}), and never looks: the tower's ten stood by 3,400 scaffolds for two fittings
+        return members.entrySet().stream().anyMatch(m -> ScaffoldMoves.comesFor(this, m.getKey(), m.getValue().pose().cell(), c)
+            && scaffolding.pending(c, Set.of(m.getKey())));
     }
 
     /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */
@@ -1643,6 +1646,16 @@ final class Crew {
         wholeRules.holdBack(early);
         work = null;
         whole = null;
+    }
+
+    /**
+     * Somebody digs in to the cell, so nothing holds it or what goes in with it any more. His way leads through parts of the same machine, and with them
+     * out its power would have to wait for them: he put them back and came again, for hours (live base, January 1).
+     */
+    void dugInFor(Cell c) {
+        if (!late.contains(c)) return;
+        freed.add(c);
+        for (Cell near : machines.with(c)) if (!heldBack.contains(near)) freed.add(near);
     }
 
     /** Something the cell waits for is idle for want of a material alone, so it still comes, or the build ends without it. */
