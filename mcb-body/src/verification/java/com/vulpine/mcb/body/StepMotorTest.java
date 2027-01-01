@@ -58,6 +58,12 @@ public final class StepMotorTest {
             throw new AssertionError("another item's reserve takes nothing from this one"); checks++;
         if(StepRules.spendable(java.util.List.of("minecraft:cobblestone"),kept,count)!=null)
             throw new AssertionError("the last kept block is not spent"); checks++;
+        if(!StepRules.sneaks(false,true,false))
+            throw new AssertionError("a pillar goes up on a furnace, which opens without the sneak key"); checks++;
+        if(!StepRules.sneaks(true,false,true) || StepRules.sneaks(false,false,false))
+            throw new AssertionError("scaffolding is stacked sneaking, plain ground needs none"); checks++;
+        if(StepRules.sneaks(false,true,true))
+            throw new AssertionError("sneaking on a scaffolding floor drops the body through it"); checks++;
         // Pillar already existed: place under the feet while jumping.
         var pillar=request.deepCopy(); var pp=pillar.getAsJsonObject("plan");
         pp.add("source",JsonParser.parseString("[0,1,0]")); pp.add("target",JsonParser.parseString("[0,2,0]"));

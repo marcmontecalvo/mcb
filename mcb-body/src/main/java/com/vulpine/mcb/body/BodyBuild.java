@@ -241,7 +241,7 @@ final class BodyBuild {
     }
 
     /** Without the sneak key a click opens it, throws it or eats of it, and nothing is placed. */
-    private static boolean answers(net.minecraft.world.level.Level level, BlockPos at) {
+    static boolean answers(net.minecraft.world.level.Level level, BlockPos at) {
         // An ender chest, and a chest under a whole block, have no menu to give and take the click all the same.
         var state = level.getBlockState(at);
         return state.getMenuProvider(level, at) != null || com.vulpine.mcb.core.reach.ClickRules.answers(render(state));

@@ -726,7 +726,7 @@ final class StepMotor {
         boolean use=op.place && aligned && hit;
         if((mine && !plant) || use) { issued=true; issueTick=tick; }
         if(use) placedItem=BuiltInRegistries.ITEM.getKey(p.getInventory().getItem(selected).getItem()).toString();
-        if(use && stackOnScaffold) sneak=true;  // only on the click tick: the body is in the air (pillar) or on solid ground
+        if(use && StepRules.sneaks(stackOnScaffold,BodyBuild.answers(p.level(),expected),inScaffold(reader))) sneak=true;  // only on the click tick: the body is in the air (pillar) or on solid ground
         return input(tick,0,Math.max(-45,Math.min(45,yaw)),Math.max(-45,Math.min(45,pitch)),jump,sneak,mine,use,selected);
     }
 }
