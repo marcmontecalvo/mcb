@@ -210,21 +210,23 @@ final class Crew {
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
     private FixedCells reserved;
+    /** {@link #reserved} and the cells on the lids of the crew's boxes. */
+    private FixedCells noScaffold;
     /** {@link #reserved} as it is whenever it is asked: what the site is given once. */
     private final Set<Cell> reservedNow = new AbstractSet<>() {
         @Override
         public boolean contains(Object o) {
-            return reserved().contains(o);
+            return kept().contains(o);
         }
 
         @Override
         public java.util.Iterator<Cell> iterator() {
-            return reserved().iterator();
+            return kept().iterator();
         }
 
         @Override
         public int size() {
-            return reserved().size();
+            return kept().size();
         }
     };
     private Set<Cell> guarded;
@@ -595,6 +597,11 @@ final class Crew {
         return joined.contains(c);
     }
 
+    /** The cells the crew stands on and in. */
+    List<Cell> stoodOn() {
+        return members.values().stream().flatMap(b -> supportCells(b.pose()).stream()).toList();
+    }
+
     /** The scaffolds that hang together with these, as the board was at that version. */
     private Set<Cell> joined, joinedRoots;
     private long joinedVersion;
@@ -693,10 +700,22 @@ final class Crew {
         return guarded;
     }
 
-    /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
-    FixedCells reserved() {
+    /** What the template builds (not its air) and what the job must not edit. */
+    FixedCells kept() {
         refresh();
         return reserved;
+    }
+
+    /** Cells no scaffold may use: those {@link #kept}, and the lids of the crew's boxes. A box with a tower on it does not open. */
+    FixedCells reserved() {
+        refresh();
+        return noScaffold;
+    }
+
+    /** Scaffolding the crew put up, with nobody on it: it may go when it is in the way of something. */
+    boolean spareScaffold(Cell c) {
+        return board.scaffolds().containsKey(c) && !States.isScaffolding(board.template().cells().get(c))
+            && States.isScaffolding(board.world().state(c)) && !scaffoldBusy(c, null);
     }
 
     /** A new tick of the job: what the crew's containers are is read again on the next ask, and only then. */
@@ -714,6 +733,8 @@ final class Crew {
         if (reserved != null && !boxesStale && ctx.ledger().containersVersion() == boxesVersion) return;
         boxesStale = false;
         Set<Cell> boxes = ctx.ledger().containerCells();
+        Set<Cell> lids = new TreeSet<>();
+        for (Cell box : boxes) lids.add(box.offset(0, 1, 0));
         boxesVersion = ctx.ledger().containersVersion(); // after the read: settling it may drop a broken one
         // the crew's furnaces are kept standing like its chests: what cooks in them is the build's
         boxes.addAll(ctx.ledger().furnaces().cells());
@@ -723,6 +744,7 @@ final class Crew {
         guarded = new TreeSet<>(options.protectedCells());
         guarded.addAll(boxes);
         reserved = board.template().blocks().but(Set.of(), guarded);
+        noScaffold = reserved.but(Set.of(), lids);
         if (site != null) site.protectedChanged();
     }
 

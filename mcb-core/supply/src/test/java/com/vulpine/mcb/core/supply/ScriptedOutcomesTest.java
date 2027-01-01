@@ -349,6 +349,22 @@ class ScriptedOutcomesTest {
         assertEquals(0, bot.count(TABLE), "the table was put down again, not kept");
     }
 
+    /** Live base, January 1: 118 walks in an hour to two boxes with a tower standing on their lids. */
+    @Test
+    void scaffoldingOnTheLidIsTakenOffAndKept() {
+        rig.known(NEAR, PLANKS, 100);
+        Cell lid = NEAR.offset(0, 1, 0);
+        rig.world.set(lid, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+        rig.spotsAt(new Cell(12, 64, 3));
+        lidBlocksTheChest();
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
+
+        assertEquals(lid, bot.calls("breakBlock").getFirst().args().getFirst());
+        assertEquals(0, bot.calls("placeBlock").size());
+        assertEquals(64, bot.count(PLANKS));
+    }
+
     @Test
     void theTableTheJobKnowsIsNotedWhereItWasPutDown() {
         rig.known(NEAR, PLANKS, 100);

@@ -64,13 +64,20 @@ final class LastWays {
 
     /**
      * On a wide site all scaffolds hang together in a few large structures, and one way up a structure kept all of it: 4,900 of the tower's for 80
-     * cells (live, January 1). Of each only the cells of a way stay, those near the work, and what these stand on and hang from.
+     * cells (live, January 1). Of each only the cells of a way stay, those near the work, those with
+     * somebody on them, and what these stand on and hang from.
      */
     private List<Cell> cutFree(Collection<Cell> left, Set<Cell> used) {
         Map<Cell, List<Cell>> boxes = CleanupTasks.boxes(left);
         Set<Cell> stay = new HashSet<>();
         for (Cell c : hangs.keySet()) if (used.contains(c) || nearOne(boxes, c)) holdUp(c, stay);
-        // what went up since the last look is somebody's
+        for (Cell c : crew.stoodOn()) if (hangs.containsKey(c)) holdUp(c, stay); // on his way up to a block in the air
+        // what went up since the last look is somebody's, and so is what it stands on and hangs from
+        for (Cell c : crew.board.scaffolds().keySet()) if (!looked.contains(c)) {
+            Cell below = c.offset(0, -1, 0);
+            if (hangs.containsKey(below)) holdUp(below, stay);
+            else for (int[] d : SIDES) if (hangs.containsKey(c.offset(d[0], 0, d[1]))) holdUp(c.offset(d[0], 0, d[1]), stay);
+        }
         List<Cell> spare = crew.board.scaffolds().keySet().stream().filter(c -> looked.contains(c) && !stay.contains(c) && !used.contains(c) && !nearOne(boxes, c)).toList();
         return spare.isEmpty() ? List.of() : Cleanup.actions(crew.board.template(), crew.board.world(), spare);
     }

@@ -522,6 +522,40 @@ class WideSiteTest {
         assertFalse(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"), "it no longer hangs together with his");
     }
 
+    /** Live base, January 1: towers stood on the lids of two supply boxes, and no box opens with something on it. */
+    @Test
+    void aTowerOnTheLidOfABoxMayGoAndNoneIsPutThere() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 70; x++) cells.put(new Cell(x, 66, 0), STONE);
+        cells.put(new Cell(40, 90, 40), STONE);
+        cells.forEach(w::set);
+        Cell box = new Cell(20, 66, 20), on = new Cell(20, 67, 20), free = new Cell(30, 66, 20);
+        for (int y = 66; y <= 71; y++) cells.put(new Cell(20, y, 20), "minecraft:air");
+        cells.put(free, "minecraft:air");
+        w.putContainer(box, "minecraft:shulker_box[facing=up]", Map.of(STONE, 64));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        Crew crew = b.job.crew();
+        b.rig.ledger.scope(c -> true);
+        b.rig.ledger.addContainer(box);
+        for (int y = 67; y <= 70; y++) {
+            w.set(new Cell(20, y, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(20, y, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        b.add("b0", new Cell(10, 65, 10), Map.of());
+        b.start();
+        crew.active("b0", true);
+        assertFalse(b.rig.ledger.isProtected(on), "nobody is on it");
+        assertTrue(b.rig.ledger.isProtected(free), "the house goes there");
+        b.sim.body("b0").setPose(20.5, 71, 20.5);
+        assertTrue(b.rig.ledger.isProtected(on), "he stands on it");
+        crew.newTick();
+        assertTrue(crew.reserved().contains(on));
+        assertFalse(crew.kept().contains(on), "the site is still cleared there");
+        assertNull(com.vulpine.mcb.core.build.scaffold.Columns.columnScaffold(25, 25, 80, c -> c.equals(new Cell(25, 66, 25)) ? "minecraft:shulker_box[facing=up]" : "minecraft:air",
+            crew.board.facts(), Set.of(), true));
+    }
+
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */
     @Test
     void aWayOfThreeBlocksIsDugWhereNoneOfTwoLeadsOut() {

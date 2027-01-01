@@ -140,8 +140,8 @@ public final class BuildJob implements Job {
         siteReady = first != Phase.SITE;
         crew.phase(first);
         this.total = template.blocks().size();
-        // a crafting station must never be put down where the house goes
-        ctx.ledger().protect(c -> board.index(c) >= 0);
+        // a crafting station must never be put down where the house goes; a tower on a box's lid comes off it
+        ctx.ledger().protect(c -> board.index(c) >= 0 && !crew.spareScaffold(c));
         ctx.ledger().walkRules(this::walkRules);
         ctx.ledger().onShortfall(items -> {
             Map<String, Integer> plain = ItemKey.plainOnly(items);
@@ -181,7 +181,7 @@ public final class BuildJob implements Job {
 
     /** The cells a walk must not edit: what the template builds and the job's protected cells. */
     public java.util.Set<Cell> protectedCells() {
-        return java.util.Collections.unmodifiableSet(crew.reserved());
+        return java.util.Collections.unmodifiableSet(crew.kept());
     }
 
     /** Moves when the job's cells or their blocks change: other jobs waiting on them look again then. */

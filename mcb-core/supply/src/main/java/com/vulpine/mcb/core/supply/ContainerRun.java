@@ -49,6 +49,8 @@ final class ContainerRun {
     }
 
     private static final long CLAIM_TTL = 20;
+    /** Taken off a lid it stays in the bag: it was only there to climb. */
+    private static final String SCAFFOLDING = "minecraft:scaffolding";
     private static final int MAX_GRAB_ROUNDS = 2;
     private static final int MAX_GRABS = 24;
     private static final int ROUND_TWO_TARGET = 12;
@@ -359,7 +361,7 @@ final class ContainerRun {
             case CLEAR_BREAK -> {
                 if (ok) {
                     clearedLids.add(lid);
-                    if (body.inventory().count(lidItem) > lidBefore) putDown();
+                    if (body.inventory().count(lidItem) > lidBefore && !lidItem.equals(SCAFFOLDING)) putDown();
                     else phase = Phase.WALK;
                 } else if (!stopping && reason.equals("drowning") && lidDrownRetries < 1) {
                     lidDrownRetries++;
