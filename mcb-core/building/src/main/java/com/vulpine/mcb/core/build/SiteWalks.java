@@ -103,9 +103,18 @@ final class SiteWalks {
         int there = steps.cost(to), here = steps.cost(from);
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
         if (there < 0) return within.contains(to) && (abroad || here >= 0 || flat > LEDGE) ? Batch.NEVER : -1;
+        if (here < 0) { // on a ledge it drops off and does not get back up to, say: it goes on from where its way out comes to the map
+            for (int i = 1; i < way.size(); i++) if (steps.cost(way.get(i)) >= 0) return Math.max(flat, i + between(way.get(i), to));
+            return Math.max(flat, way.size() + there);
+        }
+        return Math.max(flat, between(from, to));
+    }
+
+    /** What it takes at least from one cell of the map to another. */
+    private int between(Cell from, Cell to) {
         // to another floor it is the way to the stairs and from there: two cells one over the other are as far from outside, and not near
-        if (here >= 0 && Math.abs(from.y() - to.y()) > STOREY) return Math.max(flat, steps.joined(from, to));
-        return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
+        if (Math.abs(from.y() - to.y()) > STOREY) return steps.joined(from, to);
+        return Math.abs(steps.cost(to) - steps.cost(from));
     }
 
     /**

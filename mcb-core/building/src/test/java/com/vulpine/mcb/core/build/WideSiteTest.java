@@ -368,6 +368,26 @@ class WideSiteTest {
     }
 
     /**
+     * On a ledge a body drops off and does not get back up to, it is nowhere on the map of the walks: a place 147 blocks under it counted as 18 steps
+     * off, and a bot walked there for 5,600 ticks (the live tower in the simulator, December 31).
+     */
+    @Test
+    void fromALedgeThePlaceFarBelowIsAsFarAsTheWayDown() {
+        SimWorld w = field(110);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        int top = 64 + 5 * 8;
+        for (int y = 69; y <= top; y += 5) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 35 || z != 35) cells.put(new Cell(x, y, z), STONE);
+        for (int y = top + 1; y <= top + 3; y++) cells.put(new Cell(10, y, 10), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= top + 2; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        Cell ledge = new Cell(10, top + 4, 10), below = new Cell(12, 65, 10);
+        int floor = crew.siteWalks.walk(new Cell(11, top + 1, 10), below);
+        assertTrue(floor > 80, "from the floor round it: " + floor);
+        assertTrue(crew.siteWalks.walk(ledge, below) >= floor, "from the ledge: " + crew.siteWalks.walk(ledge, below));
+    }
+
+    /**
      * What the body's own search did not come to is not next door: the other side of a wall is as far as the way round it. Two cells as far from
      * outside as each other counted as side by side, and walks said to be 2, 3 and 17 blocks took 840, 2,011 and 2,402 ticks (the live base in
      * the simulator, December 31).
