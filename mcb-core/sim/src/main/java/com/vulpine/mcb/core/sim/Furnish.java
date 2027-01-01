@@ -42,8 +42,10 @@ final class Furnish {
     private static String putUp(SimBody b, SimWorld world, Fixture want) {
         if (want.cart() && !BlockState.name(world.state(want.cell())).endsWith("rail")) return SimReasons.NO_EFFECT;
         boolean stand = want.type().equals(Fixture.STAND);
-        // on something that reaches the top of its cell it comes to stand in the one above
-        if (stand && !b.sim().reachWorld().opensToFloor(want.cell()) && b.sim().reachWorld().outline(want.cell(), false).stream()
+        // on something that reaches the top of its cell it comes to stand in the one above; a trapdoor is opened for it and shut again
+        String in = BlockState.name(world.state(want.cell()));
+        boolean lid = in.endsWith("_trapdoor") && !in.equals("minecraft:iron_trapdoor");
+        if (stand && !lid && !b.sim().reachWorld().opensToFloor(want.cell()) && b.sim().reachWorld().outline(want.cell(), false).stream()
             .anyMatch(o -> o.maxY() >= 1)) return SimReasons.NO_ROOM;
         if (stand && b.sim().bodies().stream().anyMatch(o -> o.feet().equals(want.cell()))) return SimReasons.NO_ROOM;
         return spend(b, want.type(), 1) ? null : SimReasons.MISSING_ITEM;

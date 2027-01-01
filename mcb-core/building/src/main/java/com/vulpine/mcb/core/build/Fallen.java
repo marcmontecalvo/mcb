@@ -244,13 +244,15 @@ final class Fallen {
 
     /**
      * While {@code floors} what fell to another floor stays there: bodies climbed 40 blocks down for a scaffold, and one fell to its
-     * death on the way (live tower, December 30).
+     * death on the way (live tower, December 30). While {@code scaffolds} that goes for the scaffolding alone: with the last blocks in, all of it
+     * comes down, and nobody needs it any more.
      */
-    void onItsFloor(BooleanSupplier floors) {
+    void onItsFloor(BooleanSupplier floors, BooleanSupplier scaffolds) {
         this.floors = floors;
+        this.scaffolds = scaffolds;
     }
 
-    private BooleanSupplier floors = () -> false;
+    private BooleanSupplier floors = () -> false, scaffolds = () -> false;
 
     /**
      * Nobody stands in these {@code holes} for an item, such as where a block of a floor is out for the ceiling under it: one stepped down to a slab in
@@ -269,7 +271,8 @@ final class Fallen {
     }
 
     private Drop claimWhere(String worker, Pose from, long tick, Predicate<Drop> worth) {
-        return claimAny(worker, from, tick, d -> (!floors.getAsBoolean() || !Trips.far(from.cell(), d.cell())) && worth.test(d));
+        return claimAny(worker, from, tick, d -> (!(floors.getAsBoolean() || ITEM.equals(d.item()) && scaffolds.getAsBoolean()) || !Trips.far(from.cell(), d.cell()))
+            && worth.test(d));
     }
 
     private Drop claimAny(String worker, Pose from, long tick, Predicate<Drop> worth) {

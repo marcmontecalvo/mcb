@@ -30,6 +30,7 @@ final class DigIns {
     private static final double PRICE = 60;
     /** So often a cell is dug in for as things are. */
     private static final int TRIES = 2;
+    private static final Set<String> CLIMBED = Set.of("minecraft:scaffolding", "minecraft:ladder", "minecraft:vine");
     /** Digging for two cells this near to each other goes one after the other. */
     private static final int APART = 2 * ROUND;
 
@@ -57,9 +58,10 @@ final class DigIns {
         if (others(self, target, APART)) return null;
         Set<Cell> stands = stands(t);
         stands.retainAll(open(target, stands));
-        if (stands.isEmpty() && t.kind() == BuildTask.Kind.PLACE) {
-            stands = within(target);
-            stands.retainAll(open(target, stands));
+        if (t.kind() == BuildTask.Kind.PLACE && stands.stream().noneMatch(this::footing)) { // in an open shaft there is nothing to stand on
+            Set<Cell> inside = within(target);
+            inside.retainAll(open(target, inside));
+            if (!inside.isEmpty()) stands = inside;
         }
         tried.merge(target, 1, Integer::sum);
         return go(self, target, stands.isEmpty() ? beside(t) : stands, tick);
@@ -175,6 +177,12 @@ final class DigIns {
     /** Nothing in the way, or something that may come out. */
     private boolean passable(Cell c) {
         return open(c) || crew.board.template().cells().get(c) != null && (crew.board.verdict(c) != Verdict.OK || crew.openings.removable(c));
+    }
+
+    /** A body stays there: on a block, in water, or on something it climbs. */
+    private boolean footing(Cell feet) {
+        String in = crew.board.world().state(feet);
+        return !open(feet.offset(0, -1, 0)) || in != null && CLIMBED.contains(States.parse(in).name());
     }
 
     private boolean open(Cell c) {

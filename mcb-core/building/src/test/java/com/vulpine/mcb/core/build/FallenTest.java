@@ -82,9 +82,19 @@ class FallenTest {
     @Test
     void whatFellToAnotherFloorStaysThere() {
         fell(new Cell(3, 65, 0), scaffolding("below", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
-        fallen.onItsFloor(() -> true);
+        fallen.onItsFloor(() -> true, () -> true);
         assertNull(fallen.claim("a", Puppet.at(new Cell(0, 80, 0)), 1));
         assertEquals("below", fallen.claim("a", Puppet.at(new Cell(0, 70, 0)), 1).uuid());
+    }
+
+    /** Live tower, January 1: its scaffolds came down, and ten bots climbed up to 150 blocks after each single one. */
+    @Test
+    void scaffoldsAloneStayBelowWhileTheLastOfThemComeDown() {
+        fell(new Cell(3, 65, 0), scaffolding("below", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        fallen.onItsFloor(() -> false, () -> true);
+        assertNull(fallen.claim("a", Puppet.at(new Cell(0, 80, 0)), 1));
+        fallen.onItsFloor(() -> false, () -> false);
+        assertEquals("below", fallen.claim("a", Puppet.at(new Cell(0, 80, 0)), 1).uuid());
     }
 
     @Test

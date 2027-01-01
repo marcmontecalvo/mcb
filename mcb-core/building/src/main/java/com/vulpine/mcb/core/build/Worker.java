@@ -339,10 +339,17 @@ final class Worker implements Route {
             whose.merge(d != null ? d.body() + ":" + d.how() : "ground:" + crew.supplies.owner(t.cell()), 1, Integer::sum);
             if (sample.size() < SHARE_SAMPLE) sample.add(t.kind() + " " + t.cell());
         }
+        Map<String, Integer> kept = new TreeMap<>();
+        BreakCheck mine = new BreakCheck(crew.reach(), () -> List.of(body.inventory()));
+        for (BuildTask t : work.pool().tasks()) {
+            String why = keptFrom(t, crew.guarded(), crew.claims(), mine, tick);
+            if (why != null) kept.merge(t.kind() + " " + why, 1, Integer::sum);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("why", String.valueOf(stats.task));
         out.put("ready", ready);
         out.put("pool", work.pool().tasks().size());
+        out.put("kept", kept);
         out.put("whose", whose);
         out.put("sample", sample);
         return out;
@@ -1180,14 +1187,7 @@ final class Worker implements Route {
         boolean siting = crew.phase() == Phase.SITE;
         BreakCheck mine = new BreakCheck(crew.reach(), () -> List.of(body.inventory()));
         for (BuildTask t : work.pool().tasks()) {
-            if (guarded.contains(t.cell()) || crew.deferrals.deferred(t.cell(), tick)) continue;
-            if (claims.heldByOther(ClaimKey.cell(t.cell()), id, tick)) continue;
-            // a door a body is going through is not shut in its face
-            if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), id)) continue;
-            // a scaffold a busy peer is on or climbing is not pulled down from under it
-            if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), id)) continue;
-            // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
-            if (t.kind() == BuildTask.Kind.BREAK && !mine.can(t.cell())) continue;
+            if (keptFrom(t, guarded, claims, mine, tick) != null) continue;
             out.add(t);
         }
         if (siting && crew.siteBorrowing()) {
@@ -1200,6 +1200,20 @@ final class Worker implements Route {
             }
         }
         return out;
+    }
+
+    /** Why this worker may not take the task now, or null. */
+    private String keptFrom(BuildTask t, Set<Cell> guarded, ClaimTable claims, BreakCheck mine, long tick) {
+        if (guarded.contains(t.cell())) return "protected";
+        if (crew.deferrals.deferred(t.cell(), tick)) return "set_aside";
+        if (claims.heldByOther(ClaimKey.cell(t.cell()), id, tick)) return "claimed";
+        // a door a body is going through is not shut in its face
+        if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), id)) return "doorway";
+        // a scaffold a busy peer is on or climbing is not pulled down from under it
+        if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), id)) return "stood_on";
+        // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
+        if (t.kind() == BuildTask.Kind.BREAK && !mine.can(t.cell())) return "no_tool";
+        return null;
     }
 
     private boolean wayDown(BuildTask t) {

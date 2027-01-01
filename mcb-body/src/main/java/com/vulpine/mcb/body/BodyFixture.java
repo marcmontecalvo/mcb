@@ -20,6 +20,8 @@ import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.decoration.painting.Painting;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecartContainer;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 
@@ -54,9 +56,12 @@ final class BodyFixture {
         player.setShiftKeyDown(false); // sneaking, a cart does not open
         try {
             Entity there = find(player.level(), want);
-            var hit = hit(player, want, pos); // out_of_reach / no_line_of_sight
-            if (there == null && player.isCreative() && want.variant() != null) there = putUp(player, want, exact(want), hit);
-            if (there == null) there = putUp(player, want, want.type(), hit);
+            List<BlockPos> opened = there == null ? open(player, want, pos) : List.of();
+            try {
+                var hit = hit(player, want, pos); // out_of_reach / no_line_of_sight
+                if (there == null && player.isCreative() && want.variant() != null) there = putUp(player, want, exact(want), hit);
+                if (there == null) there = putUp(player, want, want.type(), hit);
+            } finally { opened.forEach(lid -> turn(player, lid)); }
             String why = there == null ? "no_room" : dress(player, there, want);
             var now = there == null || !there.isAlive() ? null : row(seen(there, c, true));
             if (why != null) throw now == null ? new BodyActions.Fail(why) : new BodyFill.Partly(why, Map.of("fixture", now));
@@ -84,6 +89,36 @@ final class BodyFixture {
         var near = hits.stream().filter(h -> h.getLocation().distanceTo(eye) <= REACH)
                 .min(java.util.Comparator.comparingDouble(h -> h.getLocation().distanceToSqr(eye)));
         return near.orElseThrow(() -> new BodyActions.Fail(hits.isEmpty() && stats[0] > 0 ? "no_line_of_sight" : "out_of_reach"));
+    }
+
+    /**
+     * The trapdoors a stand would come to stand on, or has no room for under them, are opened by hand for as long as it takes: shut again, they lie
+     * across it, as they do in the drawing. On a shut one it stood a block too high and was not found where it belongs (live tower, January 1).
+     */
+    private static List<BlockPos> open(ServerPlayer player, Fixture want, BlockPos pos) {
+        if (!want.type().equals(Fixture.STAND)) return List.of();
+        var opened = new ArrayList<BlockPos>();
+        for (BlockPos lid : List.of(pos.above(), pos)) {
+            var state = player.level().getBlockState(lid);
+            boolean shut = state.getBlock() instanceof TrapDoorBlock && !state.getValue(TrapDoorBlock.OPEN);
+            // one at the foot of its own cell it stands on
+            if (shut && (!lid.equals(pos) || state.getValue(TrapDoorBlock.HALF) == Half.TOP) && turn(player, lid)) opened.add(lid);
+        }
+        return opened;
+    }
+
+    /** A click on the trapdoor, from where the player is; false when it does not get to it or that one opens to no hand. */
+    private static boolean turn(ServerPlayer player, BlockPos lid) {
+        var was = player.level().getBlockState(lid);
+        var eye = player.getEyePosition();
+        var hit = BodyBuild.hits(player, lid, List.of(Direction.values()), true, new int[2]).stream()
+                .min(java.util.Comparator.comparingDouble(h -> h.getLocation().distanceToSqr(eye))).orElse(null);
+        if (hit == null) return false;
+        var at = hit.getLocation();
+        BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
+                PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+        player.gameMode.useItemOn(player, player.level(), player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
+        return player.level().getBlockState(lid) != was;
     }
 
     /** As ReachWorld.opensToFloor has it. */
