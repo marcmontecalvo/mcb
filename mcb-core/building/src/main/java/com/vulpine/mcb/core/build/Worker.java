@@ -630,6 +630,9 @@ final class Worker implements Route {
             }
             case FREE -> { }
         }
+        // the boxes of a site that is done come down together: one at a time each was a way of 300 blocks there and back
+        List<Cell> down = midCell ? List.of() : crew.haul.left(body, tick);
+        if (!down.isEmpty() && (crew.wide() || !crew.hasBoxes(body))) return takeBoxes(down, tick);
         // what it was handed in boxes is set down first: until then nobody has any of it
         // up in the building not by one that is shut in: on a ledge outside the wall it looked for a way to a spot inside and nothing else
         if (!midCell && crew.hasBoxes(body) && crew.haul.here(body, tick) && !(crew.haul.up() && wayOut.marooned(body.pose().cell()))) {
@@ -641,8 +644,6 @@ final class Worker implements Route {
             stats.state = "unpacking";
             return WorkerStats.Use.FETCH;
         }
-        List<Cell> down = midCell ? List.of() : crew.haul.left(body, tick);
-        if (!down.isEmpty()) return takeBoxes(down, tick);
         // somebody brings an animal in: whoever shut the gates meanwhile would shut it out
         if (!midCell && crew.herd.busy()) {
             stats.state = "idle";
@@ -955,17 +956,36 @@ final class Worker implements Route {
         if (pane != null) return edit(Openings.breaking(pane), tick);
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
+        if (!marooned) crew.digIns.out(id);
+        Cell hole = marooned ? shutIn.itsHole(feet) : null;
+        Cell wanted = hole == null ? dugFor : crew.digIns.wanted(id);
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
-        if (marooned && again && Pillars.down(crew, body, tick) == null && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
+        if (marooned && hole == null && again && Pillars.down(crew, body, tick) == null && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
             return decide(tick, false);
         }
         List<BuildTask> open = open(work, tick);
+        // what it took out on its way in goes back in from the hole it came by, and that column last
+        if (hole != null) {
+            boolean there = hole.x() == feet.x() && hole.z() == feet.z();
+            if (!there) open.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && crew.board.scaffolds().containsKey(t.cell())); // it goes back over these
+            open.removeIf(t -> t.structure() && t.kind() == BuildTask.Kind.PLACE && !t.cell().equals(wanted) && (!there || t.cell().x() == hole.x() && t.cell().z() == hole.z()));
+        }
         if (marooned && shutIn.inItsHole(feet)) open.removeIf(t -> t.kind() == BuildTask.Kind.PLACE && t.cell().x() == feet.x() && t.cell().z() == feet.z() && t.cell().y() > feet.y());
         // a shut-in body's way out comes down last: until then it would only have to go up again
         if (more) open.removeIf(this::wayDown);
         ScaffoldPlans.Plan climb = crew.scaffolding.of(id);
         // first the way out, then the work: what it builds next could close over the place the way out needs
         if (marooned && climb != null) open.removeIf(t -> !climb.cells().contains(t.cell()) || climb.out() && t.kind() == BuildTask.Kind.PLACE);
+        if (wanted != null) { // it dug in for this one: whoever's it is, and whatever else there is to do in here
+            Optional<BuildTask> it = open.stream().filter(t -> t.cell().equals(wanted) && LocalOrder.affordable(t, body.inventory())
+                && crew.reach().check(body.pose(), t) == null).findFirst();
+            if (it.isPresent()) return edit(it.get(), tick);
+            if (dugFor != null) { // set free only now, the next plan has it
+                stats.state = "working";
+                stats.task = "look at what it dug in for";
+                return WorkerStats.Use.ACT;
+            }
+        }
         List<BuildTask> own = open.stream().filter(t -> crew.supplies.mine(assignment, t, id)).toList();
         BuildTask here = local(work, own, feet, hitAvoids, tick);
         if (here == null) {
@@ -980,6 +1000,8 @@ final class Worker implements Route {
             stats.task = "fill buckets";
             return WorkerStats.Use.ACT;
         }
+        ShutIn.Step back = hole == null ? null : shutIn.stuck(true, null, tick); // up its hole again, before any other work in there
+        if (back != null) return follow(back, assignment, feet, crew.deferrals.generation(), hitAvoids, tick, again);
         // nothing in reach: what lies a few steps off is picked up in passing, before the walk to the next cell
         Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);

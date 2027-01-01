@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** High up, the boxes come along: a body sets them down on the floor it builds on, and in the end they are beside the site again. */
 class HaulSimTest {
@@ -60,6 +62,21 @@ class HaulSimTest {
         b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of("minecraft:iron_pickaxe", 1));
         b.start().run(j -> "structure".equals(j.snapshot().get("phase")), 200);
         assertEquals(java.util.Set.of(rare, food), java.util.Set.copyOf(b.job.crew().haul.choose(b.sim.body("a"), b.sim.tick())));
+    }
+
+    /** With a dozen blocks to go the tower's boxes were on their way down, and after each start of the server they went up again (live, January 1). */
+    @ParameterizedTest
+    @ValueSource(ints = {60, 12})
+    void forTheLastFewBlocksNoBoxGoesUp(int left) {
+        build();
+        int[] open = {left};
+        cells.forEach((c, state) -> { if (state.equals(BRICKS) && open[0]-- <= 0) w.set(c, state); });
+        Cell box = new Cell(LONG + 24, GROUND + 1, 4);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        b.rig.ledger.observe(box, Map.of(BRICKS, 27 * 64), 0, "a");
+        b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of("minecraft:iron_pickaxe", 1));
+        b.start().run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        assertEquals(left == 60, b.job.crew().haul.up(b.sim.tick()));
     }
 
     /** After each restart two bots climbed 200 blocks down the tower to smelt something, and one fell on the way (live tower, December 30). */

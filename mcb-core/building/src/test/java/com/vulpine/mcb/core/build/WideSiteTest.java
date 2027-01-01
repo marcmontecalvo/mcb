@@ -2049,6 +2049,83 @@ class WideSiteTest {
         assertEquals(JobStatus.FAILED, b.job.status(), "and it ends, with what is missing");
     }
 
+    /**
+     * The same with the channel over the hoppers still empty and chests where one could have stood below: out of the two blocks beside that channel, on a
+     * block put into the gap under them, a body looks down at the place (live base, January 1).
+     */
+    @Test
+    void aHopperUnderAnEmptyChannelGoesInFromABlockInTheGapBesideIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(17, 67, 3);
+        for (int x = 11; x < 25; x++) for (int z = -3; z < 10; z++) for (int y = 65; y < 71; y++) cells.put(new Cell(x, y, z), STONE);
+        for (int z = 1; z < 6; z++) {
+            cells.put(new Cell(17, 66, z), "minecraft:hopper[enabled=false,facing=down]");
+            cells.put(new Cell(17, 67, z), "minecraft:hopper[enabled=true,facing=west]");
+            cells.put(new Cell(16, 67, z), "minecraft:comparator[facing=east,mode=compare,powered=false]");
+            cells.put(new Cell(16, 68, z), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+            for (int y = 68; y < 70; y++) cells.put(new Cell(17, y, z), "minecraft:air");
+            cells.put(new Cell(18, 66, z), "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]");
+            cells.put(new Cell(18, 67, z), "minecraft:air");
+            for (int y = 65; y < 68; y++) cells.put(new Cell(19, y, z), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        }
+        cells.forEach((c, state) -> { if (!c.equals(hopper)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(8, 65, -5), Map.of(STONE, 64, "minecraft:dirt", 16, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32, "minecraft:hopper", 1));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
+    }
+
+    /**
+     * In the clean-up each of ten bots carried one supply box after the other 150 blocks down, all went for the nearest one, reachable or not, and nobody
+     * took a scaffold down (live tower, January 1). Who is up there takes along what boxes there are, and half the crew is on the scaffolds.
+     */
+    @Test
+    void theBoxesUpThereComeDownInOneGoWhileOthersTakeTheScaffoldsDown() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x <= 30; x++) for (int z = -4; z <= 4; z++) for (int y = 65; y <= 98; y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        List<Cell> boxes = new ArrayList<>(), scaffolds = new ArrayList<>();
+        for (int i = 0; i < 4; i++) boxes.add(new Cell(18 + 3 * i, 99, 0));
+        for (Cell c : boxes) {
+            cells.put(c, "minecraft:air");
+            w.putContainer(c, "minecraft:shulker_box[facing=up]", Map.of(STONE, 64));
+        }
+        for (int y = 65; y <= 99; y++) scaffolds.add(new Cell(13, y, 0));
+        List<Cell> far = new ArrayList<>();
+        for (int x = -30; x < 0; x += 6) for (int y = 65; y < 70; y++) far.add(new Cell(x, y, 12));
+        scaffolds.addAll(far);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), boxes);
+        b.rig.ledger.scope(c -> true);
+        for (int i = 0; i < 4; i++) b.add("b" + i, new Cell(15 + 2 * i, 99, 2), Map.of());
+        for (Cell c : boxes) {
+            b.job.crew().board.restoreScaffold(c, "minecraft:shulker_box[facing=up]", "b0");
+            b.job.crew().ledger().stock().observe(c, Map.of(STONE, 64), 0, "b0");
+        }
+        for (Cell c : scaffolds) {
+            b.job.crew().board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", 0);
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        b.start();
+        int most = 0;
+        Set<String> carriers = new java.util.HashSet<>();
+        for (int i = 0; i < 9_000 && b.job.status() == JobStatus.RUNNING; i++) {
+            b.run(1);
+            for (int k = 0; k < 4; k++) {
+                int n = b.sim.body("b" + k).inventory().count("minecraft:shulker_box");
+                most = Math.max(most, n);
+                if (n > 0) carriers.add("b" + k);
+            }
+        }
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (Cell c : boxes) assertFalse(w.state(c).contains("shulker"), c.text());
+        assertTrue(most >= 2, "one carries several: " + most);
+        assertTrue(carriers.size() <= 2, "and half of them have other work: " + carriers);
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

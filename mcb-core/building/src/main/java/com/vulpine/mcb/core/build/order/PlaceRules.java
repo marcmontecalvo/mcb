@@ -150,6 +150,13 @@ public final class PlaceRules {
         heldBack = Set.copyOf(cells);
     }
 
+    private Set<Cell> dugFor = Set.of();
+
+    /** Somebody digs in to these through the structure: what he takes out on his way is no reason for them to wait as other details do. */
+    public void dugFor(Set<Cell> cells) {
+        dugFor = Set.copyOf(cells);
+    }
+
     /**
      * What is missing in a zone holds only so many layers above it. In a house of a few floors it holds all: a missed corner of
      * the floor got its wall on top. In a tower of 34 floors a block of the facade that only a high scaffold gets to held up
@@ -459,7 +466,7 @@ public final class PlaceRules {
         // keeps no door out (run 20261118T070135016043Z).
         if (othersLeft && table.is(r, PlaceTable.DOOR) && !(table.y[r] < under && byHand(r))) return PlaceStatus.DOOR_HELD;
         boolean detail = table.is(r, PlaceTable.DETAIL);
-        if (structureLeft && detail && table.y[r] >= under && !(board.wide() && roomDone(r))) return PlaceStatus.DETAIL_HELD;
+        if (structureLeft && detail && table.y[r] >= under && !(board.wide() && (roomDone(r) || dugFor.contains(table.cell[r])))) return PlaceStatus.DETAIL_HELD;
         if (sealed[r]) return PlaceStatus.SEALED_BLOCKER;
         if (shortCost[table.cost[r]]) return PlaceStatus.SHORT;
         if (rows.gate[r] != null) return PlaceStatus.GATED;
