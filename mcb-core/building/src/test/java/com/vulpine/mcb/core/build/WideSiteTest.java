@@ -1435,6 +1435,22 @@ class WideSiteTest {
         assertEquals(0, b.job.stats().get("b0").broken, "nothing is taken out for it");
     }
 
+    /** The tower's last blocks lay inside walls and floors three thick, behind no single block that could come out (live, December 31). */
+    @Test
+    void aBlockInTheMiddleOfAThickWallIsDugInFor() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(20, 67, 3);
+        for (int x = 14; x < 27; x++) for (int y = 65; y < 73; y++) for (int z = 0; z < 7; z++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach((c, state) -> { if (!c.equals(block)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 65, -4), Map.of(STONE, 64, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     /** A bot set out for a block that one much further off had his eye on, stood there, and might not place it (live tower, December 31). */
     @Test
     void whoStandsBeforeTheBlockPlacesItWhoeverElseIsOnHisWay() {

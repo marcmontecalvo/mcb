@@ -2527,7 +2527,8 @@ public final class RoutePlanner {
             else if (!scaffolding(at(x, y, z))) letGo(node, out);
             for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++) {
                 var target = new Node(x + d[0], y + dy, z + d[1]);
-                if (blockStandable(target)) out.add(new Move(target, heightCost(dy)));
+                if (dy > 0 && !openOrClimb(at(x, y + 2, z))) continue; // its head is at the ceiling before its feet are at the ledge
+                if (blockStandable(target) || shapes && standable(target)) out.add(new Move(target, heightCost(dy)));
                 // Standing in scaffolding (a hanging cell's bottom plate, or a column's lower top): the body may
                 // place and step from it like any floor. Without this a body in a bridge cell beside the wall had
                 // only climb moves and searched 10000 nodes for a goal 1 block off (run 20261118T080749937951Z).

@@ -156,7 +156,7 @@ final class Scout {
         // with fewer blocks left than bodies, those who carry none of them take down what is over: 12,000 scaffolds waited for the tower's last dozen
         List<BuildTask> build = crew.wide() && crew.phase() == Phase.STRUCTURE
             ? open.stream().filter(t -> t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE).toList() : List.of();
-        boolean toBuild = !build.isEmpty() && (build.size() >= crew.members().size() || build.stream().anyMatch(t -> LocalOrder.affordable(t, inv)));
+        boolean toBuild = !build.isEmpty() && (build.size() >= crew.members().size() || build.stream().anyMatch(t -> LocalOrder.affordable(t, inv) && nearest(crew, self, feet, t)));
         for (BuildTask t : open) {
             if (kept && !inPocket(feet, t.cell())) continue;
             // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it
@@ -441,6 +441,12 @@ final class Scout {
 
     /** What only stands where the drawing has air is taken out no further off than this (blocks) while there is something to build. */
     private static final double IN_PASSING = 10;
+    /** Of all who carry what the block takes this one is the nearest to it: it is the one to see to it. */
+    private static boolean nearest(Crew crew, String self, Cell feet, BuildTask t) {
+        double way = Trips.way(feet, t.cell());
+        return crew.members().values().stream().noneMatch(b -> !b.id().equals(self) && Trips.way(b.pose().cell(), t.cell()) < way && LocalOrder.affordable(t, b.inventory()));
+    }
+
     /** Pieces of scaffolding in the bag that do for the next tower. */
     private static final int A_TOWER = 16;
 

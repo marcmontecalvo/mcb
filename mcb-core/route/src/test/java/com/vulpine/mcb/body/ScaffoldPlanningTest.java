@@ -63,6 +63,33 @@ class ScaffoldPlanningTest {
         assertEquals(new RoutePlanner.Node(2, 1, 1), result.route().get(1), () -> String.valueOf(result.route()));
     }
 
+    /**
+     * In scaffolding under a ceiling two blocks over its foot a body climbs a fifth of a block and no more: the ledge beside it, a block up, is got at from
+     * where the ceiling ends. Every plan went up there, and two bots of the base pressed against it for 16,000 ticks (live, December 31).
+     */
+    @Test
+    void underALowCeilingNoStepLeadsUpOutOfScaffolding() {
+        var world = new TestWorld(0, 9, 0, 7, 0, 4).fill("minecraft:stone", 0, 9, 0, 7, 0, 4)
+                .clear(1, 8, 1, 2, 2, 2).clear(1, 8, 2, 4, 1, 1).clear(8, 8, 3, 5, 2, 2);
+        RouteGeometry.Reader cells = (x, y, z) -> x == 1 && z == 2 && (y == 1 || y == 2) ? SCAFFOLD : world.cell(x, y, z);
+        var result = new RoutePlanner(cells, new RoutePlanner.Node(1, 1, 2), new RoutePlanner.Node(3, 2, 1), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertEquals("reached", result.status());
+        assertEquals(new RoutePlanner.Node(2, 1, 2), result.route().get(1), () -> String.valueOf(result.route()));
+    }
+
+    /** Out of scaffolding onto stairs that hang upside down, a floor like any other: the two bots' corridor was laid with them. */
+    @Test
+    void outOfScaffoldingABodyGetsOntoAFloorOfStairs() {
+        var world = new TestWorld(0, 9, 0, 7, 0, 4).fill("minecraft:stone", 0, 9, 0, 7, 0, 4).clear(1, 8, 1, 2, 2, 2);
+        var stairs = Map.<String, Object>of("block", "minecraft:stone_brick_stairs", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(0, .5, 0, 1, 1, 1), List.of(0, 0, .5, 1, .5, 1)));
+        RouteGeometry.Reader cells = (x, y, z) -> x == 1 && z == 2 && (y == 1 || y == 2) ? SCAFFOLD : y == 0 ? stairs : world.cell(x, y, z);
+        var result = new RoutePlanner(cells, new RoutePlanner.Node(1, 1, 2), new RoutePlanner.Node(6, 1, 2), 0, 3, true)
+                .withPolicy(true, true, true, true, true, 1).search(2_000);
+        assertEquals("reached", result.status());
+    }
+
     /** From the bowl of a hopper a body steps onto its rim and jumps from there: a full block over the hopper is no wall (giant base, December 31). */
     @Test
     void outOfAHopperABodyGetsOntoTheBlockBeside() {
