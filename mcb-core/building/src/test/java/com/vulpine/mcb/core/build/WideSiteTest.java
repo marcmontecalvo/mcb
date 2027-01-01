@@ -1936,6 +1936,35 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
     }
 
+    /**
+     * Who climbed out of a hole he had dug left his scaffold in the cells of two comparators. Nobody took it out before the clean-up, and that does not
+     * come before the torches of the machine, which wait for the comparators (live base, January 1).
+     */
+    @Test
+    void aScaffoldInThePlaceOfAPartComesOutForIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x < 20; x++) for (int z = 0; z < 4; z++) cells.put(new Cell(x, 65, z), STONE);
+        Cell part = new Cell(16, 66, 1), block = new Cell(18, 66, 1);
+        cells.put(part, "minecraft:comparator[facing=south,mode=compare,powered=false]");
+        cells.put(part.offset(0, 0, 1), "minecraft:redstone_torch[lit=true]");
+        cells.put(block, STONE);
+        cells.forEach((c, state) -> { if (c.y() == 65) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 65, -4), Map.of(STONE, 8, "minecraft:redstone_torch", 2, "minecraft:comparator", 2));
+        b.start();
+        b.run(2);
+        for (Cell c : List.of(part, block)) {
+            b.job.crew().board.expectScaffold(c, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]", "b0", b.sim.tick());
+            w.set(c, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+        }
+        b.run(j -> "cleanup".equals(j.snapshot().get("phase")), 1_500);
+        assertTrue(w.state(part).startsWith("minecraft:comparator"), w.state(part) + " " + b.job.snapshot());
+        assertEquals(STONE, w.state(block));
+        b.run(2_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {
@@ -2090,6 +2119,34 @@ class WideSiteTest {
         b.run(8_000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(state), w.state(c), c.text()));
+        assertTrue(b.sim.body("b0").feet().y() < 70, "b0 at " + b.sim.body("b0").feet().text());
+        assertTrue(b.sim.body("b0").vitals().health() >= 20, "and climbed down");
+    }
+
+    /**
+     * From the roof one drops to a terrace, and only a column of scaffolding leads on from there. It was taken down while somebody was on his way to the
+     * terrace, where a last scaffold stood, and he sat there for good (live tower, January 1).
+     */
+    @Test
+    void theColumnDownFromWhereSomebodyIsGoingStays() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x <= 30; x++) for (int z = -4; z <= 4; z++) for (int y = 65; y <= (x <= 20 ? 88 : 85); y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        List<Cell> scaffolds = new ArrayList<>(List.of(new Cell(27, 86, 3)));
+        for (int y = 65; y <= 89; y++) scaffolds.add(new Cell(13, y, 0));
+        for (int y = 65; y <= 86; y++) scaffolds.add(new Cell(31, y, 0));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(15, 89, 0), Map.of());
+        b.add("b1", new Cell(33, 65, 0), Map.of());
+        for (Cell c : scaffolds) {
+            b.job.crew().board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", 0);
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (Cell c : scaffolds) assertEquals("minecraft:air", w.state(c), c.text());
         assertTrue(b.sim.body("b0").feet().y() < 70, "b0 at " + b.sim.body("b0").feet().text());
         assertTrue(b.sim.body("b0").vitals().health() >= 20, "and climbed down");
     }

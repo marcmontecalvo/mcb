@@ -152,13 +152,43 @@ final class LastWays {
     boolean needs(String id, Cell c) {
         List<Cell> way = wayOf.get(id);
         Body body = crew.members().get(id);
-        if (way == null || body == null) return false;
+        if (body == null) return false;
+        if (beyond(id).contains(c)) return true;
+        if (way == null) return false;
         int at = way.indexOf(body.pose().cell());
         if (at > 0) { // what is behind it on its way it needs no more
             wayOf.put(id, way.subList(at, way.size()));
             needed.put(id, standsOn(wayOf.get(id)));
         }
         return needed.get(id).contains(c);
+    }
+
+    /** What a body needs to get out by from where its walk begins and ends, or from where it has come to off the way it was last seen to have, and when that was found. */
+    private record Beyond(List<Cell> ends, long at, Set<Cell> needs) {}
+
+    private final Map<String, Beyond> beyond = new HashMap<>();
+
+    /**
+     * The scaffolds the body gets out by from where it walks to. Down to a terrace one drops, and while a bot was on his way there another took the
+     * one column down that leads on from it: three of the tower's ten bots sat on such ledges for minutes (live, January 1).
+     */
+    private Set<Cell> beyond(String id) {
+        if (!crew.wide()) return Set.of();
+        Crew.Walking walk = crew.walking(id);
+        List<Cell> ends = walk != null ? List.of(walk.from(), walk.stand()) : List.of(crew.members().get(id).pose().cell());
+        Beyond known = beyond.get(id);
+        if (known == null || !known.ends().equals(ends) || known.at() != found) {
+            List<Cell> way = wayOf.getOrDefault(id, List.of());
+            Set<Cell> needs = new HashSet<>();
+            for (Cell end : ends) {
+                if (way.contains(end)) continue; // that is known to hold
+                List<Cell> out = crew.waysOut.from(end, Map.of());
+                if (out != null) needs.addAll(standsOn(out));
+            }
+            known = new Beyond(ends, found, needs);
+            beyond.put(id, known);
+        }
+        return known.needs();
     }
 
     /** The scaffolds these cells stand on and go through, with all that holds those up. */

@@ -51,8 +51,14 @@ final class BreakRules {
                     && States.isSolid(world.state(p.offset(0, 1, 0)), board.facts())
                     && board.verdict(p.offset(0, -1, 0)) == Verdict.PLACE;
                 boolean sealed = cavities.contains(p) && anyNeighbourToPlace(board, p);
-                if (!roofed && !sealed || holdsUp(board, p)) continue;
+                // left on somebody's way where a block of the build belongs: on a wide site the clean-up is days away, and a machine waits for its part
+                boolean instead = board.wide() && !facts.airTarget(i) && !holdsOn(board, p);
+                if (!roofed && !sealed && !instead || holdsUp(board, p)) continue;
                 footholds.add(p);
+                if (!roofed && !sealed) {
+                    blockers.add(p.offset(0, 1, 0)); // closed in it would stay there
+                    continue;
+                }
                 blockers.add(p.offset(0, -1, 0));
                 if (cavities.contains(p)) for (int[] v : NEIGHBOURS) blockers.add(p.offset(v[0], v[1], v[2]));
             }
@@ -86,6 +92,12 @@ final class BreakRules {
             out.add(new BreakCell(p, keys[k] >> 62 != 0, footholds.contains(p)));
         }
         return new Breaks(out, blockers);
+    }
+
+    /** Something beside it or under it is still to go in, and may be to be put against it: a rod under its lantern. */
+    private static boolean holdsOn(BuildBoard board, Cell p) {
+        for (int[] v : NEIGHBOURS) if (v[1] <= 0 && board.verdict(p.offset(v[0], v[1], v[2])) == Verdict.PLACE) return true;
+        return false;
     }
 
     /** A block that stands up (a lamp, a log) is still to go in on top of this scaffolding, or under this block: it hangs on nothing else. */
