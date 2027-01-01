@@ -204,6 +204,7 @@ final class CarriedInBench {
             String[] ask = System.getProperty("bench.ask", "").split(",");
             if (ask.length == 2 && Long.parseLong(ask[0]) == t) asked(b, b.sim.body(ask[1]));
             if (t == 2) walks(b);
+            if (t == 2 && Boolean.getBoolean("bench.houses")) houses(b);
             if (t == 1 && System.getProperty("bench.look") != null) {
                 for (String at : System.getProperty("bench.look").split(";")) looked(b, at);
             }
@@ -304,6 +305,31 @@ final class CarriedInBench {
             System.out.println("WALKS " + one + " " + crew.siteWalks.walk(from, c) + " stands " + crew.reach().world().standable(c) + " out " + (out == null ? null : out.size() + " by "
                 + out.stream().filter(x -> crew.board.scaffolds().containsKey(x) || crew.board.scaffolds().containsKey(x.offset(0, -1, 0))).map(Cell::text).limit(12).toList() + " to " + out.getLast().text())
                 + " state " + crew.board.world().state(c));
+        }
+    }
+
+    /** {@code -Dbench.houses=true}: what hangs together of the places without a way out, from the lowest cell on, with the work and the bodies in it. */
+    private static void houses(SimBuild b) {
+        Crew crew = b.job.crew();
+        for (var body : b.sim.bodies()) crew.waysOut.from(body.feet(), Map.of());
+        for (BuildTask t : crew.work(b.sim.tick()).pool().tasks()) for (int dy = 0; dy >= -2; dy--) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            Cell c = t.cell().offset(dx, dy, dz);
+            if (crew.reach().world().standable(c)) crew.waysOut.from(c, Map.of());
+        }
+        java.util.Set<Cell> shut = java.util.Set.copyOf(crew.waysOut.pockets()), left = new java.util.HashSet<>(shut);
+        System.out.println("HOUSES " + shut.size());
+        for (Cell c : shut.stream().sorted(java.util.Comparator.comparingInt(Cell::y).thenComparing(java.util.Comparator.naturalOrder())).toList()) {
+            if (!left.contains(c)) continue;
+            java.util.Set<Cell> seen = new java.util.HashSet<>();
+            crew.reach().beyond(List.of(c), Map.of(), java.util.Set.of(), 400_000, x -> {
+                seen.add(x);
+                return false;
+            });
+            left.removeAll(seen);
+            if (seen.size() < 200) continue;
+            long work = crew.work(b.sim.tick()).pool().tasks().stream().filter(t -> java.util.stream.StreamSupport.stream(new Box(t.cell().offset(-3, -3, -3), t.cell().offset(3, 3, 3)).spliterator(), false).anyMatch(seen::contains)).count();
+            System.out.println("HOUSE from " + c.text() + " cells " + seen.size() + " y " + seen.stream().mapToInt(Cell::y).min().getAsInt() + ".." + seen.stream().mapToInt(Cell::y).max().getAsInt()
+                + " work " + work + " bodies " + b.sim.bodies().stream().filter(x -> seen.contains(x.feet())).map(x -> x.id()).toList());
         }
     }
 

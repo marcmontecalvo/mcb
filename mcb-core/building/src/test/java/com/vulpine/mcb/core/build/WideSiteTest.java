@@ -519,6 +519,47 @@ class WideSiteTest {
         assertTrue(w.state(glass).startsWith("minecraft:white_stained_glass"), b.sim.tick() + " " + b.job.snapshot());
     }
 
+    /**
+     * No stairs are drawn in a tower, and its last column had come down: six bots were upstairs and four on the ground, and nobody got to what was left up there
+     * (live, January 1). Who is on the ground puts one up, to where the work is and not to the first ledge over his head, and it stays as long as there is some.
+     */
+    @Test
+    void whoIsOnTheGroundPutsAColumnUpToTheFloorsWithoutAWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 30; x++) for (int z = 0; z < 30; z++) {
+            cells.put(new Cell(x, 65, z), OBSIDIAN);
+            cells.put(new Cell(x, 104, z), OBSIDIAN);
+            cells.put(new Cell(x, 110, z), OBSIDIAN);
+            if (x == 0 || x == 29 || z == 0 || z == 29) for (int y = 66; y < 110; y++) cells.put(new Cell(x, y, z), OBSIDIAN);
+        }
+        for (int y = 105; y < 108; y++) for (int z = 14; z < 16; z++) cells.remove(new Cell(0, y, z)); // the one door, high over the ground
+        for (int z = 3; z < 7; z++) cells.put(new Cell(-1, 90, z), OBSIDIAN); // a ledge under it that leads nowhere
+        cells.forEach(w::set);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        Cell left = new Cell(15, 105, 15);
+        w.set(left, ReachWork.SCAFFOLD);
+        crew.board.restoreScaffold(left, ReachWork.SCAFFOLD, "b0");
+        b.add("b0", new Cell(-8, 65, 2), Map.of("minecraft:scaffolding", 64));
+        b.start();
+        b.run(5);
+        crew.waysOut.from(new Cell(-1, 91, 4), Map.of()); // the crew knows the ledge, too
+        assertTrue(crew.entrance.plan(b.sim.body("b0"), b.sim.tick() + 300), String.valueOf(b.job.snapshot()));
+        Cell exit = crew.scaffolding.entrance();
+        assertTrue(exit.y() == 105 && exit.x() == 0, exit.text());
+        assertTrue(crew.scaffolding.ofEntrance(new Cell(-1, 65, exit.z())) && crew.scaffolding.ofEntrance(new Cell(-1, 104, exit.z())), "from the ground to the sill");
+        assertFalse(crew.entrance.plan(b.sim.body("b0"), b.sim.tick() + 1_000), "one is enough");
+        crew.entrance.look(b.sim.tick() + 1_000);
+        assertFalse(crew.entrance.over(), "there is work up there");
+        b.run(j -> !crew.board.scaffolds().containsKey(left), 4_000);
+        assertEquals("minecraft:air", w.state(left), String.valueOf(b.job.snapshot()));
+        b.run(j -> j.status() != JobStatus.RUNNING, 4_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(65, b.sim.body("b0").feet().y(), "and he is down again");
+        assertEquals(Map.of(), crew.board.scaffolds());
+    }
+
     /** However far off he is: eight bots were on the upper floors of the tower when the last column to the ground came down (live, January 1). */
     @Test
     void theLastColumnDownStaysWhileSomebodyIsUpThere() {

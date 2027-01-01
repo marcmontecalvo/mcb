@@ -128,6 +128,7 @@ final class Crew {
     final SiteWalks siteWalks;
     final LostBags lostBags = new LostBags(this);
     final Lifts lifts;
+    final Entrance entrance;
     final Haul haul;
     final DigIns digIns;
     final Trails trails = new Trails();
@@ -294,6 +295,7 @@ final class Crew {
         this.board = board;
         this.siteWalks = new SiteWalks(this);
         this.lifts = new Lifts(this);
+        this.entrance = new Entrance(this);
         this.haul = new Haul(this);
         this.digIns = new DigIns(this);
         this.parts = new Parts(board.template());
