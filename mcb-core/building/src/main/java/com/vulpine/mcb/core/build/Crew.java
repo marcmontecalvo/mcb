@@ -685,6 +685,7 @@ final class Crew {
     /** A new tick of the job: what the crew's containers are is read again on the next ask, and only then. */
     void newTick() {
         boxesStale = true;
+        ledger().newTick();
     }
 
     /**

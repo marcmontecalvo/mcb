@@ -49,6 +49,9 @@ final class LiveBody implements Body {
     private Cell workCell;
     private Pose lastPose = new Pose(0, 0, 0, 0, 0, false);
     private Vitals lastVitals = Vitals.FULL;
+    /** What the bag held when it was last described, the off hand last, and the description. */
+    private final ItemStack[] bagStacks = new ItemStack[MAIN_SLOTS + 1];
+    private Inventory bag;
 
     LiveBody(BodyRuntime runtime, Walks walks) {
         this.runtime = runtime;
@@ -143,7 +146,14 @@ final class LiveBody implements Body {
 
     @Override
     public Inventory inventory() {
-        return inventory(runtime.player());
+        ServerPlayer p = runtime.player();
+        if (p == null) return Inventory.empty(0);
+        // asked for dozens of times a tick: described again only when a stack is another than it was
+        boolean same = bag != null;
+        for (int i = 0; i <= MAIN_SLOTS && same; i++) same = ItemStack.matches(bagStacks[i], i < MAIN_SLOTS ? p.getInventory().getItem(i) : p.getOffhandItem());
+        if (same) return bag;
+        for (int i = 0; i <= MAIN_SLOTS; i++) bagStacks[i] = (i < MAIN_SLOTS ? p.getInventory().getItem(i) : p.getOffhandItem()).copy();
+        return bag = inventory(p);
     }
 
     /** The main 36 slots, and apart from them what the off hand holds; no player is an empty inventory with no room. */

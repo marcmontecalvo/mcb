@@ -510,7 +510,7 @@ final class ScaffoldPlans {
             }
             if (next == null) {
                 if (p.kind() == Kind.LIFT) {
-                    crew.siteWalks.renew(); // whoever put it up goes up it at once
+                    crew.siteWalks.soon(); // whoever put it up goes up it at once
                 } else {
                     finished(p.target(), p.cells());
                     crew.deferrals.release(p.target());
