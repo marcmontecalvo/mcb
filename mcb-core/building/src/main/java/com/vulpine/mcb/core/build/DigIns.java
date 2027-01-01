@@ -274,7 +274,7 @@ final class DigIns {
     }
 
     /** A body is in there as in the open: what it wants to do from the middle of its own scaffolding it does once that is out ({@link Worker}). */
-    private boolean climbed(Cell c) {
+    boolean climbed(Cell c) {
         String in = crew.board.world().state(c);
         return in != null && CLIMBED.contains(States.parse(in).name());
     }

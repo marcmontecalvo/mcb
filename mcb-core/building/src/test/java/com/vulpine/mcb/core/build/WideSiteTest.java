@@ -1006,6 +1006,9 @@ class WideSiteTest {
         b.job.crew().board.expectScaffold(scaffold, ReachWork.SCAFFOLD, "b0", 0);
         w.set(scaffold, ReachWork.SCAFFOLD);
         b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING || "minecraft:air".equals(w.state(scaffold)), 16_000);
+        b.run(120); // it goes back out by the way it came, and the wall is closed from the inside outwards
+        cells.forEach((c, state) -> { if (state.equals(STONE)) assertEquals(state, w.state(c), c.text() + " " + b.sim.tick()); });
         b.run(j -> j.status() != JobStatus.RUNNING, 16_000);
         assertEquals("minecraft:air", w.state(scaffold), String.valueOf(b.job.snapshot()));
         cells.forEach((c, state) -> { if (state.equals(STONE)) assertEquals(state, w.state(c), c.text() + " " + b.sim.tick() + " " + b.job.snapshot()); });

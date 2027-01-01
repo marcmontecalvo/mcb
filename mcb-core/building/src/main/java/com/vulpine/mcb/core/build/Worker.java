@@ -1090,6 +1090,13 @@ final class Worker implements Route {
             // there is work left for it (a job does not end with a body in a pocket it can leave)
             ShutIn.Step step = shutIn.stuck(marooned, move, tick);
             if (step != null) return follow(step, assignment, feet, generation, hitAvoids, tick, again);
+            if (move instanceof Scout.Idle) {
+                for (Cell mouth : crew.breakOuts.mouth(id, feet)) {
+                    if (toStand(mouth, tick) != WorkerStats.Use.WALK) continue; // a teammate stands there
+                    crew.breakOuts.sent(id, feet);
+                    return WorkerStats.Use.WALK;
+                }
+            }
         }
         switch (move) {
             case Scout.Walk w -> {
@@ -1375,7 +1382,11 @@ final class Worker implements Route {
     /** To where its way in begins it goes as to any stand, by the way the crew knows: from the other end of a site no search of its own gets there. */
     private WorkerStats.Use toItsWayIn(BreakOuts.Hold in, long tick) {
         broughtTo = in;
-        Cell feet = body.pose().cell(), from = in.in.getFirst();
+        return toStand(in.in.getFirst(), tick);
+    }
+
+    private WorkerStats.Use toStand(Cell from, long tick) {
+        Cell feet = body.pose().cell();
         return walk(new Scout.Walk(Zones.zoneOf(crew.board.template(), from), new WorkReach.Spot(from, Math.sqrt(feet.distanceSquared(from)), List.of()), List.of()), tick);
     }
 

@@ -460,6 +460,17 @@ class ReachCheckPlaceTest {
         assertTrue(made.click().source().z() != 0, made.click().toString());
     }
 
+    /** A wire round a fence post: its corners touch nothing but the wire beside them, and string is clicked onto string (live base, January 1). */
+    @Test
+    void aWireGoesOnFromAWire() {
+        String wire = "minecraft:tripwire[attached=false,disarmed=false,east=true,north=false,powered=false,south=false,west=true]";
+        Cell corner = new Cell(1, 65, 1);
+        assertEquals("no_support_face", place(flat(), corner, wire).reason());
+        var made = place(flat().set(new Cell(1, 65, 2), wire), corner, wire);
+        assertTrue(made.ok(), made.reason());
+        assertEquals(new Cell(1, 65, 2), made.click().source());
+    }
+
     @Test
     void ignoredPropertiesDoNotMatter() {
         assertTrue(place(flat(), AHEAD, "minecraft:oak_fence[east=true,north=true,south=true,waterlogged=true,west=true]").ok());

@@ -66,7 +66,7 @@ final class PlantShapes {
             case "attached_melon_stem", "attached_pumpkin_stem" -> Shape.ghost(px(6, 0, 6, 10, 10, 10));
             case "sweet_berry_bush" -> Shape.ghost(age(s, 3) == 0 ? px(3, 0, 3, 13, 8, 13) : px(1, 0, 1, 15, 16, 15));
             case "cobweb", "powder_snow" -> Shape.ghost(Box3.FULL);
-            case "tripwire" -> Shape.ghost(px(0, 1, 0, 16, 2.5, 16));
+            case "tripwire" -> Shape.ghost("true".equals(s.property("attached")) ? px(0, 1, 0, 16, 2.5, 16) : px(0, 0, 0, 16, 8, 16));
             case "redstone_wire" -> Shape.ghost(px(0, 0, 0, 16, 1, 16));
             case "leaf_litter" -> Shape.ghost(px(0, 0, 0, 16, 1, 16));
             default -> null;

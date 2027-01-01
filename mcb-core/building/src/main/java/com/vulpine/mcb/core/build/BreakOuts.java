@@ -28,6 +28,8 @@ final class BreakOuts {
         /** A cell outside that the way comes to. */
         final Cell exit;
         private boolean out;
+        /** Who has been sent back out of it. */
+        private final Set<String> sent = new HashSet<>();
         /** The feet cells of a way in ({@link WayIn}), from outside to where it ends; null for a way out. */
         final List<Cell> in;
         /** Its breaker is no longer of the crew. */
@@ -70,12 +72,54 @@ final class BreakOuts {
     Set<Cell> held() {
         Set<Cell> out = new HashSet<>();
         for (Hold h : holds.values()) out.addAll(h.blocks);
+        for (Closing way : closing) out.addAll(way.waiting(crew));
         return out;
     }
 
     boolean holds(Cell c) {
-        return holds.values().stream().anyMatch(h -> h.blocks.contains(c));
+        return holds.values().stream().anyMatch(h -> h.blocks.contains(c)) || closing.stream().anyMatch(way -> way.waiting(crew).contains(c));
     }
+
+    /**
+     * A way in that leads through more than one layer is closed from the inside outwards: a teammate who came by put the outer block back first, and the inner
+     * one was dug in for again and again. {@code depth}: how far in along the way each block lay.
+     */
+    private record Closing(Map<Cell, Integer> depth, long until) {
+        static Closing of(Hold h, long until) {
+            Map<Cell, Integer> depth = new HashMap<>();
+            for (Cell c : h.blocks) {
+                int in = 0;
+                while (in < h.in.size() - 1 && !over(h.in.get(in), c)) in++;
+                depth.put(c, in);
+            }
+            return new Closing(depth, until);
+        }
+
+        private static boolean over(Cell feet, Cell c) {
+            return feet.x() == c.x() && feet.z() == c.z() && c.y() >= feet.y() && c.y() <= feet.y() + 2;
+        }
+
+        private boolean missing(Crew crew, Cell c) {
+            return crew.board.verdict(c) == Verdict.PLACE;
+        }
+
+        /** Those with one further in still to come. */
+        Set<Cell> waiting(Crew crew) {
+            int inmost = depth.entrySet().stream().filter(e -> missing(crew, e.getKey())).mapToInt(Map.Entry::getValue).max().orElse(0);
+            Set<Cell> out = new HashSet<>();
+            depth.forEach((c, in) -> { if (in < inmost && missing(crew, c)) out.add(c); });
+            return out;
+        }
+
+        /** All are back, or one is not got at any more: then they go in as they can. */
+        boolean over(Crew crew, long tick) {
+            return tick >= until || depth.keySet().stream().noneMatch(c -> missing(crew, c)) || depth.keySet().stream().anyMatch(c -> missing(crew, c) && crew.deferrals.deferred(c, tick));
+        }
+    }
+
+    private final List<Closing> closing = new ArrayList<>();
+    /** So long the outer blocks of a way wait for the inner ones. */
+    private static final int CLOSES = 600;
 
     boolean live() {
         return !holds.isEmpty();
@@ -133,6 +177,42 @@ final class BreakOuts {
         return h != null && h.in != null && h.out && (h.exit.equals(feet) || h.inside.contains(feet));
     }
 
+    /**
+     * The body has nothing left to do where a way in leads, its own or one it followed a teammate by, and has not been sent out again yet: the mouth of the way
+     * and the cells beside that, where somebody stands already, to one of which it goes now. It stood in there, the blocks went back to the plan, and the crew walked from stand to stand for them, where none might place one with
+     * somebody behind it.
+     */
+    List<Cell> mouth(String body, Cell feet) {
+        for (Hold h : holds.values()) {
+            if (h.in == null || !h.out || feet.equals(h.in.getFirst()) || !(h.breaker.equals(body) ? within(h) : h.inside.contains(feet))) continue;
+            if (h.sent.contains(body)) continue;
+            Cell first = h.in.getFirst();
+            List<Cell> out = new ArrayList<>(List.of(first));
+            for (int[] d : Openings.FACES) {
+                Cell beside = first.offset(d[0], 0, d[2]);
+                if (d[1] == 0 && !h.inside.contains(beside) && crew.reach().world().standable(beside)) out.add(beside);
+            }
+            return out;
+        }
+        return List.of();
+    }
+
+    /** It is on its way back out. */
+    void sent(String body, Cell feet) {
+        for (Hold h : holds.values()) if (h.in != null && (h.breaker.equals(body) || h.inside.contains(feet))) h.sent.add(body);
+    }
+
+    /** So far from its way in a body is that left by another. */
+    private static final int ELSEWHERE = 8;
+
+    /** Who came in by the way is in the room it leads to, or still on it. */
+    private boolean within(Hold h) {
+        Body b = crew.members().get(h.breaker);
+        if (h.in == null || b == null) return false;
+        Cell at = b.pose().cell();
+        return !at.equals(h.in.getFirst()) && h.in.stream().anyMatch(c -> c.distanceSquared(at) <= ELSEWHERE * ELSEWHERE);
+    }
+
     /** The block came out for a way in, or goes back after it: that changes nothing for what was not got at. */
     boolean opened(Cell c) {
         return opened.contains(c);
@@ -156,6 +236,7 @@ final class BreakOuts {
     void changed(Cell c, String was, String now) {
         String first = since.putIfAbsent(c, was);
         if (Objects.equals(first == null ? was : first, now)) since.remove(c);
+        if (closing.stream().anyMatch(way -> way.depth().containsKey(c))) version++;
     }
 
     /** The ground is other than it was when {@link #retry} was last asked. */
@@ -223,14 +304,16 @@ final class BreakOuts {
 
     /** Ends the break-outs whose body is out with nobody behind it, and those a block would not come out of. */
     void review(long tick) {
+        if (closing.removeIf(way -> way.over(crew, tick))) version++;
         if (holds.isEmpty()) return;
         for (Hold h : List.copyOf(holds.values())) if (h.left && !h.out) handOver(h, tick);
         for (Hold h : new ArrayList<>(holds.values())) {
             Body b = crew.members().get(h.breaker);
             if (!h.out && b != null && b.pose().onGround() && (h.in == null ? !h.inside.contains(b.pose().cell()) : b.pose().cell().equals(h.exit))) h.out = true;
             if (h.out) {
-                if (crew.members().values().stream().noneMatch(m -> h.inside.contains(m.pose().cell()))) {
+                if (!within(h) && crew.members().values().stream().noneMatch(m -> h.inside.contains(m.pose().cell()))) {
                     holds.remove(h.breaker);
+                    if (h.in != null) closing.add(Closing.of(h, tick + CLOSES));
                     version++;
                 }
             } else if (h.blocks.stream().anyMatch(c -> crew.board.verdict(c) == Verdict.OK && crew.deferrals.deferred(c, tick))) {
