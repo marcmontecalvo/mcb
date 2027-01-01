@@ -99,3 +99,12 @@ went from 47.67 GB to 1.34 GB: 30 databases, 161,993 payloads stubbed. Separatel
 
 What remains is mostly the newest navigation runs (one ~6 GB `events.jsonl`), and the
 natural and companion runs that the docs cite.
+
+## Cleanup of 2027-01-01
+
+Only the fastest finished run of each kind keeps its raw logs; they are listed in
+[BEST_RUNS.md](BEST_RUNS.md), which also protects them from the prune. Every other build, gather and
+test run on Caine up to December 30, 2026 lost its event logs, maps and intermediate checkpoints,
+the runs cited in other documents included. Their digests, summaries and final checkpoints stay.
+Left alone: logs of fights, arena matches and companion sessions, which are not timed, and the
+unfinished survival tower.
