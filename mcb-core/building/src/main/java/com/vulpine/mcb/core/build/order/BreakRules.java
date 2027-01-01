@@ -103,7 +103,7 @@ final class BreakRules {
     /** A block that stands up (a lamp, a log) is still to go in on top of this scaffolding, or under this block: it hangs on nothing else. */
     private static boolean holdsUp(BuildBoard board, Cell p) {
         Cell under = p.offset(0, -1, 0);
-        if (!States.isScaffolding(board.world().state(p)) && board.verdict(under) == Verdict.PLACE
+        if ((board.wide() || !States.isScaffolding(board.world().state(p))) && board.verdict(under) == Verdict.PLACE
             && "y".equals(BlockState.property(board.target(board.index(under)), "axis"))) return true;
         Cell c = p.offset(0, 1, 0);
         while (States.isScaffolding(board.world().state(c))) c = c.offset(0, 1, 0);

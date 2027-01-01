@@ -255,12 +255,16 @@ class Build:
     def back(self) -> dict:
         """The server is up again: the same bots log in, and the build goes on with all of them."""
         for bot in self.bots:
-            bot.drop()
-            try:
-                bot.enter(first=False)
-            except TimeoutError:  # it was falling as the server went down, and died
+            for left in range(3, -1, -1):
                 bot.drop()
-                bot.enter(first=False)
+                try:
+                    # where it stood it may fall to its death each time: then it starts from the ground
+                    bot.enter(first=left < 2)
+                    break
+                # it was falling as the server went down, and died; or the server is busy
+                except TimeoutError:
+                    if not left:
+                        raise
 
         came = [0, time.monotonic()]
 

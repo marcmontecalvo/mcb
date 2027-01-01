@@ -52,6 +52,17 @@ class ReachCheckPlaceTest {
         assertEquals(List.of(east), holders(w.set(east, "minecraft:stone"), at, hopper));
     }
 
+    /** A light that stands up, in a ceiling with a gap over it: a scaffold held out in that gap has an underside to put it against (live tower, January 1). */
+    @Test
+    void aLightStandsUpUnderAScaffold() {
+        Cell at = new Cell(4, 68, 4), over = at.offset(0, 1, 0);
+        var w = flat().set(over, "minecraft:scaffolding[bottom=true,distance=2,waterlogged=false]");
+        for (int x = 3; x <= 5; x++) for (int z = 3; z <= 5; z++) if (x != 4 || z != 4) w.set(new Cell(x, 68, z), "minecraft:ochre_froglight[axis=y]");
+        String light = "minecraft:ochre_froglight[axis=y]";
+        assertEquals(List.of(over), holders(w, at, light));
+        assertTrue(place(w, new Vec(4.5, 65.62, 4.5), at, light).ok());
+    }
+
     /** Two lamps tip to tip in a stairwell, 69 pairs on the tower: the second has no block behind it, but on the tip of a rod the game turns it round. */
     @Test
     void anEndRodGoesOntoTheTipOfAnother() {
