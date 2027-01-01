@@ -540,6 +540,24 @@ class WideSiteTest {
         assertNull(reach.check(hanging, cut), "the other column stands by itself now");
     }
 
+    /** For six items nobody had the crew opened all 400 boxes of the base again every two minutes (live, January 1): whoever fills one tells it. */
+    @Test
+    void readBoxesStayReadOnAWideSite() {
+        for (boolean wide : new boolean[] {true, false}) {
+            SimWorld w = field(90);
+            Map<Cell, String> cells = wide ? ends() : new LinkedHashMap<>(Map.of(new Cell(0, 65, 8), STONE));
+            Cell box = new Cell(-6, 65, -6);
+            w.putContainer(box, "minecraft:chest", Map.of(STONE, 64));
+            SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+            Crew crew = b.job.crew();
+            assertEquals(wide, crew.wide());
+            crew.ledger().stock().observe(box, Map.of(STONE, 64), 100, "b0");
+            crew.supplies.old(100);
+            assertEquals(wide ? List.of() : List.of(box), crew.supplies.old(100 + Supplies.MAX_LOOK_AGAIN));
+            assertEquals(List.of(box), crew.supplies.old(100 + Supplies.WIDE_LOOK_AGAIN));
+        }
+    }
+
     /** Live base, January 1: towers stood on the lids of two supply boxes, and no box opens with something on it. */
     @Test
     void aTowerOnTheLidOfABoxMayGoAndNoneIsPutThere() {
