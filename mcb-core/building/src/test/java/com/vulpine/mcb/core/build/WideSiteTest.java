@@ -421,7 +421,7 @@ class WideSiteTest {
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
         b.add("b0", beside, Map.of());
         b.start();
-        b.run(5); // past the ground
+        b.job.crew().phase(Phase.STRUCTURE);
         WayOut ways = new WayOut(b.job.crew());
         BuildTask put = new BuildTask(BuildTask.Kind.PLACE, lid, STONE, null, Map.of(STONE, 1), null, false, 0, true, false, false, false);
         assertTrue(ways.keeps(beside, put, 20));
