@@ -35,7 +35,7 @@ public final class Puppet {
             }
             case "breakBlock" -> w.set((Cell) call.args().get(0), BlockState.AIR);
             case "goTo" -> {
-                Cell to = ((Goal.StandOn) call.args().get(0)).cells().first();
+                Cell to = call.args().get(0) instanceof Goal.Near leg ? leg.centre() : ((Goal.StandOn) call.args().get(0)).cells().first();
                 b.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
             }
             default -> { }

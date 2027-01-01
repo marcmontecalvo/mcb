@@ -1788,6 +1788,50 @@ class WideSiteTest {
         assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), "in the meantime");
     }
 
+    /**
+     * More blocks were left than there were bots, so that none took down scaffolds; but they were in the hands of a few or had no stand, and the
+     * others stood by: of the tower's last 5,000 scaffolds none came down in half an hour (live, January 1).
+     */
+    @Test
+    void whoGetsToNoneOfTheLastBlocksTakesOutWhatIsInNobodysWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        List<Cell> left = new ArrayList<>(), blocks = new ArrayList<>();
+        for (int x = -15; x <= -13; x++) for (int z = -1; z <= 1; z++) left.add(new Cell(x, 65, z));
+        left.forEach(c -> cells.put(c, "minecraft:air"));
+        for (int i = 0; i < 6; i++) blocks.add(new Cell(i % 2 == 0 ? 40 : -40, 65, 50 - 20 * i));
+        blocks.forEach(c -> cells.put(c, STONE));
+        w.set(new Cell(-45, 65, 0), STONE);
+        w.set(new Cell(45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 55), Map.of(STONE, 8));
+        b.add("b1", new Cell(0, 65, 0), Map.of()); // the other one has all there is
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        left.forEach(c -> w.set(c, "minecraft:dirt"));
+        b.run(j -> blocks.stream().filter(c -> STONE.equals(w.state(c))).count() >= 4, 4000);
+        assertTrue(blocks.stream().anyMatch(c -> !STONE.equals(w.state(c))), "there is still to build");
+        assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), String.valueOf(b.job.snapshot()));
+    }
+
+    /** At the end of every leg of a far walk a body came to rest in the middle of a cell, thirteen ticks of sixty (the live base in the simulator, January 1). */
+    @Test
+    void theEndOfALegIsPassedWithoutAStop() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(45, 65, 0);
+        w.set(new Cell(-45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 3), Map.of(STONE, 4));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        long from = b.sim.tick();
+        b.run(j -> STONE.equals(w.state(block)), 2000);
+        long took = b.sim.tick() - from;
+        assertEquals(STONE, w.state(block), String.valueOf(b.job.snapshot()));
+        assertTrue(took < 350, "82 steps in " + took + " ticks");
+    }
+
     /** With no storey left with much to do 850 details and panes under the tower's roof still waited for its last blocks (live, December 31). */
     @Test
     void underAFinishedRoofNothingWaits() {

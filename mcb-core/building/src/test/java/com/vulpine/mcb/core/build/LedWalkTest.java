@@ -52,7 +52,7 @@ class LedWalkTest {
 
         assertTrue(gaveUp, a.calls() + " " + job.snapshot());
         assertEquals(0, a.calls().stream().filter(c -> c.handle().reason().equals("busy")).count(), "asked while it walked: " + a.calls());
-        List<Cell> ends = a.calls().stream().filter(c -> c.op().equals("goTo")).map(c -> ((Goal.StandOn) c.args().getFirst()).cells().first()).toList();
+        List<Cell> ends = a.calls().stream().filter(c -> c.op().equals("goTo")).map(c -> c.args().getFirst() instanceof Goal.Near leg ? leg.centre() : ((Goal.StandOn) c.args().getFirst()).cells().first()).toList();
         assertTrue(ends.size() > 4 && ends.stream().anyMatch(c -> c.x() > 28), "by the steps: " + ends);
         for (int x = 0; x < 3; x++) assertEquals(BuildJobTest.PLANKS, world.state(new Cell(x, 72, 0)));
     }

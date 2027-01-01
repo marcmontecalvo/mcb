@@ -1295,9 +1295,14 @@ final class Worker implements Route {
         WalkRules rules = crew.walkRules(tick);
         if (Pillars.climbed(crew, id, walk.spot().stand()) != null) rules = Pillars.rules(crew, body.inventory(), rules);
         if (toMeeting) rules = rules.withReserved(body.inventory().counts());
-        action = body.goTo(Goal.standOn(to), rules.withPurpose(WalkPurpose.BUILD));
+        // the end of a leg is passed, not stood on: a stand is centred on, and that took a fifth of a far walk
+        Goal goal = to.equals(walk.spot().stand()) ? Goal.standOn(to) : Goal.near(to, PASSING, 1);
+        action = body.goTo(goal, rules.withPurpose(WalkPurpose.BUILD));
         if (action.status().terminal()) settle(tick);
     }
+
+    /** So near to the end of a leg the next one begins. */
+    private static final double PASSING = 1.5;
 
     private boolean led(Cell feet, Cell stand) {
         List<Cell> known = crew.wide() ? crew.siteWalks.way(feet, stand) : null;
