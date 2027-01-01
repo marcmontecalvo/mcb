@@ -671,13 +671,14 @@ public final class BuildJob implements Job {
             idleTicks = 0;
             return;
         }
-        crew.orderLatches(idleTicks, tick);
+        // a crew that tries the same few cells again and again is not idle, and gets nowhere all the same
+        crew.orderLatches(crew.wide() && lastOnes != null ? Math.max(idleTicks, tick - gotOnAt - NOWHERE_FOR) : idleTicks, tick);
         Plan plan = crew.work(tick).plan();
         boolean open = plan.placeList().farStructure() > 0 || plan.places().stream().anyMatch(c -> c.structure() && !crew.held(c.cell()));
         boolean untilStructure = BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until());
         // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
         // go up for one does. A job that ends with the structure has no details to go on with.
-        boolean structureLeft = open && (untilStructure
+        boolean structureLeft = open && !structurePassed && (untilStructure
             || StructureLeft.any(plan, crew.deferrals, tick, crew.held(), crew::stuck) || crew.structureTowerToCome(tick));
         // such a job stays in its structure while a body is still on its way out of it, or a batch it cooked is ready
         // to collect (what still cooks is the next phase's to collect: handOver)
@@ -697,6 +698,12 @@ public final class BuildJob implements Job {
         if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
+        }
+        if (now == Phase.STRUCTURE && standsStill(plan, now, tick) && plan.places().stream().anyMatch(c -> !c.structure() || machineWaits(c))) {
+            ctx.hub().emit(id, "job_details_first", Map.of("left", plan.places().size(), "tick", tick));
+            structurePassed = true;
+            gotOnAt = tick;
+            return;
         }
         if (standsStill(plan, now, tick)) {
             ctx.hub().emit(id, "job_clean_up_first", Map.of("left", plan.places().stream().limit(40).map(c -> c.cell().text()).toList(), "tick", tick));
@@ -776,6 +783,7 @@ public final class BuildJob implements Job {
         if (done <= gaveUpAt || plan.places().stream().noneMatch(c -> c.status() == PlaceStatus.READY)) return false;
         gaveUpAt = done;
         abandoned = false;
+        structurePassed = false;
         gatherFailed = null;
         gatherFailures = 0;
         crew.abandoned(false);
@@ -783,6 +791,19 @@ public final class BuildJob implements Job {
         idleTicks = 0;
         return true;
     }
+
+    /**
+     * The structure stood still over cells nobody gets to: the details have their turn before anything comes down. The base went on to its clean-up with 370
+     * blocks of glass, hanging parts and what sets its machines off still to go in, and none of those had ever been tried (live, January 1).
+     */
+    private boolean structurePassed;
+
+    private static boolean machineWaits(PlaceCell c) {
+        return c.status() == PlaceStatus.GLAZING_HELD;
+    }
+
+    /** After so long without getting on, what the machines hold back goes in as when nobody has had anything to do. */
+    private static final int NOWHERE_FOR = 1_000;
 
     /** So long a wide site waits for its last blocks with nothing more of it getting done. */
     private static final int STANDSTILL = 4_000;

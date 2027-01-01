@@ -494,6 +494,59 @@ class WideSiteTest {
     }
 
     /**
+     * The base's structure stood still over two cells with shut-in bots in them, and after that its clean-up began: the details, 370 blocks of glass and
+     * what hangs, had never had their turn (live, January 1).
+     */
+    @Test
+    void afterAStandstillOfTheStructureTheDetailsHaveTheirTurn() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell taken = new Cell(0, 66, 0);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = 65; y <= 68; y++) if (x != 0 || z != 0 || y == 65) cells.put(new Cell(x, y, z), OBSIDIAN);
+        for (int x = 2; x < 6; x++) for (int y = 65; y < 74 - x; y++) cells.put(new Cell(x, y, 0), STONE); // steps up to the rim
+        cells.forEach(w::set);
+        cells.put(taken, STONE); // somebody stands there, and nothing lets him out
+        Cell glass = new Cell(5, 69, 0), scaffold = new Cell(20, 65, 20);
+        cells.put(glass, "minecraft:white_stained_glass");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-8, 65, 2), Map.of(STONE, 8, "minecraft:white_stained_glass", 1));
+        b.add("b1", taken, Map.of());
+        b.job.crew().board.restoreScaffold(scaffold, ReachWork.SCAFFOLD, "b0");
+        b.job.crew().board.expectScaffold(scaffold, ReachWork.SCAFFOLD, "b0", 0);
+        w.set(scaffold, ReachWork.SCAFFOLD);
+        b.start();
+        b.run(j -> w.state(glass).startsWith("minecraft:white_stained_glass") || j.status() != JobStatus.RUNNING, 6_000);
+        assertTrue(w.state(glass).startsWith("minecraft:white_stained_glass"), b.sim.tick() + " " + b.job.snapshot());
+    }
+
+    /** However far off he is: eight bots were on the upper floors of the tower when the last column to the ground came down (live, January 1). */
+    @Test
+    void theLastColumnDownStaysWhileSomebodyIsUpThere() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++) for (int y = 75; y <= 76; y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        for (int x : new int[] {10, 60}) for (int y = 65; y <= 76; y++) {
+            w.set(new Cell(x, y, -1), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(x, y, -1), ReachWork.SCAFFOLD, "b0");
+        }
+        b.add("b0", new Cell(-5, 65, 0), Map.of());
+        b.start();
+        crew.phase(Phase.CLEANUP);
+        b.sim.hub().join(BuildRig.JOB, b.add("b1", new Cell(70, 77, 70), Map.of()));
+        WayOut ways = new WayOut(crew);
+        Cell feet = new Cell(-5, 65, 0);
+        BuildTask one = Openings.breaking(new Cell(10, 65, -1)), other = Openings.breaking(new Cell(60, 65, -1));
+        assertTrue(ways.keeps(feet, one, 20), "there is another");
+        for (int y = 65; y <= 76; y++) w.set(new Cell(10, y, -1), "minecraft:air");
+        assertFalse(ways.keeps(feet, other, 20));
+        b.sim.body("b1").setPose(-3.5, 65, 0.5);
+        assertTrue(ways.keeps(feet, other, 20), "nobody is up there any more");
+    }
+
+    /**
      * Whether somebody is on the scaffolding a piece hangs together with was worked out anew for each of a thousand pieces: two fifths of the tower's
      * server (January 1). One answer serves them all, until a piece goes or somebody moves.
      */
