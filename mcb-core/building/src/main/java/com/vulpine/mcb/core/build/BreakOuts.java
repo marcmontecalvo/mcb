@@ -127,6 +127,12 @@ final class BreakOuts {
     /** What came out for a way in. */
     private final Set<Cell> opened = new HashSet<>();
 
+    /** The body came in by a way it opened, and is still in there. */
+    boolean in(String body, Cell feet) {
+        Hold h = holds.get(body);
+        return h != null && h.in != null && h.out && (h.exit.equals(feet) || h.inside.contains(feet));
+    }
+
     /** The block came out for a way in, or goes back after it: that changes nothing for what was not got at. */
     boolean opened(Cell c) {
         return opened.contains(c);

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,11 +54,11 @@ public final class RouteGeometry implements RouteMotor.Geometry {
 
     /** The 0.6-wide body column at (x, z) from bottom to top meets no collision box, hazard or unknown cell. */
     public boolean clear(double x, double z, double bottom, double top) {
-        return clear(x, z, bottom, top, Set.of());
+        return clear(x, z, bottom, top, Set.of(), Set.of());
     }
 
-    /** As {@link #clear(double, double, double, double)}, for a body on its way out of the hazards at {@code leaving}. */
-    private boolean clear(double x, double z, double bottom, double top, Set<Key> leaving) {
+    /** As {@link #clear(double, double, double, double)}, for a body on its way out of the hazards at {@code leaving}, which touches the blocks at {@code grazed} by a hair. */
+    private boolean clear(double x, double z, double bottom, double top, Set<Key> leaving, Set<Key> grazed) {
         double radius = .3 - 1e-6;
         int feet = (int)Math.floor(bottom + 1e-6);
         for (int cx = (int)Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
@@ -73,14 +74,35 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                     // The sensed plate and posts are the stable shape for a body above; beside or inside a column
                     // vanilla gives scaffolding no collision (ScaffoldingBlock.getCollisionShape).
                     if (scaffolding(cell)) continue;
-                    if (meets(cell, cx, cy, cz, x, z, bottom, top)) return false;
+                    double wide = !grazed.isEmpty() && grazed.contains(new Key(cx, cy, cz)) ? radius - HAIR : radius;
+                    if (meets(cell, cx, cy, cz, x, z, bottom, top, wide)) return false;
                 }
         return true;
     }
 
     /** Whether a collision box of this cell reaches into the body column at (x, z) from bottom to top. */
     private static boolean meets(Map<String, Object> cell, int cx, int cy, int cz, double x, double z, double bottom, double top) {
+        return meets(cell, cx, cy, cz, x, z, bottom, top, .3 - 1e-6);
+    }
+
+    /** So deep in a block a body stands that had it put beside itself: the game lets it go out again. */
+    private static final double HAIR = .05;
+
+    /** The blocks a body here is in by no more than {@link #HAIR}. */
+    private Set<Key> grazed(double x, double z, double bottom, double top) {
         double radius = .3 - 1e-6;
+        Set<Key> out = new HashSet<>();
+        for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
+            for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
+                for (int cy = (int) Math.floor(bottom + 1e-6); cy < Math.ceil(top - 1e-6); cy++) {
+                    var cell = cell(cx, cy, cz);
+                    if (admitted(cell) && !scaffolding(cell) && meets(cell, cx, cy, cz, x, z, bottom, top)
+                            && !meets(cell, cx, cy, cz, x, z, bottom, top, radius - HAIR)) out.add(new Key(cx, cy, cz));
+                }
+        return out;
+    }
+
+    private static boolean meets(Map<String, Object> cell, int cx, int cy, int cz, double x, double z, double bottom, double top, double radius) {
         for (var entry : boxes(cell)) {
             var box = (List<?>) entry;
             if (cx + coordinate(box, 0) < x + radius && cx + coordinate(box, 3) > x - radius
@@ -752,6 +774,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         int required = 4;
         boolean onto = thin(target);
         Set<Key> leaving = touched(pose.x(), pose.z(), pose.y(), pose.y() + 1.8);
+        Set<Key> grazed = grazed(pose.x(), pose.z(), pose.y(), pose.y() + 1.8);
         for (int sample = 0; sample <= 4; sample++) {
             double x = pose.x() - Math.sin(yaw) * distance * sample / 4;
             double z = pose.z() + Math.cos(yaw) * distance * sample / 4;
@@ -785,7 +808,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             topSupport = Math.max(topSupport, highest(x, z, topSupport, jumping ? Math.max(target.y(), originY + 1) : originY + .6));
             double bottom = Math.max(pose.y(), topSupport);
             // Jump room is measured from the take-off (RoutePlanner.stepClear).
-            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 1.8 + jumpRoom(target.y() - originY)) : bottom + 1.8, leaving)) return false;
+            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 1.8 + jumpRoom(target.y() - originY)) : bottom + 1.8, leaving, grazed)) return false;
         }
         return true;
     }

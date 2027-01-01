@@ -33,7 +33,7 @@ final class DigIns {
     private static final int TRIES = 2;
     /** So far from the cell, and one further down, a hole is looked for to do it from. */
     private static final int HOLE = 2;
-    private static final Set<String> CLIMBED = Set.of("minecraft:scaffolding", "minecraft:ladder", "minecraft:vine");
+    static final Set<String> CLIMBED = Set.of("minecraft:scaffolding", "minecraft:ladder", "minecraft:vine");
     /** Digging for two cells this near to each other goes one after the other. */
     private static final int APART = 2 * ROUND;
     /** From no further off than this a body outside the site digs in as well: it stands beside the last scaffold, down in a shaft, with nothing else to come for. */

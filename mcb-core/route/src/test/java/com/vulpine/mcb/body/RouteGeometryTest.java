@@ -79,6 +79,19 @@ class RouteGeometryTest {
         assertEquals(false, walks(fire, .5, -.5, 0, -5), "through it");
     }
 
+    /** A trapdoor open at the back of a cell, 3/16 thick: a bot touched it by 0.02 and stood there for an hour (live tower, January 1). */
+    @Test
+    void aBodyThatTouchesABlockByAHairMayWalkAwayFromItAndNotIntoIt() {
+        var floor = new TestWorld(-6, 6, 55, 70, -6, 6).fill("minecraft:stone", -6, 6, 55, 63, -6, 6);
+        Map<String, Object> door = Map.of("block", "minecraft:pale_oak_trapdoor", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 0.1875)));
+        var world = new RouteGeometry((x, y, z) -> x == 0 && y == 64 && z == 0 ? door : floor.cell(x, y, z));
+        assertEquals(true, walks(world, .5, .4645, 0, 0), "to the middle of its own cell");
+        assertEquals(true, walks(world, .5, .4645, 0, 2), "away");
+        assertEquals(false, walks(world, .5, .4645, 0, -2), "through it");
+        assertEquals(false, walks(world, .5, .3, 0, 0), "deep in it is another matter");
+    }
+
     @Test
     void aBodyInOneFireMayNotWalkThroughTheNext() {
         assertEquals(false, walks(portalFire(2), .5, -2.5, 3, -3));

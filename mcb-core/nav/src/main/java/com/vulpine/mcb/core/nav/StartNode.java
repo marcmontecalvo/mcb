@@ -92,7 +92,12 @@ final class StartNode {
         Optional<Node> railing = nearest(pose, touched, n -> standable(g, new Node(n.x(), n.y() + 1, n.z())));
         if (railing.isPresent()) return railing.get();
         // Between a wall and a chain hung as a railing: it is no way over the wall, and up on the chain in one hop.
-        return h == Math.floor(h) ? nearest(pose, g, touched, CHAIN).orElse(centre) : centre;
+        if (h == Math.floor(h)) return nearest(pose, g, touched, CHAIN).orElse(centre);
+        // On a lantern, a pot, a pickle: nothing a body has room on by itself. It steps down to the floor beside, which need not be under it.
+        if (h - Math.floor(h) == PLATE) return centre;
+        Set<Node> round = new LinkedHashSet<>();
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) round.add(new Node(cx + dx, Math.floor(h), cz + dz));
+        return nearest(pose, g, round, 0).orElse(centre);
     }
 
     /** The top of a chain that lies on its side is 19/32 up. */
