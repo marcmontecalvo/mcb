@@ -1435,6 +1435,30 @@ class WideSiteTest {
         assertEquals(0, b.job.stats().get("b0").broken, "nothing is taken out for it");
     }
 
+    /** A bot set out for a block that one much further off had his eye on, stood there, and might not place it (live tower, December 31). */
+    @Test
+    void whoStandsBeforeTheBlockPlacesItWhoeverElseIsOnHisWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(20, 65, 0);
+        cells.forEach(w::set);
+        cells.put(block, STONE);
+        Cell other = new Cell(8, 72, 0); // what the one stone of the near one is meant for, and nobody gets to
+        cells.put(other, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 10), Map.of(STONE, 4));
+        b.add("b1", new Cell(8, 65, 0), Map.of(STONE, 1));
+        b.start();
+        Crew crew = b.job.crew();
+        b.run(j -> {
+            crew.claims().release(Scout.cover(block), "b1");
+            crew.claims().claim(Scout.cover(block), "b0", b.sim.tick());
+            crew.walking("b0", new Crew.Walking(new Cell(-40, 65, 10), new Cell(18, 65, 0), 400));
+            return b.sim.body("b1").inventory().count(STONE) == 0;
+        }, 400);
+        assertEquals(0, b.sim.body("b1").inventory().count(STONE), String.valueOf(b.job.snapshot()));
+    }
+
     /** A bot broke two cells of ice by turns for an hour: water runs there beside blue ice, and freezes again at once (live base, December 31). */
     @Test
     void theWaterIsTakenUpBeforeTheIceItFreezesTo() {

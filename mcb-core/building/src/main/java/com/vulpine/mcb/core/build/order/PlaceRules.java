@@ -623,6 +623,6 @@ public final class PlaceRules {
     }
 
     private Fallback fallback(List<PlaceCell> waiting, Stock stock, Map<String, Integer> unbuilt) {
-        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, columns);
+        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, board.facts(), columns);
     }
 }

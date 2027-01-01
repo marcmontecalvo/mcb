@@ -954,7 +954,8 @@ final class Worker implements Route {
         BuildTask here = local(work, own, feet, hitAvoids, tick);
         if (here == null) {
             List<BuildTask> help = open.stream().filter(t -> crew.supplies.canHelp(assignment, t, id)
-                || crew.claims().owner(Scout.cover(t.cell()), tick).filter(id::equals).isPresent()).toList();
+                || crew.claims().owner(Scout.cover(t.cell()), tick).filter(id::equals).isPresent()
+                || crew.wide() && cameFor(t.cell())).toList();
             here = local(work, help, feet, hitAvoids, tick);
         }
         if (here != null) return edit(here, tick);
@@ -962,6 +963,14 @@ final class Worker implements Route {
         Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
+    }
+
+    /**
+     * Its walk was for this cell, whoever else has his eye on it: it set out since it was nearer ({@link Scout}), and the one further off kept the claim. It
+     * stood there, might not place the block, and went to the next stand for it and back again (live tower, December 31).
+     */
+    private boolean cameFor(Cell c) {
+        return reached != null && reached.covers().stream().anyMatch(t -> t.cell().equals(c));
     }
 
     private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, Set<Deferrals.Pair> hitAvoids, long tick) {

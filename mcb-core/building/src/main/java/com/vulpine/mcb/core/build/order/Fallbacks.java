@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.rules.GateReason;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.scaffold.Columns;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
@@ -29,17 +30,29 @@ final class Fallbacks {
      */
     static Fallback first(Iterable<PlaceCell> cells, Predicate<Cell> pending, Set<Cell> givenUp, Stock stock,
                           Map<String, Integer> unbuilt, Set<Cell> reserved, WorldView world, BlockFacts facts) {
-        return first(cells, pending, givenUp, stock, unbuilt, (pos, sideways, level, scaffolding) ->
+        return first(cells, pending, givenUp, stock, unbuilt, facts, (pos, sideways, level, scaffolding) ->
             Columns.scaffoldPos(pos, world, facts, reserved, sideways, level, scaffolding));
     }
 
+    /** What the block stands on or hangs from; a cell of no world when it needs nothing. */
+    private static Cell support(PlaceCell t, BlockFacts facts) {
+        BlockState state = BlockState.parse(t.state());
+        String kind = States.supportKind(state, facts);
+        Cell on = kind == null ? null : States.supportCell(kind, state, t.cell());
+        return on == null ? NOWHERE : on;
+    }
+
+    private static final Cell NOWHERE = new Cell(0, Integer.MIN_VALUE, 0);
+
     static Fallback first(Iterable<PlaceCell> cells, Predicate<Cell> pending, Set<Cell> givenUp, Stock stock,
-                          Map<String, Integer> unbuilt, Columns.Search columns) {
+                          Map<String, Integer> unbuilt, BlockFacts facts, Columns.Search columns) {
         for (PlaceCell t : cells) {
             Cell pos = t.cell();
             GateReason reason = t.gate();
             if (reason == null || givenUp.contains(pos)) continue;
             if (reason == GateReason.BELOW && pending.test(pos.offset(0, -1, 0))) continue;
+            // wire in the air is not laid against a column either while its floor is to come: one went up beside it, helped nothing, came down and went up again
+            if (reason == GateReason.FLOATING && pending.test(support(t, facts))) continue;
             if (reason == GateReason.UNFILLED) {
                 // water under the block: dirt fills the column up from the bed; permanent, never cleaned up
                 if (stock.count(FILL_ITEM) <= unbuilt.getOrDefault(FILL_ITEM, 0)) {
