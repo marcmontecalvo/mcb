@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.scaffold.Cleanup;
 import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
@@ -60,6 +61,7 @@ final class LastWays {
     /** The roots of what nobody needs for {@code left}; none while it is not known how the crew gets there. */
     List<Cell> spare(Collection<Cell> left, Set<Cell> held, long tick) {
         if (left.isEmpty() || left.size() > (crew.wide() ? LAST_OF_MANY : LAST_FEW) || crew.board.scaffolds().isEmpty()) return List.of();
+        clearing = false;
         // who climbed down meanwhile needs his way no longer, and who went up another one does
         if (crew.wide() && old(tick)) lookOut(tick);
         boolean anew = !holds(left) && (!crew.wide() || tick - mapped >= MAPPED);
@@ -114,16 +116,27 @@ final class LastWays {
 
     /** The ways may be others by now. */
     boolean old(long tick) {
-        return tick - found >= (crew.phase() == Phase.CLEANUP ? EVERY_LAST : EVERY);
+        return tick - found >= (clearing ? EVERY_LAST : EVERY);
     }
 
     /** In the clean-up of a wide site all scaffolds may go but for those a teammate needs to get down by: who needs which as of now. */
     void look(long tick) {
+        clearing = true;
         if (!old(tick)) return;
         Map<String, Set<Cell>> before = Map.copyOf(needed);
         lookOut(tick);
         same = needed.equals(before) ? same + 1 : 0;
     }
+
+    private boolean clearing;
+
+    /** Where the body's way out ends; null when it needs no scaffold to get there, or has none. */
+    Cell down(String id) {
+        return needed.getOrDefault(id, Set.of()).isEmpty() ? null : wayOf.get(id).getLast();
+    }
+
+    /** The way out of each, from where it is. */
+    private final Map<String, List<Cell>> wayOf = new HashMap<>();
 
     private void lookOut(long tick) {
         found = tick;
@@ -137,24 +150,40 @@ final class LastWays {
 
     /** The body gets out of the site by way of this piece, or that stands on it. */
     boolean needs(String id, Cell c) {
-        return needed.getOrDefault(id, Set.of()).contains(c);
+        List<Cell> way = wayOf.get(id);
+        Body body = crew.members().get(id);
+        if (way == null || body == null) return false;
+        int at = way.indexOf(body.pose().cell());
+        if (at > 0) { // what is behind it on its way it needs no more
+            wayOf.put(id, way.subList(at, way.size()));
+            needed.put(id, standsOn(wayOf.get(id)));
+        }
+        return needed.get(id).contains(c);
+    }
+
+    /** The scaffolds these cells stand on and go through, with all that holds those up. */
+    private Set<Cell> standsOn(List<Cell> way) {
+        Set<Cell> on = new HashSet<>();
+        for (Cell c : way) for (Cell s : List.of(c, c.offset(0, -1, 0))) {
+            if (hangs.containsKey(s)) holdUp(s, on);
+            else if (crew.board.scaffolds().containsKey(s)) on.add(s); // a block put down for a step
+        }
+        return on;
     }
 
     /** The ways out of all who have one, and by {@link #needed} what each of them stands on. */
     private List<List<Cell>> out() {
         List<List<Cell>> all = new ArrayList<>();
         needed.clear();
+        wayOf.clear();
         for (var b : crew.members().values()) {
             List<Cell> out = crew.waysOut.from(b.pose().cell(), Map.of());
             if (out == null) continue; // it is in the air or shut in; what it stands on is busy (Crew.scaffoldBusy)
             all.add(out);
             if (!crew.wide()) continue;
-            Set<Cell> on = new HashSet<>();
-            for (Cell c : out) for (Cell s : List.of(c, c.offset(0, -1, 0))) {
-                if (hangs.containsKey(s)) holdUp(s, on);
-                else if (crew.board.scaffolds().containsKey(s)) on.add(s); // a block put down for a step
-            }
+            Set<Cell> on = standsOn(out);
             needed.put(b.id(), on);
+            wayOf.put(b.id(), out);
             if (on.isEmpty()) crew.trails.forget(b.id()); // from the ground it goes up another way
         }
         return all;
