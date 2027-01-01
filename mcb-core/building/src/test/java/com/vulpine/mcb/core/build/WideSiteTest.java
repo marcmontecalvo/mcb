@@ -407,6 +407,29 @@ class WideSiteTest {
         assertEquals(new Cell(41, 68, 40), new Egress(job(w, cells).crew()).lid(new Cell(40, 66, 40), c -> true), "begun already");
     }
 
+    /** Out of a hole first, a body leaves the lid off while another is still in there. */
+    @Test
+    void nobodyClosesTheWayOutOverAnother() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 80; x++) for (int z = 0; z < 80; z++) for (int y = 65; y <= 68; y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 66; y <= 67; y++) w.set(new Cell(40, y, 40), ReachWork.SCAFFOLD);
+        Cell lid = new Cell(40, 68, 40), beside = new Cell(42, 69, 40);
+        w.set(lid, "minecraft:air");
+        for (int y = 65; y <= 68; y++) w.set(new Cell(80, y, 40), ReachWork.SCAFFOLD);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", beside, Map.of());
+        b.start();
+        b.run(5); // past the ground
+        WayOut ways = new WayOut(b.job.crew());
+        BuildTask put = new BuildTask(BuildTask.Kind.PLACE, lid, STONE, null, Map.of(STONE, 1), null, false, 0, true, false, false, false);
+        assertTrue(ways.keeps(beside, put, 20));
+        b.sim.hub().join(BuildRig.JOB, b.add("b1", new Cell(44, 69, 40), Map.of()));
+        b.sim.body("b1").setPose(40.5, 66, 40.5);
+        assertFalse(ways.keeps(beside, put, 20));
+    }
+
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */
     @Test
     void aWayOfThreeBlocksIsDugWhereNoneOfTwoLeadsOut() {

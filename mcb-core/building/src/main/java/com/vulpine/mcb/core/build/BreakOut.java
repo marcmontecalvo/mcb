@@ -51,6 +51,9 @@ final class BreakOut {
     /** A set of blocks that opens a way: how many of them take a spare to put back, and the way. */
     private record Way(List<Cell> blocks, int spares, List<Cell> route) {}
 
+    /** A hole of no more cells than this is worth looking deeper for, and so many of the sets that open it are followed: each may take a search of the whole site. */
+    private static final int HOLE = 24, WAYS = 40;
+
     /** Blocks looked at, the nearest to the body: a pocket can be all the space under a mansion. */
     private static final int LOOKED_AT = 400;
 
@@ -102,19 +105,14 @@ final class BreakOut {
             .filter(c -> breakable(crew, body, c, tick)).limit(LOOKED_AT).sorted().toList();
         Found one = best(near.stream().map(List::of).toList());
         if (one != null) return one;
-        Set<List<Cell>> pairs = new LinkedHashSet<>();
-        for (Cell first : near) {
-            for (int[] d : deep ? AND_A_STEP : FACES) {
-                Cell second = first.offset(d[0], d[1], d[2]);
-                if (!second.equals(first) && breakable(crew, body, second, tick)) {
-                    pairs.add(List.copyOf(new TreeSet<>(List.of(first, second))));
-                }
-            }
-        }
-        Found two = best(List.copyOf(pairs));
-        if (two != null || !deep) return two;
+        Found two = best(pairs(near, FACES));
+        if (two != null || !deep || pocket.size() > HOLE) return two;
+        // which of them open a place at all is known for little, where it leads is not
+        List<List<Cell>> steps = pairs(near, AND_A_STEP);
+        two = best(steps.stream().filter(this::opens).limit(WAYS).toList());
+        if (two != null) return two;
         Set<List<Cell>> more = new LinkedHashSet<>();
-        for (List<Cell> pair : pairs) {
+        for (List<Cell> pair : steps) {
             for (Cell c : pair) {
                 for (int[] d : FACES) {
                     Cell third = c.offset(d[0], d[1], d[2]);
@@ -125,7 +123,26 @@ final class BreakOut {
                 }
             }
         }
-        return best(List.copyOf(more));
+        return best(more.stream().filter(this::opens).limit(WAYS).toList());
+    }
+
+    private List<List<Cell>> pairs(List<Cell> near, int[][] beside) {
+        Set<List<Cell>> pairs = new LinkedHashSet<>();
+        for (Cell first : near) {
+            for (int[] d : beside) {
+                Cell second = first.offset(d[0], d[1], d[2]);
+                if (!second.equals(first) && breakable(crew, body, second, tick)) {
+                    pairs.add(List.copyOf(new TreeSet<>(List.of(first, second))));
+                }
+            }
+        }
+        return List.copyOf(pairs);
+    }
+
+    /** With these out a walk leads from the hole to a cell that is neither of it nor theirs. */
+    private boolean opens(List<Cell> blocks) {
+        Set<Cell> behind = BreakOuts.behind(pocket, blocks);
+        return crew.reach().beyond(pocket, air(blocks), Set.of(), HOLE * 4, c -> !behind.contains(c)) != null;
     }
 
     /** The template cells a body in the pocket walks against: round its feet and head, over a step, and under it. */

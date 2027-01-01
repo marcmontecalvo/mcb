@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
@@ -16,6 +17,9 @@ import java.util.Map;
  * the eave stair that caps the column was refused from every stand until the tick cap.
  */
 final class WayOut {
+    /** Who is further off than this has other ways, or time to take this one. */
+    private static final int NEAR = 12;
+
     private final Crew crew;
     private final Box room;
 
@@ -32,10 +36,21 @@ final class WayOut {
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
         if (!room.contains(feet)) return true; // outside the site there is ground all around
         Map<Cell, String> with = placed(t);
+        if (crew.wide() && shutsIn(feet, t.cell(), with)) return false;
         if (crew.waysOut.from(feet, with) != null) return true;
         // A fall it survives is a way down too, as it was to Python's navigator; a body shut in takes it first (ShutIn).
         if (crew.reach().dropOut(feet, with, c -> !room.contains(c), health) != null) return true;
         return marooned(feet); // a body with no way out has none to keep
+    }
+
+    /** Another of the crew near by walks out past there, and would not any more. The first out of a hole put its lid on over the two still in it (live tower, January 1). */
+    private boolean shutsIn(Cell feet, Cell block, Map<Cell, String> with) {
+        for (Body b : crew.members().values()) {
+            Cell other = b.pose().cell();
+            if (other.equals(feet) || !room.contains(other) || other.distanceSquared(block) > NEAR * NEAR) continue;
+            if (crew.waysOut.from(other, Map.of()) != null && crew.waysOut.from(other, with) == null) return true;
+        }
+        return false;
     }
 
     /**
