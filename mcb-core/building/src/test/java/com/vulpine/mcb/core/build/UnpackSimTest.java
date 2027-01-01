@@ -138,5 +138,8 @@ class UnpackSimTest {
         SimBuild then = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults(), List.of());
         then.job.goOn(b.job.saved().orElseThrow().progress());
         assertEquals(boxes, then.rig.ledger.containerCells());
+        Cell box = boxes.iterator().next();
+        assertEquals(b.rig.ledger.container(box).orElseThrow().contents(), then.rig.ledger.container(box).orElseThrow().contents());
+        assertTrue(then.rig.ledger.container(box).orElseThrow().known(), "and what is in them");
     }
 }

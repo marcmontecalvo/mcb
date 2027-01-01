@@ -450,13 +450,31 @@ final class Openings {
                 if (!hollow.contains(lid) && removable(lid) && exposed(lid)) out.add(new Cut(block, lid, past));
             }
         }
+        if (!crew.wide()) return List.copyOf(out);
+        // round a cell that stays open, or is filled with water after this: the hoppers under a covered channel, with glass at its sides, had no other way
+        // in (live base, January 1)
+        Set<Cell> gaps = new java.util.LinkedHashSet<>();
+        for (int[] d : FROM_ABOVE) {
+            Cell n = t.cell().offset(d[0], d[1], d[2]);
+            if (!hollow.contains(n) && BlockState.isAir(String.valueOf(crew.board.world().state(n)))) gaps.add(n);
+        }
+        for (Cell g : gaps) for (int[] d : FROM_ABOVE) {
+            Cell block = g.offset(d[0], d[1], d[2]);
+            if (!block.equals(t.cell()) && removable(block) && exposed(block, gaps)) out.add(new Cut(block, null));
+        }
         return List.copyOf(out);
     }
 
     /** Somebody could look at a side of it. */
     private boolean exposed(Cell c) {
+        return exposed(c, Set.of());
+    }
+
+    /** As the other, at a side that is none of {@code inside}. */
+    private boolean exposed(Cell c, Set<Cell> inside) {
         for (int[] d : FACES) {
             Cell n = c.offset(d[0], d[1], d[2]);
+            if (inside.contains(n)) continue;
             String state = crew.board.world().state(n);
             if (state != null && (States.isScaffolding(state) || States.REPLACEABLE.contains(States.parse(state).name())) && crew.board.verdict(n) != Verdict.PLACE) return true;
         }

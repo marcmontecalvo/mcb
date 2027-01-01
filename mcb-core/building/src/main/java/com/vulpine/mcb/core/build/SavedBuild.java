@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.supply.Furnaces;
@@ -62,6 +63,11 @@ final class SavedBuild {
         }
         out.put("batches", batches);
         out.put("boxes", CellLists.flat(crew.ledger().containerCells()));
+        List<Object> stock = new ArrayList<>();
+        for (CrewStock.Container c : crew.ledger().containers()) {
+            if (c.known()) stock.add(Map.of("cell", CellLists.flat(List.of(c.cell())), "items", new LinkedHashMap<>(c.keyed())));
+        }
+        out.put("stock", stock);
         out.put("crafting_table", CellLists.flat(crew.ledger().station(Recipe.Station.CRAFTING_TABLE).stream().toList()));
         return out;
     }
@@ -83,6 +89,15 @@ final class SavedBuild {
         if (saved.get("animals") != null) crew.herd.stock().restore(CellLists.map(saved.get("animals"), "animals"));
         CellLists.cells(saved.get("furnaces"), "furnaces").forEach(crew.ledger().furnaces()::note);
         if (saved.get("boxes") != null) CellLists.cells(saved.get("boxes"), "boxes").forEach(crew.ledger()::addContainer);
+        // and what is in them, for a crew that no longer knows
+        if (saved.get("stock") != null) for (Object o : CellLists.list(saved.get("stock"), "stock")) {
+            Map<String, Object> m = CellLists.map(o, "stock");
+            Map<String, Integer> items = new LinkedHashMap<>();
+            CellLists.map(m.get("items"), "stock").forEach((item, n) -> items.put(item, CellLists.whole(n, "stock")));
+            Cell box = CellLists.cells(m.get("cell"), "stock").getFirst();
+            // the crew may remember it itself, and better
+            if (crew.ledger().container(box).filter(CrewStock.Container::known).isEmpty()) crew.ledger().observe(box, items, 0, jobId);
+        }
         CellLists.cells(saved.get("crafting_table"), "crafting_table")
             .forEach(c -> crew.ledger().noteStation(Recipe.Station.CRAFTING_TABLE, c));
     }
