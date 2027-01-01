@@ -183,6 +183,11 @@ public final class StallWatch {
         return new Verdict(kind, idle, streak, mayRecover, reason);
     }
 
+    /** Walks in a row that failed from this cell while the body stood still. */
+    public int stuckIn(Cell cell) {
+        return cell.equals(spot) ? spotStalls : 0;
+    }
+
     /** Stalls and slow ops in the order they happened. */
     public List<LongStop> longStops() {
         return List.copyOf(longStops);

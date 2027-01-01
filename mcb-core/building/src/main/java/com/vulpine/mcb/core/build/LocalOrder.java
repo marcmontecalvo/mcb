@@ -115,7 +115,18 @@ final class LocalOrder {
      */
     static boolean standOk(Crew crew, Crew.Work work, BuildTask t, Cell stand, String mover) {
         boolean places = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD;
-        return !(places && crew.bodyIn(t.cell(), mover)) && standFits(crew, t, stand) && layerOk(work, t);
+        Cell half = places ? otherHalf(t) : null;
+        return !(places && crew.bodyIn(t.cell(), mover)) && !(half != null && crew.bodyIn(half, mover)) && standFits(crew, t, stand) && layerOk(work, t);
+    }
+
+    /** Where the other half of a bed comes down with the one that is placed, whoever is there: the game asks nobody. Null for anything else. */
+    private static Cell otherHalf(BuildTask t) {
+        if (t.kind() != BuildTask.Kind.PLACE || t.state() == null) return null;
+        var bed = com.vulpine.mcb.core.world.BlockState.parse(t.state());
+        int[] to = bed.name().endsWith("_bed") ? com.vulpine.mcb.core.build.rules.States.VEC.get(bed.properties().getOrDefault("facing", "")) : null;
+        if (to == null) return null;
+        int way = "head".equals(bed.property("part")) ? -1 : 1;
+        return t.cell().offset(way * to[0], way * to[1], way * to[2]);
     }
 
     /** The task leaves a body in {@code stand} where it is, and a way off: whoever it is, and whatever others do. */
@@ -123,7 +134,7 @@ final class LocalOrder {
         Cell c = t.cell();
         switch (t.kind()) {
             case PLACE, SCAFFOLD -> {
-                if (c.equals(stand) || c.equals(stand.offset(0, 1, 0))) return false;
+                if (c.equals(stand) || c.equals(stand.offset(0, 1, 0)) || stand.equals(otherHalf(t))) return false;
                 // never close the last way off the body's own spot (Python's would_trap)
                 if (Exits.traps(crew.board.world(), stand, c)) return false;
             }

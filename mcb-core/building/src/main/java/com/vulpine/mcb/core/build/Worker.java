@@ -936,6 +936,8 @@ final class Worker implements Route {
         shutInNow = marooned;
         crew.marooned(id, marooned, tick);
         if (!marooned) shutIn.free();
+        Cell pane = marooned || stall.stuckIn(feet) > 0 ? crew.openings.squeezing(body.pose()) : null;
+        if (pane != null) return edit(Openings.breaking(pane), tick);
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)

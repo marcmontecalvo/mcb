@@ -88,7 +88,7 @@ public final class States {
     private static final int PARSE_CACHE_LIMIT = 1 << 16;
     private static final Map<String, BlockState> PARSED = new HashMap<>();
     private static final Map<String, Set<String>> IGNORED = new HashMap<>();
-    private static final Map<String, int[]> VEC = Map.of(
+    public static final Map<String, int[]> VEC = Map.of(
         "north", new int[] {0, 0, -1}, "south", new int[] {0, 0, 1}, "west", new int[] {-1, 0, 0},
         "east", new int[] {1, 0, 0}, "up", new int[] {0, 1, 0}, "down", new int[] {0, -1, 0});
 
