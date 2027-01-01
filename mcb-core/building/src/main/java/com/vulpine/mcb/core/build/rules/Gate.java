@@ -51,11 +51,17 @@ public final class Gate {
         if ("y".equals(axis) && !solidAt(world, facts, pos, 0, -1, 0, 0, 1, 0)) return GateReason.FLOATING;
 
         String kind = States.supportKind(target, facts);
+        if (kind != null && washesAway(state, target, facts) && States.FLUIDS.contains(States.parse(String.valueOf(world.state(pos))).name())) return GateReason.FLOODED;
         Cell sup = kind == null ? null : States.supportCell(kind, target, pos);
         if (sup != null && !holds(state, world.state(sup), facts)) {
             return sup.equals(below) ? GateReason.BELOW : GateReason.SUPPORT;
         }
         return null;
+    }
+
+    /** What only stands on or hangs at something and keeps no water out: dust, a repeater, a torch. Doors and ladders and what can be waterlogged stay. */
+    private static boolean washesAway(String state, BlockState target, BlockFacts facts) {
+        return target.property("waterlogged") == null && !States.isWet(state) && !States.isSolid(state, facts) && !target.name().endsWith("_door");
     }
 
     /** Something to click and to stand on: a solid block, or the piece of the same plant that this one goes on from. */

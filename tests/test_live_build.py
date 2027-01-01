@@ -4,6 +4,8 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 SCRIPTS = Path(__file__).parents[1] / "scripts"
 
 
@@ -78,3 +80,34 @@ def test_a_server_slow_to_come_back_is_asked_again(monkeypatch):
     monkeypatch.setattr(live.time, "sleep", lambda s: None)
     build = SimpleNamespace(bots=[], back=back)
     assert live.come_back(build)["status"] == "RUNNING"
+
+
+def test_a_bot_that_is_back_already_is_not_sent_in_twice(monkeypatch):
+    """A slow server answered late: the snapshot lacked a bot that had joined (live tower, January 1)."""
+    live = _driver(monkeypatch)
+    snap = {"status": "RUNNING", "bodies": ["b0"], "state": {}}
+    bots = [
+        SimpleNamespace(
+            name=n,
+            bridge=SimpleNamespace(body_id=n),
+            drop=lambda: None,
+            enter=lambda first: None,
+            beat=lambda: None,
+        )
+        for n in ("b0", "b1")
+    ]
+    asked = []
+
+    def join(bridge, job, body):
+        asked.append(body)
+        raise live.jobs_client.JobError("job_join", reason)
+
+    monkeypatch.setattr(live.jobs_client, "join_job", join)
+    monkeypatch.setattr(live, "wait", lambda what, test, timeout: snap)
+    build = SimpleNamespace(bots=bots, job="j", snapshot=lambda: snap)
+    reason = "body_in_job"
+    assert live.Build.back(build)["status"] == "RUNNING"
+    assert asked == ["b1"]
+    reason = "unknown_job"
+    with pytest.raises(live.jobs_client.JobError):
+        live.Build.back(build)

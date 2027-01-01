@@ -264,6 +264,22 @@ class StatesTest {
         assertEquals(GateReason.UNKNOWN, Gate.check(new Cell(0, 1, 0), "minecraft:stone", w, FACTS));
     }
 
+    /** Running water washes dust and torches away as often as they are put down: two bots did that for an hour (live base, January 1). */
+    @Test
+    void whatWaterWashesAwayWaitsUntilItIsGone() {
+        MemoryWorld w = new MemoryWorld();
+        w.set(new Cell(0, 0, 0), "minecraft:stone").set(new Cell(0, 1, 0), "minecraft:water[level=3]");
+        for (String s : new String[] {"minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]", "minecraft:torch",
+            "minecraft:repeater[delay=1,facing=west,locked=false,powered=false]"}) {
+            assertEquals(GateReason.FLOODED, Gate.check(new Cell(0, 1, 0), s, w, FACTS), s);
+        }
+        for (String s : new String[] {"minecraft:stone", "minecraft:seagrass", "minecraft:rail[shape=north_south,waterlogged=false]"}) {
+            assertNull(Gate.check(new Cell(0, 1, 0), s, w, FACTS), s);
+        }
+        w.set(new Cell(0, 1, 0), "minecraft:air");
+        assertNull(Gate.check(new Cell(0, 1, 0), "minecraft:torch", w, FACTS));
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "red_candle[candles=3,lit=true] | air | PLACE",

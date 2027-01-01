@@ -10,6 +10,8 @@ public enum GateReason {
     UNFILLED,
     /** A gravity block, or something that stands on the block below, with no solid block below. */
     BELOW,
+    /** Water runs through the cell and would wash it away. */
+    FLOODED,
     /** Its support cell (ceiling, wall behind) is not solid yet. */
     SUPPORT
 }
