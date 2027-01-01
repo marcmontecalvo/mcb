@@ -1360,7 +1360,10 @@ final class Crew {
      */
     private boolean towerPending(Cell c) {
         if (!wide()) return scaffolding.pending(c, members.keySet());
-        return members.keySet().stream().filter(m -> !scaffolding.pending(c, Set.of(m))).count() < Math.min(ENOUGH_LOOKED, members.size());
+        if (members.keySet().stream().filter(m -> !scaffolding.pending(c, Set.of(m))).count() >= Math.min(ENOUGH_LOOKED, members.size())) return false;
+        // who is floors away does not come for it ({@link ScaffoldMoves#comesFor}), and never looks: the tower's ten stood by 3,400 scaffolds for two fittings
+        return members.entrySet().stream().anyMatch(m -> ScaffoldMoves.comesFor(this, m.getKey(), m.getValue().pose().cell(), c)
+            && scaffolding.pending(c, Set.of(m.getKey())));
     }
 
     /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */

@@ -226,7 +226,8 @@ final class DigIns {
         return s != null && !States.isSolid(s, crew.board.facts()) && !States.FLUIDS.contains(States.parse(s).name());
     }
 
-    private WalkRules rules(Cell target, long tick) {
+    /** What a body may take out and put up round {@code target} on its way there, or out from there. */
+    WalkRules rules(Cell target, long tick) {
         WalkRules rules = crew.walkRules(tick);
         Set<Cell> free = new HashSet<>();
         Map<Cell, Double> priced = new HashMap<>();
