@@ -587,6 +587,13 @@ final class Worker implements Route {
         if (fetch != null) {
             if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
             crew.lately(tick);
+            if (shutInMeanwhile(tick)) {
+                fetch.cancel();
+                fetch = null;
+                crew.supplies.end(id, errand, false, tick);
+                stats.failure("fetch_shut_in");
+                return decideOrPickUp(tick);
+            }
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
                 renew(tick);
@@ -1547,6 +1554,17 @@ final class Worker implements Route {
         });
         if (waiting) for (Cell c : pairs) crew.deferrals.hold(c, stand);
         return waiting;
+    }
+
+    /** Ticks between two looks whether a body on a fetch can still get out of where it is. */
+    private static final int LOOK_ROUND = 200;
+
+    /** On the way to the boxes of a wide site it came to a place no walk leads out of: it gets out first, and tries no box after the other from in there. */
+    private boolean shutInMeanwhile(long tick) {
+        long on = tick - startTick;
+        if (!crew.wide() || on == 0 || on % LOOK_ROUND != 0) return false;
+        Cell feet = body.pose().cell();
+        return wayOut.marooned(feet) && !shutIn.boxInside(feet);
     }
 
     private void settleFetch(long tick, Task.Status s) {

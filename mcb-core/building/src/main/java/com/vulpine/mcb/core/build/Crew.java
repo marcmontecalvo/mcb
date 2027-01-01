@@ -49,6 +49,7 @@ import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.world.FixedCells;
 import java.util.AbstractSet;
 import java.util.ArrayDeque;
@@ -253,7 +254,7 @@ final class Crew {
     private final Set<Cell> pourAnyway = new HashSet<>();
     private final Latches latches;
     private final Machines machines;
-    private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>();
+    private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>(), drawnIn = new HashSet<>();
     final PulseWork pulses;
     final RailWork rails;
     private Cell workPulse;
@@ -307,6 +308,7 @@ final class Crew {
         this.machines = new Machines(board.template().cells(), latches);
         board.template().cells().forEach((c, state) -> {
             if (Machines.tnt(state)) tnt.add(c);
+            if (state.contains("piston[") && "false".equals(BlockState.property(state, "extended"))) drawnIn.add(c);
         });
         late.addAll(latches.parts());
         late.addAll(rails.parts());
@@ -1507,7 +1509,7 @@ final class Crew {
      * lever that is thrown last. A crew that has nothing to do because the machine's parts are still to be gotten waits on.
      */
     void orderLatches(long idleTicks, long tick) {
-        if (late.isEmpty()) return;
+        if (late.isEmpty() && drawnIn.isEmpty()) return;
         // for good: a body that sets out for one of them is not idle any more
         if (idleTicks >= LATCH_WAIT) {
             Set<String> lacking = work(tick).plan().shortfall().keySet();
@@ -1533,6 +1535,8 @@ final class Crew {
         rails.help(tick);
         // never where it would go off at once, and take the build with it
         early.addAll(live());
+        // put down under power that the drawing has not, it shoots out, and its head stands where something else is drawn
+        for (Cell c : drawnIn) if (board.verdict(c) == Verdict.PLACE && !freed.contains(c) && powered(c, board.world()) && !powered(c, board.template().cells()::get)) early.add(c);
         if (early.equals(heldBack)) return;
         heldBack = early;
         rules.holdBack(early);
@@ -1558,7 +1562,11 @@ final class Crew {
 
     /** The cells of TNT still to come that power reaches as things stand. */
     List<Cell> live() {
-        return tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE && Power.reaches(c, board.world(), s -> board.facts().of(States.parse(s).name()).fullCube())).toList();
+        return tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE && powered(c, board.world())).toList();
+    }
+
+    private boolean powered(Cell c, WorldView in) {
+        return Power.reaches(c, in, s -> board.facts().of(States.parse(s).name()).fullCube());
     }
 
     /**

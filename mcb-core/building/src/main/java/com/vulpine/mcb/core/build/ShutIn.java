@@ -354,6 +354,12 @@ final class ShutIn {
     private static final int ARM = 6;
 
     /** A chest of the crew is in reach of some stand it can walk to. */
+    /** Where it is shut in there is a box it gets to. */
+    boolean boxInside(Cell feet) {
+        Set<Cell> pocket = new Egress(crew).pocket(feet);
+        return pocket == null || chestInside(feet, pocket);
+    }
+
     private boolean chestInside(Cell feet, Set<Cell> pocket) {
         List<BuildTask> chests = new ArrayList<>();
         for (Cell box : crew.ledger().containerCells()) {

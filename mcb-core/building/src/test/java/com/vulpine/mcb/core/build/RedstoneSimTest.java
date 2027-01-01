@@ -189,6 +189,40 @@ class RedstoneSimTest {
         assertEquals("tnt_would_go_off", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * Six bots took turns with one piston of the base: put down beside a comparator that was still on, it shot out at once, its head stood where
+     * the drawing has air, and out it came again, 29 times (live, January 1). It waits until the power is off, or nothing else is left.
+     */
+    @Test
+    void aPistonThatIsDrawnInWaitsWhileItIsUnderPower() {
+        Cell piston = new Cell(1, 66, 0), lever = new Cell(0, 66, 0), other = new Cell(5, 65, 5);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 1; x++) cells.put(new Cell(x, 65, 0), STONE);
+        String off = "minecraft:lever[face=floor,facing=north,powered=false]";
+        cells.put(lever, off);
+        cells.put(piston, "minecraft:piston[extended=false,facing=north]");
+        cells.put(other, STONE);
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        cells.forEach((c, state) -> { if (!c.equals(piston) && !c.equals(other)) w.set(c, state); });
+        w.set(lever, off.replace("false", "true"));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, -2), Map.of("minecraft:piston", 1, STONE, 1));
+        b.start();
+        b.run(j -> !"site".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        long tick = b.sim.tick();
+        crew.orderLatches(0, tick);
+        assertTrue(crew.held(piston));
+        w.set(lever, off);
+        crew.orderLatches(0, tick);
+        assertTrue(!crew.held(piston), "the power is off");
+        w.set(lever, off.replace("false", "true"));
+        crew.orderLatches(0, tick);
+        crew.orderLatches(200, tick);
+        assertTrue(!crew.held(piston), "nobody has anything else to do");
+    }
+
     /** A repeater that is locked with nothing or something in it, and the one that locks it; both get power as soon as they stand. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"true, false", "false, false", "true, true", "false, true"})

@@ -108,7 +108,10 @@ final class LastWays {
      */
     private Set<String> lacks() {
         Map<String, Integer> takes = new HashMap<>();
-        for (Cell c : work) Materials.uses(crew.board.template().cells().get(c), crew.board.facts()).forEach(item -> takes.merge(item, 1, Integer::sum));
+        for (Cell c : work) {
+            String drawn = crew.board.template().cells().get(c); // null: something to take out beside the drawing
+            if (drawn != null) Materials.uses(drawn, crew.board.facts()).forEach(item -> takes.merge(item, 1, Integer::sum));
+        }
         for (var b : crew.members().values()) b.inventory().counts().forEach((item, n) -> takes.computeIfPresent(item, (k, left) -> left - n));
         takes.values().removeIf(n -> n <= 0);
         return takes.keySet();
