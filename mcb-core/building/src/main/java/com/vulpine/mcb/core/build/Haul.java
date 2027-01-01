@@ -55,14 +55,26 @@ final class Haul {
 
     /** The build has grown out of reach of the boxes on the ground, so that they are worth carrying up. */
     boolean up(long tick) {
-        if (!crew.wide() || crew.phase() != Phase.STRUCTURE) return false;
+        if (!crew.wide() || crew.phase() != Phase.STRUCTURE || lastFew(tick)) return false;
         height(tick);
         return up();
     }
 
+    /**
+     * For the last few blocks nobody carries boxes up, and brings them down again: after each start of the server the tower's bots did so with what they
+     * had just brought down (live, January 1).
+     */
+    private boolean lastFew(long tick) {
+        var places = crew.work(tick).plan().placeList();
+        return few = places.farStructure() == 0 && crew.work(tick).plan().places().size() <= LAST_FEW;
+    }
+
+    private static final int LAST_FEW = 40;
+    private boolean few;
+
     /** As it was when somebody last asked. */
     boolean up() {
-        return height != null && crew.phase() == Phase.STRUCTURE && height - ground() >= UP;
+        return !few && height != null && crew.phase() == Phase.STRUCTURE && height - ground() >= UP;
     }
 
     private int ground() {
