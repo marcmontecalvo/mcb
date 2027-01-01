@@ -342,7 +342,8 @@ final class PourRules {
 
     private int[] wallsOf(int[] basin) {
         IntStream sides = Arrays.stream(basin).flatMap(i -> around(i, false)).filter(n -> !facts.airTarget(n)
-            && !States.isWet(board.target(n)) && !AFTER_WATER.contains(States.parse(board.target(n)).name()));
+            && !States.isWet(board.target(n)) && !AFTER_WATER.contains(States.parse(board.target(n)).name())
+            && !States.livesInWater(board.target(n)));
         IntStream blocks = Arrays.stream(basin).filter(i -> States.isWaterlogged(board.target(i)));
         return IntStream.concat(sides, blocks).distinct().toArray();
     }

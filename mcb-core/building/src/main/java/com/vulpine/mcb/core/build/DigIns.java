@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
@@ -30,6 +31,8 @@ final class DigIns {
     private static final double PRICE = 60;
     /** So often a cell is dug in for as things are. */
     private static final int TRIES = 2;
+    /** So far from the cell, and one further down, a hole is looked for to do it from. */
+    private static final int HOLE = 2;
     private static final Set<String> CLIMBED = Set.of("minecraft:scaffolding", "minecraft:ladder", "minecraft:vine");
     /** Digging for two cells this near to each other goes one after the other. */
     private static final int APART = 2 * ROUND;
@@ -59,8 +62,12 @@ final class DigIns {
         Set<Cell> stands = stands(t);
         stands.retainAll(open(target, stands));
         if (t.kind() == BuildTask.Kind.PLACE && stands.stream().noneMatch(this::footing)) { // in an open shaft there is nothing to stand on
-            Set<Cell> inside = within(target);
+            Set<Cell> inside = within(t);
             inside.retainAll(open(target, inside));
+            if (inside.isEmpty()) {
+                inside = hollowed(t);
+                inside.retainAll(open(target, inside));
+            }
             if (!inside.isEmpty()) stands = inside;
         }
         tried.merge(target, 1, Integer::sum);
@@ -134,16 +141,37 @@ final class DigIns {
      * Where a block lies between others on all sides, inside a floor or a wall three thick: in the place of the two beside it, which are dug out on the
      * way in. The last block of the tower's walls were such ones, and no opening of a block or two showed them (live, December 31).
      */
-    private Set<Cell> within(Cell target) {
+    private Set<Cell> within(BuildTask t) {
+        Cell target = t.cell();
         Set<Cell> out = new TreeSet<>();
         for (int down = 0; down <= 1; down++) {
             for (int[] d : Openings.FACES) {
                 if (d[1] != 0) continue;
                 Cell feet = target.offset(d[0], -down, d[2]);
-                if (passable(feet) && passable(feet.offset(0, 1, 0)) && !open(feet.offset(0, -1, 0))) out.add(feet);
+                if (passable(feet) && passable(feet.offset(0, 1, 0)) && !open(feet.offset(0, -1, 0)) && does(feet, t)) out.add(feet);
             }
         }
         return out;
+    }
+
+    /**
+     * Where a body does the task from once the one or two blocks in the place of its feet and its head are out: a hole in the floor of a room one block
+     * high, from which it looks up at the pistons over that (live base, January 1).
+     */
+    private Set<Cell> hollowed(BuildTask t) {
+        Cell target = t.cell();
+        Set<Cell> out = new TreeSet<>();
+        for (Cell feet : new Box(target.offset(-HOLE, -HOLE - 1, -HOLE), target.offset(HOLE, 1, HOLE))) {
+            Cell head = feet.offset(0, 1, 0);
+            if (feet.equals(target) || head.equals(target) || !passable(feet) || !passable(head) || open(feet.offset(0, -1, 0))) continue;
+            if (does(feet, t)) out.add(feet);
+        }
+        return out;
+    }
+
+    /** With the blocks in the place of its feet and its head out, a body there does the task. */
+    private boolean does(Cell feet, BuildTask t) {
+        return crew.reach().with(Map.of(feet, BlockState.AIR, feet.offset(0, 1, 0), BlockState.AIR)).check(feet, t) == null;
     }
 
     /**
@@ -200,6 +228,8 @@ final class DigIns {
             if (stands && !crew.openings.removable(c)) continue;
             free.add(c); // where something is still to come a spare block may stand for now
             if (stands) priced.put(c, PRICE);
+            // one that is done from in there as well, such as the piston beside it, would be the last to close, over the head of who came in by it
+            else if (crew.phase() != Phase.SITE && crew.deferrals.wasStanceless(c)) priced.put(c, 3 * PRICE);
         }
         return rules.withProtected(rules.fixed().but(free, Set.of())).withCostly(priced).withNoFallDamage();
     }

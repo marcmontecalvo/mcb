@@ -384,6 +384,12 @@ public final class States {
         return fluid.equals(c.name()) ? isSource(c) : fluid.equals(WATER) && c.name().equals(BUBBLE_COLUMN);
     }
 
+    /** A block of living coral: with no water beside it, it dies within seconds. */
+    public static boolean livesInWater(String state) {
+        String name = parse(state).name();
+        return name.endsWith("_coral_block") && !name.startsWith("minecraft:dead_");
+    }
+
     /** A block with a source of water in it. */
     public static boolean isWaterlogged(String state) {
         return state != null && isWaterlogged(parse(state));
