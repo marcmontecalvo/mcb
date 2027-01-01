@@ -67,6 +67,31 @@ class SupplyLedgerTest {
         ledger = new SupplyLedger("job", claims, world, FACTS, book, (c, f, t) -> Optional.empty());
     }
 
+    /** The base has 400 boxes, and its job added up what is in them dozens of times a tick (live, December 31). */
+    @Test
+    void whatTheChestsHoldIsReadInTheWorldOnceATick() {
+        int[] reads = {0};
+        WorldView counted = c -> {
+            reads[0]++;
+            return world.state(c);
+        };
+        ledger = new SupplyLedger("job", claims, counted, FACTS, book, (c, f, t) -> Optional.empty());
+        see(A, map(PLANKS, 3), 0);
+        see(B, map(PLANKS, 4), 0);
+        ledger.newTick();
+        assertEquals(map(PLANKS, 7), ledger.stored());
+        int once = reads[0];
+        assertEquals(map(PLANKS, 7), ledger.stored());
+        assertEquals(once, reads[0]);
+        see(A, map(PLANKS, 1), 1);
+        assertEquals(map(PLANKS, 5), ledger.stored(), "what a body sees counts at once");
+        ledger.doubt(B);
+        assertEquals(map(PLANKS, 1), ledger.stored(), "and what it doubts");
+        world.set(A, "minecraft:air");
+        ledger.newTick();
+        assertEquals(Map.of(), ledger.stored(), "a broken one is missed on the next tick");
+    }
+
     @Test
     void containerCellsAreEveryBlockOfTheContainersInScope() {
         Cell left = new Cell(10, 64, 0), right = new Cell(11, 64, 0), far = new Cell(40, 64, 0);

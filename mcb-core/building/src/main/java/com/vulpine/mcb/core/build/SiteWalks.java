@@ -67,6 +67,11 @@ final class SiteWalks {
         forget();
     }
 
+    /** What has changed is added on the next ask. Made anew for each scaffold somebody finished, the map took an eighth of the base's server (December 31). */
+    void soon() {
+        if (steps != null) since = Long.MIN_VALUE / 2;
+    }
+
     /** From now on it may be asked at {@code tick}. */
     void at(long tick) {
         if (!changed.isEmpty() && tick - since >= EVERY) {

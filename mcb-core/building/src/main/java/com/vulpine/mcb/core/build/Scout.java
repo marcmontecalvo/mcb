@@ -216,7 +216,7 @@ final class Scout {
         if (!later.isEmpty()) return new Store(later);
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
-            if (!look.marooned && (trip.more() || trip.best() == null || trip.best().spot().walk() > NEXT_DOOR)) {
+            if (!look.marooned && scattered(crew) && (trip.more() || trip.best() == null || trip.best().spot().walk() > NEXT_DOOR)) {
                 Trip beside = beside(work, worth.values(), look, missed);
                 if (beside.more()) return new Planned();
                 if (beside.best() != null && (trip.best() == null || beside.best().spot().walk() < trip.best().spot().walk())) trip = beside;
@@ -377,6 +377,17 @@ final class Scout {
 
     /** Within this walk (blocks) a body takes what it has found; further off it asks first what it passes on the way. */
     private static final double NEXT_DOOR = 20;
+    /** With a twentieth of the blocks left, or fewer, what is left lies here and there. */
+    private static final int A_TWENTIETH = 20;
+
+    /**
+     * What is left is single blocks here and there, and the nearest comes first. While there are floors to lay the order of the zones is the better one:
+     * asked for near work before every walk, bots on their way to the edge of a floor laid it from below, a block at a time, and took twice as long.
+     */
+    private static boolean scattered(Crew crew) {
+        return crew.board.count(Verdict.PLACE) * A_TWENTIETH <= crew.board.template().blocks().size();
+    }
+
     /** Cells of the walks it looks at for that: a floor, or a hundred steps up and down between scaffolds. */
     private static final int ROUND_HERE = 10_000;
     /** Blocks it asks for a stand in one decision, and how many that have one it chooses from. */

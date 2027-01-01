@@ -54,6 +54,12 @@ public final class SupplyLedger {
     private final List<Consumer<Map<String, Integer>>> listeners = new ArrayList<>();
     private final Furnaces furnaces;
     private long scopeChanges;
+    /** So often this job began to see a container, or its items, in another way. */
+    private long views;
+    /** What {@link #stored} found this tick; only for a job that tells of its ticks. */
+    private Map<String, Integer> stored;
+    private long storedAt;
+    private boolean ticks;
     /** The exact items the job has a place for, by {@link com.vulpine.mcb.core.item.ItemKey}: counted apart from their id. */
     private Set<String> exact = Set.of();
     private Predicate<Cell> scope = c -> true;
@@ -157,6 +163,7 @@ public final class SupplyLedger {
      */
     public void doubt(Cell c) {
         stock.container(c).ifPresent(seen -> doubts.put(seen.cell(), seen));
+        views++;
     }
 
     public Optional<Container> container(Cell c) {
@@ -193,6 +200,7 @@ public final class SupplyLedger {
      */
     public void exact(Set<String> keys) {
         exact = Set.copyOf(keys);
+        views++;
     }
 
     /** Slots of the container at {@code c}: a single one's where its block cannot be seen. */
@@ -206,9 +214,27 @@ public final class SupplyLedger {
     }
 
     public Map<String, Integer> stored() {
+        if (stored != null && storedAt == version()) return new TreeMap<>(stored); // the one who asks may take from it
         Map<String, Integer> total = new TreeMap<>();
         for (Container c : containers()) c.contents().forEach((item, n) -> total.merge(item, n, Integer::sum));
+        if (ticks) {
+            stored = new TreeMap<>(total);
+            storedAt = version(); // after the read: settling it may drop a broken one
+        }
         return total;
+    }
+
+    /**
+     * A new tick of a job that says so each time: what its containers are is read in the world again on the next ask, and until the next tick
+     * only what the crew learns changes it. The base has 400 boxes, and its job added them up dozens of times a tick, a seventh of the server's time.
+     */
+    public void newTick() {
+        ticks = true;
+        stored = null;
+    }
+
+    private long version() {
+        return stock.version() + scopeChanges + views;
     }
 
     public int available(Cell c, String item, String forBody, long tick) {

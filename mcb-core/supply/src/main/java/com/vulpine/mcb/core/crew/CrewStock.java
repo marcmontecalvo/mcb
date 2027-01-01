@@ -57,6 +57,7 @@ public final class CrewStock {
 
     private WorldView world;
     private final Map<Cell, Container> containers = new TreeMap<>();
+    private long records;
     /** Keys whose record was last seen while the block was a single container: a chest joined to it later is half seen. */
     private final Set<Cell> singles = new TreeSet<>();
     /** Both ways, for each double chest kept: its smaller half to its larger, and back. Lets a broken half be found. */
@@ -88,6 +89,9 @@ public final class CrewStock {
 
     /** Changes whenever a container is added or removed (not when one is seen again): lets a reader keep what it derived. */
     public long cellsVersion() { return cells; }
+
+    /** Changes with every record that is made, replaced or dropped. */
+    public long version() { return records; }
 
     /** A stock made without a world takes the one its dimension has now; one that has a world keeps it. */
     void adopt(WorldView found) {
@@ -198,6 +202,7 @@ public final class CrewStock {
 
     /** Before a saved memory replaces this one. */
     void clearContainers() {
+        records++;
         if (!containers.isEmpty()) cells++;
         containers.clear();
         singles.clear();
@@ -338,10 +343,12 @@ public final class CrewStock {
     }
 
     private void keep(Cell k, Container c) {
+        records++;
         if (containers.put(k, c) == null) cells++;
     }
 
     private Container lose(Cell k) {
+        records++;
         Container was = containers.remove(k);
         if (was != null) cells++;
         return was;
