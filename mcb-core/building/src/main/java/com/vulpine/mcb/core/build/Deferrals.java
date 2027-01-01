@@ -26,6 +26,8 @@ final class Deferrals {
     static final int TRIES = 2;
     static final long BACKOFF = 200;
     static final long MAX_BACKOFF = 3200;
+    /** The longest wait for a cell that fails again and again on a wide site. */
+    static final long WIDE_BACKOFF = 8 * MAX_BACKOFF;
     /** Set aside this often for failing, a cell is still tried again while there is other work, but no job waits for it. */
     static final int LAST_ASIDE = 3;
     /** No stance reaches the cell: look again this soon, or as soon as something near it changes. */
@@ -86,7 +88,8 @@ final class Deferrals {
         if (n < TRIES) return false;
         failures.remove(cell);
         int r = repeats.merge(cell, 1, Integer::sum);
-        long backoff = Math.min(MAX_BACKOFF, BACKOFF << Math.min(r - 1, 8));
+        // on a wide site the walk there takes longer than the wait: with three such cells somebody was always on his way, and the job never came to rest
+        long backoff = Math.min(wide.getAsBoolean() ? WIDE_BACKOFF : MAX_BACKOFF, BACKOFF << Math.min(r - 1, 8));
         put(new Deferral(cell, reason, tick, tick + backoff));
         return true;
     }

@@ -37,6 +37,25 @@ class DeferralsTest {
         assertEquals(0, deferrals.avoidRepeats(CELL, new Cell(-2, 69, 0)), "another stand has its own count");
     }
 
+    /** Live tower, January 1: three armor stands that had no room were walked to 677 times, one after the other, and the job never came to rest. */
+    @Test
+    void whatFailsAgainAndAgainOnAWideSiteIsTriedLessAndLess() {
+        for (boolean wide : new boolean[] {true, false}) {
+            Deferrals deferrals = new Deferrals(() -> wide);
+            long tick = 0, wait = 0;
+            for (int i = 0; i < 9; i++) {
+                for (int n = 0; n < Deferrals.TRIES; n++) deferrals.failed(CELL, "no_room", tick);
+                long until = tick;
+                while (deferrals.deferred(CELL, until)) until += 100;
+                wait = until - tick;
+                tick = until;
+            }
+            assertEquals(wide ? 8 * Deferrals.MAX_BACKOFF : Deferrals.MAX_BACKOFF, wait, "wide " + wide);
+            deferrals.changed(CELL.offset(0, 1, 0));
+            assertFalse(deferrals.deferred(CELL, tick), "and at once when something changes beside it");
+        }
+    }
+
     @Test
     void forgettingAnExpiredAvoidKeepsItsCount() {
         lapse(0);
