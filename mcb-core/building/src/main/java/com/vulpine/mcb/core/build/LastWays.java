@@ -34,6 +34,9 @@ final class LastWays {
      * went through was a reason to do it again. The tower's server ran at 15 ticks a second (live, January 1).
      */
     static final int EVERY = 400;
+    /** The ways to the work and to the boxes are looked for no more often than this on a wide site: with all ten on the move the server stood still for seconds each time. */
+    private static final int MAPPED = 1_200;
+    private long mapped = Long.MIN_VALUE / 2;
     /** In the clean-up, where nothing else is left to do: each who has climbed down sets some more of them free. */
     private static final int EVERY_LAST = 100;
     /** Found the same so often, they are what stays. */
@@ -57,13 +60,15 @@ final class LastWays {
     /** The roots of what nobody needs for {@code left}; none while it is not known how the crew gets there. */
     List<Cell> spare(Collection<Cell> left, Set<Cell> held, long tick) {
         if (left.isEmpty() || left.size() > (crew.wide() ? LAST_OF_MANY : LAST_FEW) || crew.board.scaffolds().isEmpty()) return List.of();
-        // on a wide site also when nothing changed: who climbed down meanwhile needs his way no longer, and who went up another one does
-        boolean anew = crew.wide() ? old(tick) : !holds(left);
+        // who climbed down meanwhile needs his way no longer, and who went up another one does
+        if (crew.wide() && old(tick)) lookOut(tick);
+        boolean anew = !holds(left) && (!crew.wide() || tick - mapped >= MAPPED);
         if (anew) {
-            found = tick;
+            mapped = tick;
             find(left);
         }
         Set<Cell> used = new HashSet<>(ways == null ? Set.of() : ways.keySet());
+        for (List<Cell> out : outs) for (Cell c : out) used.addAll(List.of(c, c.offset(0, -1, 0)));
         used.addAll(held);
         List<Cell> spare = ways == null ? List.of() : crew.wide() ? cutFree(left, used) : CleanupTasks.clearOf(crew.board, left, used);
         if (anew && crew.wide()) {
@@ -115,12 +120,20 @@ final class LastWays {
     /** In the clean-up of a wide site all scaffolds may go but for those a teammate needs to get down by: who needs which as of now. */
     void look(long tick) {
         if (!old(tick)) return;
-        found = tick;
         Map<String, Set<Cell>> before = Map.copyOf(needed);
-        hangs = Cleanup.hangs(crew.board.world(), crew.board.scaffolds().keySet());
-        out();
+        lookOut(tick);
         same = needed.equals(before) ? same + 1 : 0;
     }
+
+    private void lookOut(long tick) {
+        found = tick;
+        looked = Set.copyOf(crew.board.scaffolds().keySet());
+        hangs = Cleanup.hangs(crew.board.world(), looked);
+        outs = out();
+    }
+
+    /** Everybody's way out as of the last look. */
+    private List<List<Cell>> outs = List.of();
 
     /** The body gets out of the site by way of this piece, or that stands on it. */
     boolean needs(String id, Cell c) {
@@ -164,12 +177,8 @@ final class LastWays {
         ways = null;
         Set<Cell> all = new HashSet<>();
         List<Cell> from = null;
-        if (crew.wide()) {
-            looked = Set.copyOf(crew.board.scaffolds().keySet());
-            hangs = Cleanup.hangs(crew.board.world(), looked);
-        }
-        for (List<Cell> out : out()) {
-            all.addAll(out);
+        for (List<Cell> out : crew.wide() ? outs : out()) {
+            if (!crew.wide()) all.addAll(out); // there they are looked at anew more often than the rest
             from = out;
         }
         if (from == null) return;
