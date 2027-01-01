@@ -256,7 +256,11 @@ class Build:
         """The server is up again: the same bots log in, and the build goes on with all of them."""
         for bot in self.bots:
             bot.drop()
-            bot.enter(first=False)
+            try:
+                bot.enter(first=False)
+            except TimeoutError:  # it was falling as the server went down, and died
+                bot.drop()
+                bot.enter(first=False)
 
         came = [0, time.monotonic()]
 

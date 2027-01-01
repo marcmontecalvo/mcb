@@ -111,3 +111,28 @@ def test_a_bot_that_is_back_already_is_not_sent_in_twice(monkeypatch):
     reason = "unknown_job"
     with pytest.raises(live.jobs_client.JobError):
         live.Build.back(build)
+
+
+def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
+    """It was falling when the server went down (live tower, January 1)."""
+    live = _driver(monkeypatch)
+    snap = {"status": "RUNNING", "bodies": ["b0"], "state": {}}
+    entries = []
+
+    def enter(first):
+        entries.append(first)
+        if len(entries) == 1:
+            raise TimeoutError("not ready")
+
+    bot = SimpleNamespace(
+        name="b0",
+        bridge=SimpleNamespace(body_id="b0"),
+        drop=lambda: None,
+        enter=enter,
+        beat=lambda: None,
+    )
+    build = live.Build.__new__(live.Build)
+    build.bots, build.job = [bot], "live-1"
+    monkeypatch.setattr(build, "snapshot", lambda: snap, raising=False)
+    assert build.back()["status"] == "RUNNING"
+    assert entries == [False, False]

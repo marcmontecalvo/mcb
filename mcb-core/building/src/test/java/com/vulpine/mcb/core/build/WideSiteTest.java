@@ -1852,6 +1852,30 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /**
+     * The same in a wall of two blocks along a shaft with no floor: what sees the block from in there has nothing to stand on, and no walk led to it
+     * (live tower, January 1).
+     */
+    @Test
+    void aBlockBetweenAWallAndAnOpenShaftIsDugInForFromTheWall() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(16, 75, 3);
+        for (int x = 14; x < 23; x++) for (int y = 65; y < 90; y++) for (int z = -1; z < 8; z++) {
+            boolean shaft = x >= 17 && x < 20 && z >= 2 && z < 5 && y > 65 && y < 89;
+            if (!shaft) cells.put(new Cell(x, y, z), STONE);
+        }
+        for (int x = 8; x < 14; x++) for (int z = 0; z < 7; z++) for (int y = 65; y < 74; y++) cells.put(new Cell(x, y, z), STONE);
+        for (int y = 65; y < 74; y++) cells.put(new Cell(7, y, 3), "minecraft:ladder[facing=west,waterlogged=false]");
+        cells.forEach((c, state) -> { if (!c.equals(block)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(10, 74, 3), Map.of(STONE, 64, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     /** Each bucket by itself was a walk there and back for every one of 1,350 stairs (the live base in the simulator, December 31). */
     @Test
     void bucketsAreFilledAllInOneVisit() {
