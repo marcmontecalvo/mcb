@@ -62,6 +62,8 @@ final class Scout {
         private Cell from;
         /** So many of the blocks round here ({@link Scout#beside}) were asked for a stand; -1: all of them, and there is none. */
         private int beside;
+        /** Where it stood when there was nothing to build for it, as long as it looks through the rest; else null. */
+        private Cell spareFrom;
 
         private void at(Cell feet) {
             if (!feet.equals(from)) over();
@@ -139,6 +141,21 @@ final class Scout {
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
                      Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre,
                      Set<Deferrals.Pair> hitAvoids, Round missed, long tick) {
+        Cell feet = body.pose().cell();
+        if (!feet.equals(missed.spareFrom)) { // once it has found nothing to build it goes on with the rest until it moves
+            missed.spareFrom = null;
+            Move move = next(crew, work, open, body, own, assignment, local, offCentre, hitAvoids, missed, false, tick);
+            // the blocks that are left are in others' hands, or out of its reach: of what is in nobody's way it takes something out meanwhile
+            if (!(move instanceof Idle) || !crew.wide() || open.stream().noneMatch(t -> inNobodysWay(crew, t, body.inventory()))) return move;
+        }
+        Move move = next(crew, work, open, body, own, assignment, local, offCentre, hitAvoids, missed, true, tick);
+        missed.spareFrom = move instanceof Planned ? feet : null;
+        return move;
+    }
+
+    private static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
+                             Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre,
+                             Set<Deferrals.Pair> hitAvoids, Round missed, boolean rest, long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
@@ -156,7 +173,7 @@ final class Scout {
         // with fewer blocks left than bodies, those who carry none of them take down what is over: 12,000 scaffolds waited for the tower's last dozen
         List<BuildTask> build = crew.wide() && crew.phase() == Phase.STRUCTURE
             ? open.stream().filter(t -> t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE).toList() : List.of();
-        boolean toBuild = !build.isEmpty() && (build.size() >= crew.members().size() || build.stream().anyMatch(t -> LocalOrder.affordable(t, inv) && nearest(crew, self, feet, t)));
+        boolean toBuild = !rest && !build.isEmpty() && (build.size() >= crew.members().size() || build.stream().anyMatch(t -> LocalOrder.affordable(t, inv) && nearest(crew, self, feet, t)));
         for (BuildTask t : open) {
             if (kept && !inPocket(feet, t.cell())) continue;
             // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it

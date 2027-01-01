@@ -49,6 +49,8 @@ final class ContainerRun {
     }
 
     private static final long CLAIM_TTL = 20;
+    /** Taken off a lid it stays in the bag: it was only there to climb. */
+    private static final String SCAFFOLDING = "minecraft:scaffolding";
     private static final int MAX_GRAB_ROUNDS = 2;
     private static final int MAX_GRABS = 24;
     private static final int ROUND_TWO_TARGET = 12;
@@ -67,6 +69,8 @@ final class ContainerRun {
     private Map<String, Integer> before = Map.of();
     /** Stands on the way to the chest that are still to be walked to. */
     private final Deque<Cell> legs = new ArrayDeque<>();
+    /** So near to the end of a leg the next one begins: a stand is centred on, and that took a fifth of a far walk. */
+    private static final double PASSING = 1.5;
     private Cell claimed;
     private boolean deferred;
     private Set<Cell> othersCells = Set.of();
@@ -196,7 +200,7 @@ final class ContainerRun {
     /** The action the current step is: a walk or the work done where it ends. */
     private Action begin() {
         return switch (phase) {
-            case WALK -> body.goTo(legs.isEmpty() ? Goal.reachToUse(cell, avoid) : Goal.standOn(legs.getFirst()), walkRules());
+            case WALK -> body.goTo(legs.isEmpty() ? Goal.reachToUse(cell, avoid) : Goal.near(legs.getFirst(), PASSING, 1), walkRules());
             case CLEAR_WALK -> body.goTo(Goal.reachToBreak(lid), walkRules());
             case CLEAR_BREAK -> {
                 lidBefore = body.inventory().count(lidItem);
@@ -357,7 +361,7 @@ final class ContainerRun {
             case CLEAR_BREAK -> {
                 if (ok) {
                     clearedLids.add(lid);
-                    if (body.inventory().count(lidItem) > lidBefore) putDown();
+                    if (body.inventory().count(lidItem) > lidBefore && !lidItem.equals(SCAFFOLDING)) putDown();
                     else phase = Phase.WALK;
                 } else if (!stopping && reason.equals("drowning") && lidDrownRetries < 1) {
                     lidDrownRetries++;

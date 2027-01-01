@@ -2667,7 +2667,8 @@ public final class RoutePlanner {
             for (int cz = (int) Math.floor(near + EPS); cz < Math.ceil(far - EPS); cz++)
                 for (int cy = feet; cy < Math.ceil(top - EPS); cy++) {
                     var cell = cell(cx, cy, cz);
-                    if (cy == feet && wadeable(cell)) continue;  // collision_geometry.clear_body: feet may be wet
+                    // collision_geometry.clear_body: feet may be wet; in a bowl they are an eighth over the floor of its cell, and the water is over that
+                    if ((cy == feet || cy == feet + 1 && RouteGeometry.inBowl(cell(x, feet, z), bottom)) && wadeable(cell)) continue;
                     if (!safe(cell) || !cell.containsKey("collision_boxes")) return false;
                     // The sensed stable shape supplies a top, but the live collision context lets a body inside.
                     if (scaffolding(cell)) continue;
@@ -2739,8 +2740,7 @@ public final class RoutePlanner {
     /** The bowl of a cauldron or a composter with no step out of it on any side: into it there may be one, and a body that took it sat there for good. */
     private boolean trap(Node node) {
         if (integral(node.y)) return false;
-        var in = cell(node.x, (int) Math.floor(node.y), node.z);
-        if (in == null || !(in.get("block") instanceof String name) || !(name.endsWith("cauldron") || name.equals("minecraft:composter"))) return false;
+        if (!RouteGeometry.inBowl(cell(node.x, (int) Math.floor(node.y), node.z), node.y)) return false;
         for (var d : DIRECTIONS)
             for (double y : surfaces(node.x + d[0], node.z + d[1], Math.floor(node.y), node.y + 1))
                 if (stepClear(node, new Node(node.x + d[0], y, node.z + d[1]))) return false;

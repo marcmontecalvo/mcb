@@ -86,6 +86,18 @@ public final class BreakTaskTest {
                 net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true)), "waterlogged");
         check(LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()), "dry stone");
         check(LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState()), "dry stair");
+        // Live base, January 1: a block of dirt stood between two cells of a water channel, and 68 breaks in a row put a block back.
+        var water = net.minecraft.world.level.block.Blocks.WATER.defaultBlockState();
+        var flow = water.setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 7);
+        var wall = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var open = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        var slab = net.minecraft.world.level.block.Blocks.STONE_SLAB.defaultBlockState();
+        var lava = net.minecraft.world.level.block.Blocks.LAVA.defaultBlockState();
+        check(LeakPlug.betweenWaters(wall, List.of(water, wall, flow, wall)), "a hole between two waters leaks nowhere");
+        check(!LeakPlug.betweenWaters(wall, List.of(water, wall, wall, wall)), "water on one side flows in");
+        check(!LeakPlug.betweenWaters(wall, List.of(water, open, flow, wall)), "it would run out at the side");
+        check(!LeakPlug.betweenWaters(slab, List.of(water, wall, flow, wall)), "or below");
+        check(!LeakPlug.betweenWaters(wall, List.of(water, wall, lava, wall)), "never with lava");
         // Run 20261121T180806599463Z plugged site-prep water with 21 of the house's cobblestone and ran short.
         var cobble = new java.util.LinkedHashMap<String, Integer>();
         cobble.put("minecraft:cobblestone", 39);

@@ -520,6 +520,106 @@ class WideSiteTest {
         assertTrue(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"));
         w.set(new Cell(30, 68, 20), "minecraft:air");
         assertFalse(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"), "it no longer hangs together with his");
+        for (int x = 21; x <= 26; x++) {
+            w.set(new Cell(x, 70, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(x, 70, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        for (int y = 66; y <= 70; y++) {
+            w.set(new Cell(27, y, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(27, y, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        b.sim.body("b0").setPose(20.5, 71, 20.5);
+        assertTrue(crew.scaffoldBusy(new Cell(27, 66, 20), "b1"), "so small a one he may need to get down by");
+        for (int y = 66; y <= 85; y++) for (int z = 21; z <= 24; z++) {
+            w.set(new Cell(27, y, z), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(27, y, z), ReachWork.SCAFFOLD, "b0");
+        }
+        assertTrue(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "his own column");
+        assertFalse(crew.scaffoldBusy(new Cell(27, 66, 20), "b1"), "his own holds without the other end of the bridge");
+        assertTrue(crew.scaffoldBusy(new Cell(20, 65, 20), "b1"), "the floor under his column");
+        b.sim.body("b0").setPose(20.5, 71, 21.5);
+        crew.newTick();
+        b.sim.body("b0").setPose(10.5, 66, 10.5);
+        crew.newTick();
+        assertFalse(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "nobody is on it, and he did not come up by it");
+        for (int y = 66; y <= 71; y++) {
+            b.sim.body("b0").setPose(27.5, y, 24.5);
+            crew.newTick();
+        }
+        b.sim.body("b0").setPose(40.5, 66, 24.5);
+        crew.newTick();
+        assertTrue(crew.scaffoldBusy(new Cell(27, 66, 24), "b1"), "he came by it");
+    }
+
+    /** Nine bots of the tower broke the foot of the scaffolding they stood on and fell to their deaths in one night (live, January 1). */
+    @Test
+    void nobodyBreaksTheFootOfWhatHeStandsOn() {
+        SimWorld w = field(40);
+        for (int y = 65; y <= 90; y++) for (int x = 29; x <= 30; x++) w.set(new Cell(x, y, 20), STONE);
+        Cell foot = new Cell(30, 91, 20);
+        for (Cell c : List.of(foot, new Cell(31, 91, 20), new Cell(31, 92, 20))) w.set(c, ReachWork.SCAFFOLD);
+        WorkReach reach = new SimBuild(w, BuildRig.template(ends()), BuildOptions.defaults(), List.of()).job.crew().reach();
+        BuildTask cut = Openings.breaking(foot);
+        Cell hanging = new Cell(31, 93, 20), ledge = new Cell(29, 91, 20);
+        assertEquals("own_footing", reach.check(hanging, cut));
+        assertNull(reach.check(ledge, cut));
+        var spots = reach.spots(hanging, List.of(cut), Set.of()).spots();
+        assertEquals(List.of(new Cell(30, 92, 20)), spots.stream().map(WorkReach.Spot::stand).toList(), "from there it is a step down");
+        assertEquals("own_footing", reach.check(hanging, Openings.breaking(new Cell(30, 90, 20))), "nor the block it all stands on");
+        w.set(new Cell(31, 90, 20), STONE);
+        assertNull(reach.check(hanging, cut), "the other column stands by itself now");
+    }
+
+    /** For six items nobody had the crew opened all 400 boxes of the base again every two minutes (live, January 1): whoever fills one tells it. */
+    @Test
+    void readBoxesStayReadOnAWideSite() {
+        for (boolean wide : new boolean[] {true, false}) {
+            SimWorld w = field(90);
+            Map<Cell, String> cells = wide ? ends() : new LinkedHashMap<>(Map.of(new Cell(0, 65, 8), STONE));
+            Cell box = new Cell(-6, 65, -6);
+            w.putContainer(box, "minecraft:chest", Map.of(STONE, 64));
+            SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+            Crew crew = b.job.crew();
+            assertEquals(wide, crew.wide());
+            crew.ledger().stock().observe(box, Map.of(STONE, 64), 100, "b0");
+            crew.supplies.old(100);
+            assertEquals(wide ? List.of() : List.of(box), crew.supplies.old(100 + Supplies.MAX_LOOK_AGAIN));
+            assertEquals(List.of(box), crew.supplies.old(100 + Supplies.WIDE_LOOK_AGAIN));
+        }
+    }
+
+    /** Live base, January 1: towers stood on the lids of two supply boxes, and no box opens with something on it. */
+    @Test
+    void aTowerOnTheLidOfABoxMayGoAndNoneIsPutThere() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 70; x++) cells.put(new Cell(x, 66, 0), STONE);
+        cells.put(new Cell(40, 90, 40), STONE);
+        cells.forEach(w::set);
+        Cell box = new Cell(20, 66, 20), on = new Cell(20, 67, 20), free = new Cell(30, 66, 20);
+        for (int y = 66; y <= 71; y++) cells.put(new Cell(20, y, 20), "minecraft:air");
+        cells.put(free, "minecraft:air");
+        w.putContainer(box, "minecraft:shulker_box[facing=up]", Map.of(STONE, 64));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        Crew crew = b.job.crew();
+        b.rig.ledger.scope(c -> true);
+        b.rig.ledger.addContainer(box);
+        for (int y = 67; y <= 70; y++) {
+            w.set(new Cell(20, y, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(20, y, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        b.add("b0", new Cell(10, 65, 10), Map.of());
+        b.start();
+        crew.active("b0", true);
+        assertFalse(b.rig.ledger.isProtected(on), "nobody is on it");
+        assertTrue(b.rig.ledger.isProtected(free), "the house goes there");
+        b.sim.body("b0").setPose(20.5, 71, 20.5);
+        assertTrue(b.rig.ledger.isProtected(on), "he stands on it");
+        crew.newTick();
+        assertTrue(crew.reserved().contains(on));
+        assertFalse(crew.kept().contains(on), "the site is still cleared there");
+        assertNull(com.vulpine.mcb.core.build.scaffold.Columns.columnScaffold(25, 25, 80, c -> c.equals(new Cell(25, 66, 25)) ? "minecraft:shulker_box[facing=up]" : "minecraft:air",
+            crew.board.facts(), Set.of(), true));
     }
 
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */
@@ -1396,6 +1496,47 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /**
+     * Closed basins with more of the house still to come: a wall was taken out for the bucket, and with a gap in the wall no water was poured. Six such
+     * gaps and four others were all the openings ten bots may have, and the base stood still (live, January 1).
+     */
+    @Test
+    void waterIsPouredThroughTheGapThatWasMadeForIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -42; x <= -38; x++) for (int y = 65; y <= 67; y++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, y, z), "minecraft:gray_concrete");
+        for (int x = -42; x <= -38; x++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, 68, z), OBSIDIAN); // nobody has a pickaxe for the top
+        for (int x = -41; x <= -39; x++) cells.put(new Cell(x, 66, 9), "minecraft:water[level=0]");
+        cells.forEach((c, state) -> { if (!state.contains("water")) w.set(c, state); });
+        Cell later = new Cell(40, 65, 5);
+        cells.put(later, "minecraft:bookshelf"); // nobody has it
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 12), Map.of("minecraft:water_bucket", 3, "minecraft:gray_concrete", 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(8_000);
+        cells.forEach((c, state) -> { if (!c.equals(later)) assertEquals(state, w.state(c), c.text()); });
+    }
+
+    /** Leaves in the middle of a crown, with leaves all round: 70 of the base's were left behind theirs (live, January 1). One comes off for them. */
+    @Test
+    void theLeavesInsideACrownGoInThroughIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String leaves = "minecraft:oak_leaves[distance=2,persistent=true,waterlogged=false]";
+        for (int x = -42; x <= -38; x++) for (int y = 65; y <= 69; y++) for (int z = 6; z <= 10; z++) cells.put(new Cell(x, y, z), leaves);
+        Cell inside = new Cell(-40, 67, 8);
+        cells.put(new Cell(-40, 65, 8), "minecraft:oak_log[axis=y]");
+        cells.put(new Cell(-40, 66, 8), "minecraft:oak_log[axis=y]");
+        cells.forEach((c, state) -> { if (!c.equals(inside) && !c.equals(inside.offset(1, 0, 0))) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 12), Map.of("minecraft:oak_leaves", 6, "minecraft:shears", 1, ScaffoldPlans.ITEM, 16));
+        b.start();
+        assertTrue(b.job.crew().openings.removable(new Cell(-42, 67, 8)));
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()));
+    }
+
     /** Two lamps in a floor over a shaft six deep: nobody gets to the bottom of it, and a block at the shaft's wall right under each will do (live tower, December 31). */
     @Test
     void lampsOverADeepShaftGoInOnABlockAtItsWall() {
@@ -1786,6 +1927,131 @@ class WideSiteTest {
         b.run(j -> STONE.equals(w.state(block)), 2000);
         assertEquals(STONE, w.state(block), String.valueOf(b.job.snapshot()));
         assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), "in the meantime");
+    }
+
+    /**
+     * More blocks were left than there were bots, so that none took down scaffolds; but they were in the hands of a few or had no stand, and the
+     * others stood by: of the tower's last 5,000 scaffolds none came down in half an hour (live, January 1).
+     */
+    @Test
+    void whoGetsToNoneOfTheLastBlocksTakesOutWhatIsInNobodysWay() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        List<Cell> left = new ArrayList<>(), blocks = new ArrayList<>();
+        for (int x = -15; x <= -13; x++) for (int z = -1; z <= 1; z++) left.add(new Cell(x, 65, z));
+        left.forEach(c -> cells.put(c, "minecraft:air"));
+        for (int i = 0; i < 6; i++) blocks.add(new Cell(i % 2 == 0 ? 40 : -40, 65, 50 - 20 * i));
+        blocks.forEach(c -> cells.put(c, STONE));
+        w.set(new Cell(-45, 65, 0), STONE);
+        w.set(new Cell(45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 55), Map.of(STONE, 8));
+        b.add("b1", new Cell(0, 65, 0), Map.of()); // the other one has all there is
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        left.forEach(c -> w.set(c, "minecraft:dirt"));
+        b.run(j -> blocks.stream().filter(c -> STONE.equals(w.state(c))).count() >= 4, 4000);
+        assertTrue(blocks.stream().anyMatch(c -> !STONE.equals(w.state(c))), "there is still to build");
+        assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), String.valueOf(b.job.snapshot()));
+    }
+
+    /**
+     * 70 candles and snow layers that wait for the last block, and 40 more cells, were too many for any scaffold to come down, and the ways to all
+     * 230 boxes held half of them: of the tower's last 5,100 none came down for an hour (live, January 1).
+     */
+    @Test
+    void whatWaitsForTheLastBlockAndBoxesNobodyNeedsKeepNoScaffoldStanding() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int i = 0; i < 120; i++) cells.put(new Cell(-30 + i % 12 * 2, 65, 20 + i / 12 * 2), "minecraft:red_candle[candles=2,lit=false,waterlogged=false]");
+        Cell shelf = new Cell(20, 74, -30), last = new Cell(45, 65, 0);
+        cells.put(shelf, STONE);
+        cells.forEach((c, state) -> { if (!c.equals(last)) w.set(c, state.replace("candles=2", "candles=1")); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-60, 65, 0), Map.of());
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        List<Cell> tower = new ArrayList<>();
+        for (int y = 65; y <= 74; y++) tower.add(new Cell(21, y, -30));
+        for (Cell c : tower) {
+            crew.board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        w.set(new Cell(20, 75, -30), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        crew.ledger().addContainer(new Cell(20, 75, -30));
+        crew.ledger().stock().observe(new Cell(20, 75, -30), Map.of("minecraft:dirt", 5), b.sim.tick(), "b0"); // up there, and only the tower leads to it
+        Set<Cell> left = new java.util.HashSet<>(crew.whole().tends().stream().map(t -> t.cell()).toList());
+        left.add(last);
+        assertEquals(121, left.size());
+        assertFalse(new LastWays(crew).spare(left, Set.of(), b.sim.tick()).isEmpty());
+        crew.ledger().stock().observe(new Cell(20, 75, -30), Map.of(STONE, 5), b.sim.tick(), "b0");
+        assertTrue(new LastWays(crew).spare(left, Set.of(), b.sim.tick()).isEmpty(), "the last block is in that one");
+    }
+
+    /**
+     * All scaffolds of the tower hung together in a few large structures, and one way up a structure kept all of it: 4,900 for its last 80 cells
+     * (live, January 1). Of a structure only the way stays, with what it hangs from.
+     */
+    @Test
+    void ofAStructureOnlyTheWayUpStays() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell last = new Cell(20, 85, -30);
+        for (int x = 14; x <= 20; x++) cells.put(new Cell(x, 84, -30), STONE);
+        cells.forEach(w::set);
+        cells.put(last, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-60, 65, 0), Map.of(STONE, 1));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        List<Cell> up = new ArrayList<>(), rest = new ArrayList<>();
+        for (int y = 65; y <= 84; y++) up.add(new Cell(21, y, -30));
+        for (int x = 22; x <= 40; x++) rest.add(new Cell(x, 70, -30)); // from one column to the next
+        for (int x : new int[] {28, 34, 40}) for (int y = 65; y <= 74; y++) if (y != 70) rest.add(new Cell(x, y, -30));
+        for (List<Cell> part : List.of(up, rest)) for (Cell c : part) {
+            crew.board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        List<Cell> spare = new LastWays(crew).spare(List.of(last), Set.of(), b.sim.tick());
+        assertEquals(Set.of(new Cell(28, 65, -30), new Cell(34, 65, -30), new Cell(40, 65, -30)), Set.copyOf(spare));
+        // whoever works on top of one of them keeps that one
+        assertEquals(Set.of(new Cell(28, 65, -30), new Cell(34, 65, -30)), Set.copyOf(new LastWays(crew).spare(List.of(last), Set.of(new Cell(40, 74, -30)), b.sim.tick())));
+    }
+
+    /** Taken out, a stair with water in it leaves the water behind, which runs down over the work (live base, January 1). */
+    @Test
+    void aBlockWithWaterInItIsNotTakenOutToGetAtAnother() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell dry = new Cell(0, 65, 0), wet = new Cell(4, 65, 0);
+        for (Cell c : List.of(dry, wet)) cells.put(c, "minecraft:cobblestone_stairs[facing=south,half=bottom,shape=straight,waterlogged=" + c.equals(wet) + "]");
+        cells.forEach(w::set);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(2, 65, 3), Map.of("minecraft:iron_pickaxe", 1));
+        b.start();
+        Crew crew = b.job.crew();
+        assertTrue(crew.openings.removable(dry));
+        assertFalse(crew.openings.removable(wet));
+    }
+
+    /** At the end of every leg of a far walk a body came to rest in the middle of a cell, thirteen ticks of sixty (the live base in the simulator, January 1). */
+    @Test
+    void theEndOfALegIsPassedWithoutAStop() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell block = new Cell(45, 65, 0);
+        w.set(new Cell(-45, 65, 0), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 3), Map.of(STONE, 4));
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        long from = b.sim.tick();
+        b.run(j -> STONE.equals(w.state(block)), 2000);
+        long took = b.sim.tick() - from;
+        assertEquals(STONE, w.state(block), String.valueOf(b.job.snapshot()));
+        assertTrue(took < 350, "82 steps in " + took + " ticks");
     }
 
     /** With no storey left with much to do 850 details and panes under the tower's roof still waited for its last blocks (live, December 31). */

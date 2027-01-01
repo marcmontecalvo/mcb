@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.scaffold.Footing;
 import com.vulpine.mcb.core.build.scaffold.Cleanup;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
@@ -49,6 +50,7 @@ import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.world.FixedCells;
 import java.util.AbstractSet;
 import java.util.ArrayDeque;
@@ -127,6 +129,7 @@ final class Crew {
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;
+    final Trails trails = new Trails();
     final Pace.Common thinking = new Pace.Common();
     final Ledges ledges = new Ledges(this);
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
@@ -209,21 +212,23 @@ final class Crew {
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
     private FixedCells reserved;
+    /** {@link #reserved} and the cells on the lids of the crew's boxes. */
+    private FixedCells noScaffold;
     /** {@link #reserved} as it is whenever it is asked: what the site is given once. */
     private final Set<Cell> reservedNow = new AbstractSet<>() {
         @Override
         public boolean contains(Object o) {
-            return reserved().contains(o);
+            return kept().contains(o);
         }
 
         @Override
         public java.util.Iterator<Cell> iterator() {
-            return reserved().iterator();
+            return kept().iterator();
         }
 
         @Override
         public int size() {
-            return reserved().size();
+            return kept().size();
         }
     };
     private Set<Cell> guarded;
@@ -253,7 +258,7 @@ final class Crew {
     private final Set<Cell> pourAnyway = new HashSet<>();
     private final Latches latches;
     private final Machines machines;
-    private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>();
+    private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>(), drawnIn = new HashSet<>();
     final PulseWork pulses;
     final RailWork rails;
     private Cell workPulse;
@@ -307,6 +312,7 @@ final class Crew {
         this.machines = new Machines(board.template().cells(), latches);
         board.template().cells().forEach((c, state) -> {
             if (Machines.tnt(state)) tnt.add(c);
+            if (state.contains("piston[") && "false".equals(BlockState.property(state, "extended"))) drawnIn.add(c);
         });
         late.addAll(latches.parts());
         late.addAll(rails.parts());
@@ -571,7 +577,10 @@ final class Crew {
      * could collapse the support from under that teammate.
      */
     boolean scaffoldBusy(Cell c, String self) {
-        if (active.isEmpty() || !board.scaffolds().containsKey(c)) return false;
+        if (active.isEmpty()) return false;
+        if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null
+            && (leansOn(id, members.get(id).pose(), c) || phase != Phase.CLEANUP && board.scaffolds().containsKey(c) && trails.leads(id, c)));
+        if (!board.scaffolds().containsKey(c)) return false;
         Set<Cell> roots = new HashSet<>();
         for (String id : active) {
             if (id.equals(self)) continue;
@@ -586,21 +595,61 @@ final class Crew {
         if (roots.isEmpty()) return false;
         // asked of a thousand scaffolds by one decision, and the answer is one set for them all
         if (joined == null || joinedVersion != board.version() || !roots.equals(joinedRoots)) {
-            joined = joinedScaffolds(roots);
+            joined = joinedScaffolds(roots, Integer.MAX_VALUE);
             joinedRoots = roots;
             joinedVersion = board.version();
         }
         return joined.contains(c);
     }
 
+    private record Leaning(Cell feet, long version, Map<Cell, Set<Cell>> on, Set<Cell> tower) {}
+
+    /** Scaffolding of no more pieces than this is a tower or a shaft of its own: who is on it needs all of it, to get down or out. */
+    private static final int OWN_TOWER = 64;
+
+    private final Map<String, Leaning> leaning = new HashMap<>();
+    private static final int[][] STEPS = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    /**
+     * The body would come down with {@code c}, where it is or a step on. On a wide site all scaffolds hang together: with one bot anywhere on them
+     * nothing came down, and nine others walked up to what they then had to leave (live tower, January 1). What they need to get down stays by
+     * {@link LastWays}.
+     */
+    private boolean leansOn(String id, Pose pose, Cell c) {
+        Cell feet = pose.cell();
+        Leaning l = leaning.get(id);
+        if (l == null || !l.feet().equals(feet) || l.version() != board.version()) {
+            Map<Cell, Set<Cell>> on = new HashMap<>();
+            for (int[] s : STEPS) {
+                Cell at = feet.offset(s[0], 0, s[1]);
+                Set<Cell> pieces = Footing.leansOn(board.world(), at);
+                if (!pieces.isEmpty()) on.put(at, pieces);
+            }
+            Set<Cell> under = new HashSet<>();
+            for (Cell s : supportCells(pose)) if (board.scaffolds().containsKey(s)) under.add(s);
+            Set<Cell> tower = under.isEmpty() ? under : joinedScaffolds(under, OWN_TOWER);
+            l = new Leaning(feet, board.version(), on, tower.size() > OWN_TOWER ? Set.of() : tower);
+            leaning.put(id, l);
+        }
+        if (l.tower().contains(c)) return true;
+        for (var e : l.on().entrySet()) if (e.getValue().contains(c) && Footing.drops(board.world(), e.getKey(), c)) return true;
+        return false;
+    }
+
+    /** The cells the crew stands on and in. */
+    List<Cell> stoodOn() {
+        return members.values().stream().flatMap(b -> supportCells(b.pose()).stream()).toList();
+    }
+
     /** The scaffolds that hang together with these, as the board was at that version. */
     private Set<Cell> joined, joinedRoots;
     private long joinedVersion;
 
-    private Set<Cell> joinedScaffolds(Set<Cell> roots) {
+    /** The scaffolds that hang together with these; no longer looked for with more than {@code most} of them. */
+    private Set<Cell> joinedScaffolds(Set<Cell> roots, int most) {
         Set<Cell> seen = new HashSet<>(roots);
         ArrayDeque<Cell> todo = new ArrayDeque<>(roots);
-        while (!todo.isEmpty()) {
+        while (!todo.isEmpty() && seen.size() <= most) {
             Cell at = todo.poll();
             for (int[] d : SIX) {
                 Cell next = at.offset(d[0], d[1], d[2]);
@@ -626,6 +675,7 @@ final class Crew {
     void remove(String id) {
         moving.remove(id);
         active.remove(id);
+        leaning.remove(id);
         if (walkScaffolds.remove(id) != null) walkScaffoldsVersion++;
         walking.remove(id);
         members.remove(id);
@@ -691,16 +741,31 @@ final class Crew {
         return guarded;
     }
 
-    /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
-    FixedCells reserved() {
+    /** What the template builds (not its air) and what the job must not edit. */
+    FixedCells kept() {
         refresh();
         return reserved;
+    }
+
+    /** Cells no scaffold may use: those {@link #kept}, and the lids of the crew's boxes. A box with a tower on it does not open. */
+    FixedCells reserved() {
+        refresh();
+        return noScaffold;
+    }
+
+    /** Scaffolding the crew put up, with nobody on it: it may go when it is in the way of something. */
+    boolean spareScaffold(Cell c) {
+        return board.scaffolds().containsKey(c) && !States.isScaffolding(board.template().cells().get(c))
+            && States.isScaffolding(board.world().state(c)) && !scaffoldBusy(c, null);
     }
 
     /** A new tick of the job: what the crew's containers are is read again on the next ask, and only then. */
     void newTick() {
         boxesStale = true;
         ledger().newTick();
+        if (!wide()) return;
+        trails.keep(members.keySet());
+        members.forEach((id, b) -> trails.step(id, b.pose().cell()));
     }
 
     /**
@@ -712,6 +777,8 @@ final class Crew {
         if (reserved != null && !boxesStale && ctx.ledger().containersVersion() == boxesVersion) return;
         boxesStale = false;
         Set<Cell> boxes = ctx.ledger().containerCells();
+        Set<Cell> lids = new TreeSet<>();
+        for (Cell box : boxes) lids.add(box.offset(0, 1, 0));
         boxesVersion = ctx.ledger().containersVersion(); // after the read: settling it may drop a broken one
         // the crew's furnaces are kept standing like its chests: what cooks in them is the build's
         boxes.addAll(ctx.ledger().furnaces().cells());
@@ -721,6 +788,7 @@ final class Crew {
         guarded = new TreeSet<>(options.protectedCells());
         guarded.addAll(boxes);
         reserved = board.template().blocks().but(Set.of(), guarded);
+        noScaffold = reserved.but(Set.of(), lids);
         if (site != null) site.protectedChanged();
     }
 
@@ -874,6 +942,8 @@ final class Crew {
         deferred.addAll(stuck.keySet());
         // first: it drops the plans that are done, and the pool rests on what is left of them
         List<BuildTask> planned = scaffolding.tasks(this, tick);
+        rules.opened(openings.out());
+        wholeRules.opened(openings.out());
         Plan plan = rules.plan(obtainable(stock), deferred, board.scaffolds().keySet());
         plans++;
         Pool pool;
@@ -1507,7 +1577,7 @@ final class Crew {
      * lever that is thrown last. A crew that has nothing to do because the machine's parts are still to be gotten waits on.
      */
     void orderLatches(long idleTicks, long tick) {
-        if (late.isEmpty()) return;
+        if (late.isEmpty() && drawnIn.isEmpty()) return;
         // for good: a body that sets out for one of them is not idle any more
         if (idleTicks >= LATCH_WAIT) {
             Set<String> lacking = work(tick).plan().shortfall().keySet();
@@ -1533,6 +1603,8 @@ final class Crew {
         rails.help(tick);
         // never where it would go off at once, and take the build with it
         early.addAll(live());
+        // put down under power that the drawing has not, it shoots out, and its head stands where something else is drawn
+        for (Cell c : drawnIn) if (board.verdict(c) == Verdict.PLACE && !freed.contains(c) && powered(c, board.world()) && !powered(c, board.template().cells()::get)) early.add(c);
         if (early.equals(heldBack)) return;
         heldBack = early;
         rules.holdBack(early);
@@ -1558,7 +1630,11 @@ final class Crew {
 
     /** The cells of TNT still to come that power reaches as things stand. */
     List<Cell> live() {
-        return tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE && Power.reaches(c, board.world(), s -> board.facts().of(States.parse(s).name()).fullCube())).toList();
+        return tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE && powered(c, board.world())).toList();
+    }
+
+    private boolean powered(Cell c, WorldView in) {
+        return Power.reaches(c, in, s -> board.facts().of(States.parse(s).name()).fullCube());
     }
 
     /**

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.supply;
 import static com.vulpine.mcb.core.supply.Rig.NEAR;
 import static com.vulpine.mcb.core.supply.Rig.map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.job.Task.Status;
@@ -54,6 +55,7 @@ class WayToTheBoxTest {
         rig.ledger.ways(ways(List.of(STAIRS, LANDING)));
         assertEquals(Status.DONE, clock.run(rig.ledger.fetch(bot.body, map(LANTERN, 4))));
         assertEquals(List.of(STAIRS, LANDING, NEAR), walked());
+        assertTrue(bot.calls("goTo").get(0).args().getFirst() instanceof com.vulpine.mcb.core.body.Goal.Near, "the end of a leg is passed, not stood on");
         assertEquals(4, bot.count(LANTERN));
     }
 

@@ -64,6 +64,22 @@ class BowlsTest {
         walks(sim, b, c(0, 2, 0));
     }
 
+    /**
+     * Water runs over the composters of the base's furnace aisle: a bot dropped into one, and with the water over its feet no step out of there
+     * counted as possible (live, January 1: it was let go there five times).
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 4})
+    void outOfABowlUnderRunningWaterABodyGets(int to) {
+        Simulation sim = aisle("minecraft:composter[level=0]");
+        sim.world().set(c(0, 2, 0), "minecraft:water[level=1]");
+        sim.world().set(c(1, 2, 0), "minecraft:water[level=2]");
+        sim.world().set(c(2, 2, 0), "minecraft:water[level=3]");
+        SimBody b = sim.addBody("a", c(-1, 2, 0));
+        b.setPose(1.5, 1.125, 0.5);
+        walks(sim, b, c(to, 2, 0));
+    }
+
     /** As the two bots of the tower sat: scaffolding beside the cauldron, and more of it hanging over the floor there. */
     @ParameterizedTest
     @ValueSource(ints = {2, 3})

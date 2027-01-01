@@ -130,6 +130,13 @@ final class Openings {
         return out;
     }
 
+    /** The blocks that are out for a cell behind them. */
+    Set<Cell> out() {
+        Set<Cell> out = new HashSet<>();
+        for (Opening o : all) out.addAll(o.blocks());
+        return out;
+    }
+
     /** A block is out, or coming out. */
     boolean live() {
         return live(c -> true);
@@ -277,7 +284,9 @@ final class Openings {
     /** The block is out and the cell is no nearer: nothing reaches it, or its item is gone. */
     private boolean lost(Opening o, long tick) {
         Cell t = o.target();
-        if (crew.deferrals.stanceless(t, tick) && !crew.scaffolding.pending(t, crew.members().keySet())) return true;
+        // on a wide site it is enough that one looked: with ten all over it nobody came back to an open wall, and ten of them kept all others shut
+        if (crew.deferrals.stanceless(t, tick) && (crew.wide() ? crew.members().keySet().stream().anyMatch(m -> !crew.scaffolding.pending(t, Set.of(m)))
+            : !crew.scaffolding.pending(t, crew.members().keySet()))) return true;
         PlaceCell p = crew.whole(tick).place(t);
         if (p != null) return p.shortOfStock();
         FillCell f = crew.whole(tick).fill(t);
@@ -527,6 +536,7 @@ final class Openings {
     private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
         Way best = null;
         for (Cell n : round(t)) {
+            if (best != null && pours(t)) break; // through the top nothing runs out
             if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(new Cut(n, null), t)) continue;
             Way w = way(self, feet, t, new Cut(n, null), inv, tick);
             if (w != null && (best == null || w.cost() < best.cost())) best = w;
@@ -548,7 +558,7 @@ final class Openings {
      */
     private List<Cell> round(BuildTask t) {
         List<Cell> out = new ArrayList<>();
-        for (int[] d : FACES) out.add(t.cell().offset(d[0], d[1], d[2]));
+        for (int[] d : pours(t) ? FROM_ABOVE : FACES) out.add(t.cell().offset(d[0], d[1], d[2]));
         if (t.kind() != BuildTask.Kind.BREAK || !crew.board.sealedAir().contains(t.cell())) return out;
         for (int[] d : FACES) {
             if (d[1] == 0 && BlockState.isAir(String.valueOf(crew.board.world().state(t.cell().offset(d[0], 0, d[2]))))) out.add(t.cell().offset(d[0], 1, d[2]));
@@ -577,8 +587,8 @@ final class Openings {
         if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
-        boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state);
-        if (!plain || States.FLUIDS.contains(s.name())
+        boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state) || crew.wide() && s.name().endsWith("_leaves");
+        if (!plain || States.isWet(state) // its water would stay behind and run down
             || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
         if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block
         if (crew.ledger().containers().stream().anyMatch(c -> c.cell().equals(n))) return false;

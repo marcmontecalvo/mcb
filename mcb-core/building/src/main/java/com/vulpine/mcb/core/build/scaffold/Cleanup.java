@@ -9,11 +9,25 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Taking the scaffolding down once the build is done. */
 public final class Cleanup {
     private Cleanup() {}
+
+    private static boolean grounded(WorldView world, Cell p) {
+        String below = world.state(p.offset(0, -1, 0));
+        if (below == null) return false;
+        String id = States.parse(below).name();
+        return !States.REPLACEABLE.contains(id) && !id.equals(ScaffoldGame.BLOCK);
+    }
+
+    /** How far each piece of scaffolding among these cells hangs from its column ({@link ScaffoldGame#distances}). */
+    public static Map<Cell, Integer> hangs(WorldView world, Collection<Cell> scaffolds) {
+        List<Cell> ropes = scaffolds.stream().filter(p -> States.isScaffolding(world.state(p))).toList();
+        return ScaffoldGame.distances(ropes, p -> grounded(world, p));
+    }
 
     /**
      * Cells to break for scaffold cells still standing (top first: y descending, then x, z), once the
@@ -26,12 +40,7 @@ public final class Cleanup {
         // A rope has ground when the cell under it is neither replaceable nor scaffolding (looser than
         // the sturdy-top rule used to place it, as scaffolding.py's roots take any solid block).
         Set<Cell> falls = new HashSet<>(ropes);
-        falls.removeAll(ScaffoldGame.roots(ropes, p -> {
-            String below = world.state(p.offset(0, -1, 0));
-            if (below == null) return false;
-            String id = States.parse(below).name();
-            return !States.REPLACEABLE.contains(id) && !id.equals(ScaffoldGame.BLOCK);
-        }));
+        falls.removeAll(ScaffoldGame.roots(ropes, p -> grounded(world, p)));
         List<Cell> order = new ArrayList<>(scaffolds);
         order.sort(Comparator.comparingInt((Cell c) -> -c.y()).thenComparingInt(Cell::x).thenComparingInt(Cell::z));
         List<Cell> out = new ArrayList<>();

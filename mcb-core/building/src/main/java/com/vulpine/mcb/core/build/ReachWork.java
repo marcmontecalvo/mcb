@@ -12,13 +12,17 @@ import com.vulpine.mcb.core.reach.Verdict;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.scaffold.Footing;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -157,11 +161,12 @@ public final class ReachWork implements WorkReach {
     /** Arrival as the executor sees it: the real eye, not crowding a place target. */
     @Override
     public String check(Cell feet, BuildTask task) {
-        return check(reachWorld().at(feet), task);
+        return drops(feet, task) ? OWN_FOOTING : check(reachWorld().at(feet), task);
     }
 
     @Override
     public String check(Pose body, BuildTask task) {
+        if (drops(body.cell(), task)) return OWN_FOOTING;
         ReachWorld w = reachWorld();
         Verdict v = new com.vulpine.mcb.core.reach.Spots(w).arrived(body, workOf(w, task).goal(), Set.of());
         return v.ok() ? null : v.reason();
@@ -174,8 +179,41 @@ public final class ReachWork implements WorkReach {
 
     @Override
     public WorkReach.Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int most) {
+        WorkReach.Spots found = plan(from, tasks, taken, most);
+        Set<Cell> avoid = new HashSet<>(taken);
+        List<Spot> safe = new ArrayList<>();
+        boolean complete = true;
+        for (int again = 0; ; again++) {
+            List<BuildTask> left = new ArrayList<>();
+            for (Spot s : found.spots()) {
+                List<BuildTask> falls = s.covers().stream().filter(t -> drops(s.stand(), t)).toList();
+                if (falls.isEmpty()) {
+                    safe.add(s);
+                    continue;
+                }
+                avoid.add(s.stand());
+                left.addAll(falls);
+                List<BuildTask> rest = s.covers().stream().filter(t -> !falls.contains(t)).toList();
+                if (!rest.isEmpty()) safe.add(new Spot(s.stand(), s.walk(), rest));
+            }
+            complete &= found.complete();
+            if (left.isEmpty() && again == 0) return found;
+            if (left.isEmpty() || again == OTHER_STANDS) return new WorkReach.Spots(safe, complete && left.isEmpty(), complete ? found.only() : null);
+            found = plan(from, left, avoid, most);
+        }
+    }
+
+    /** So many times another stand is looked for than one that comes down with the scaffolding to be broken. */
+    private static final int OTHER_STANDS = 3;
+    private static final String OWN_FOOTING = "own_footing";
+
+    private WorkReach.Spots plan(Cell from, Collection<BuildTask> tasks, Set<Cell> taken, int most) {
         ReachWorld w = reachWorld();
         return StandPlan.of(w, heldBatch != null ? heldBatch : new Batch(w), from, tasks, taken, Math.min(most, spotLimit));
+    }
+
+    private boolean drops(Cell feet, BuildTask task) {
+        return task.kind() == BuildTask.Kind.BREAK && Footing.drops(world, feet, task.cell());
     }
 
     @Override

@@ -94,6 +94,37 @@ final class LeakPlug {
         return !player.level().getFluidState(pos).isEmpty();
     }
 
+    /** A fluid is in the cell and would go on from there. */
+    static boolean leaks(ServerPlayer player, BlockPos pos) {
+        if (!fluidAt(player, pos)) return false;
+        var level = player.level();
+        var beside = new java.util.ArrayList<BlockState>();
+        for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) beside.add(level.getBlockState(pos.relative(d)));
+        return !betweenWaters(level.getBlockState(pos.below()), beside);
+    }
+
+    /**
+     * A hole with water on two sides and no way out: what flows in goes nowhere, and a block put back is there to be broken again (live base,
+     * January 1: 68 times the same one, in a channel where the drawing has a gate).
+     */
+    static boolean betweenWaters(BlockState below, List<BlockState> beside) {
+        int wet = 0;
+        for (var side : beside) {
+            if (isWater(side)) wet++;
+            else if (!stops(side)) return false;
+        }
+        return wet >= 2 && (isWater(below) || stops(below));
+    }
+
+    private static boolean isWater(BlockState state) {
+        var fluid = state.getFluidState().getType();
+        return fluid == net.minecraft.world.level.material.Fluids.WATER;
+    }
+
+    private static boolean stops(BlockState state) {
+        return state.getFluidState().isEmpty() && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+    }
+
     static boolean fluidBeside(ServerPlayer player, BlockPos pos) {
         for (var d : net.minecraft.core.Direction.values()) if (fluidAt(player, pos.relative(d))) return true;
         return false;

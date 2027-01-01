@@ -56,6 +56,7 @@ public final class Columns {
             if (cell == null) return null;
             if (States.isSolid(cell, facts)) {
                 if (scaffolding && !States.sturdyUp(cell, facts)) return null;
+                if (scaffolding && cell.contains("shulker_box[facing=up")) return null; // it would not open any more
                 return cur == top ? null : new Cell(x, cur + 1, z);
             }
             // whatever is further down, the column would pass through this one: over a tower that is a step, not a way down

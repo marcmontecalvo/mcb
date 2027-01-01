@@ -1,5 +1,8 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.scaffold.Cleanup;
+import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,8 +23,11 @@ import java.util.Set;
 final class LastWays {
     /** With no more than this left of the details the scaffolds nobody needs begin to come down. */
     static final int LAST_FEW = 8;
-    /** The same on a wide site, doors and all: the tower's last dozen blocks and 37 doors kept 12,000 scaffolds standing for hours (live, December 31). */
-    static final int LAST_OF_MANY = 100;
+    /**
+     * The same on a wide site, doors, second candles and all: the tower's last dozen blocks and 37 doors kept 12,000 scaffolds standing for hours (live,
+     * December 31), and with the 70 candles and snow layers that wait for the last block it was too many again (January 1).
+     */
+    static final int LAST_OF_MANY = 300;
 
     /**
      * On a wide site they are not looked for more often than this (ticks): it takes the walks to hundreds of boxes, and every door somebody
@@ -34,6 +40,10 @@ final class LastWays {
     /** The cells the ways go through and stand on, with what is in them; null when no ways are known. */
     private Map<Cell, String> ways;
     private long found = Long.MIN_VALUE / 2;
+    /** On a wide site: the scaffolding as it stood at the last look with how far each piece hangs from its column, and with it all else that is temporary. */
+    private Map<Cell, Integer> hangs = Map.of();
+    private Set<Cell> looked = Set.of();
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     LastWays(Crew crew) {
         this.crew = crew;
@@ -49,7 +59,41 @@ final class LastWays {
         if (ways == null) return List.of();
         Set<Cell> used = new HashSet<>(ways.keySet());
         used.addAll(held);
-        return CleanupTasks.clearOf(crew.board, left, used);
+        return crew.wide() ? cutFree(left, used) : CleanupTasks.clearOf(crew.board, left, used);
+    }
+
+    /**
+     * On a wide site all scaffolds hang together in a few large structures, and one way up a structure kept all of it: 4,900 of the tower's for 80
+     * cells (live, January 1). Of each only the cells of a way stay, those near the work, those with
+     * somebody on them, and what these stand on and hang from.
+     */
+    private List<Cell> cutFree(Collection<Cell> left, Set<Cell> used) {
+        Map<Cell, List<Cell>> boxes = CleanupTasks.boxes(left);
+        Set<Cell> stay = new HashSet<>();
+        for (Cell c : hangs.keySet()) if (used.contains(c) || nearOne(boxes, c)) holdUp(c, stay);
+        for (Cell c : crew.stoodOn()) if (hangs.containsKey(c)) holdUp(c, stay); // on his way up to a block in the air
+        for (Cell c : crew.trails.cells()) if (hangs.containsKey(c)) holdUp(c, stay); // and the way he came by
+        // what went up since the last look is somebody's, and so is what it stands on and hangs from
+        for (Cell c : crew.board.scaffolds().keySet()) if (!looked.contains(c)) {
+            Cell below = c.offset(0, -1, 0);
+            if (hangs.containsKey(below)) holdUp(below, stay);
+            else for (int[] d : SIDES) if (hangs.containsKey(c.offset(d[0], 0, d[1]))) holdUp(c.offset(d[0], 0, d[1]), stay);
+        }
+        List<Cell> spare = crew.board.scaffolds().keySet().stream().filter(c -> looked.contains(c) && !stay.contains(c) && !used.contains(c) && !nearOne(boxes, c)).toList();
+        return spare.isEmpty() ? List.of() : Cleanup.actions(crew.board.template(), crew.board.world(), spare);
+    }
+
+    /** The scaffolding cell and all it hangs from, down to the one that stands on something. */
+    private void holdUp(Cell cell, Set<Cell> stay) {
+        for (Cell c = cell; c != null && stay.add(c); ) {
+            Cell below = c.offset(0, -1, 0), next = hangs.containsKey(below) ? below : null;
+            int far = hangs.getOrDefault(c, 0);
+            if (next == null && far > 0) for (int[] d : SIDES) {
+                Cell n = c.offset(d[0], 0, d[1]);
+                if (hangs.getOrDefault(n, ScaffoldGame.UNSTABLE) == far - 1) next = n;
+            }
+            c = next;
+        }
     }
 
     private boolean holds(Collection<Cell> left) {
@@ -72,7 +116,11 @@ final class LastWays {
         if (crew.wide()) crew.siteWalks.soon();
         else crew.siteWalks.renew();
         Set<Cell> to = new HashSet<>(work);
-        for (var c : crew.ledger().containers()) if (BuildBoard.box(crew.board.template()).near(c.cell(), Supplies.HERE)) to.add(c.cell());
+        Set<String> lacks = lacks();
+        for (var c : crew.ledger().containers()) {
+            if (!BuildBoard.box(crew.board.template()).near(c.cell(), Supplies.HERE)) continue;
+            if (!crew.wide() || !c.known() || lacks.stream().anyMatch(c.contents()::containsKey)) to.add(c.cell());
+        }
         if (crew.wide()) {
             // what nobody gets to yet keeps the scaffolds round it, and the others come down meanwhile
             Map<Cell, List<Cell>> boxes = new HashMap<>();
@@ -92,14 +140,32 @@ final class LastWays {
             found.put(under, crew.board.world().state(under));
         }
         ways = found;
+        if (!crew.wide()) return;
+        looked = Set.copyOf(crew.board.scaffolds().keySet());
+        hangs = Cleanup.hangs(crew.board.world(), looked);
     }
 
-    private static Cell box(Cell c, int dx, int dy, int dz) {
+    /**
+     * What the last blocks take and nobody has on him. On a wide site only the boxes with that in them are somewhere to go: the ways to all 230 of
+     * the tower's held half of its last 5,000 scaffolds, and for hours nothing came down (live, January 1).
+     */
+    private Set<String> lacks() {
+        Map<String, Integer> takes = new HashMap<>();
+        for (Cell c : work) {
+            String drawn = crew.board.template().cells().get(c); // null: something to take out beside the drawing
+            if (drawn != null) Materials.uses(drawn, crew.board.facts()).forEach(item -> takes.merge(item, 1, Integer::sum));
+        }
+        for (var b : crew.members().values()) b.inventory().counts().forEach((item, n) -> takes.computeIfPresent(item, (k, left) -> left - n));
+        takes.values().removeIf(n -> n <= 0);
+        return takes.keySet();
+    }
+
+    static Cell box(Cell c, int dx, int dy, int dz) {
         int side = CleanupTasks.CLEAR;
         return new Cell(Math.floorDiv(c.x(), side) + dx, Math.floorDiv(c.y(), side) + dy, Math.floorDiv(c.z(), side) + dz);
     }
 
-    private static boolean nearOne(Map<Cell, List<Cell>> boxes, Cell s) {
+    static boolean nearOne(Map<Cell, List<Cell>> boxes, Cell s) {
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
             for (Cell c : boxes.getOrDefault(box(s, x, y, z), List.of())) if (CleanupTasks.near(s, c)) return true;
         }

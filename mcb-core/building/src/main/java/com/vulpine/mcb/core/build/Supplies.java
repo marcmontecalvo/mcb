@@ -48,6 +48,11 @@ final class Supplies {
      * fill them, but the crew stops walking to the same empty chests every {@link #LOOK_AGAIN} ticks.
      */
     static final long MAX_LOOK_AGAIN = 1600;
+    /**
+     * On a wide site. Whoever closes a chest there tells the crew what is in it, and every item taken out was a reason to begin anew: ten bots opened
+     * the base's 400 boxes again every two minutes, 1,700 looks for 54 trips that took something, for six items nobody had (live, January 1).
+     */
+    static final long WIDE_LOOK_AGAIN = 24_000;
 
     /** How far from the house a chest still is one of "the chests here": as far as one from the player who says so. */
     static final int HERE = 16;
@@ -802,7 +807,7 @@ final class Supplies {
         List<Cell> remembered = read.stream().filter(c -> c.seenTick() < began).map(CrewStock.Container::cell).toList();
         if (!remembered.isEmpty()) return remembered;
         long last = read.stream().mapToLong(CrewStock.Container::seenTick).max().orElse(Long.MAX_VALUE);
-        if (read.isEmpty() || tick - last < lookInterval) return List.of();
+        if (read.isEmpty() || tick - last < (crew.wide() ? WIDE_LOOK_AGAIN : lookInterval)) return List.of();
         return read.stream().map(CrewStock.Container::cell).toList();
     }
 

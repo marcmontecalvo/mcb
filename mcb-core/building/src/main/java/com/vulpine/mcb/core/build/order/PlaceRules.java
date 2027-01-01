@@ -62,7 +62,14 @@ public final class PlaceRules {
     private IntSupplier detailsUnder = () -> Integer.MIN_VALUE;
     private int under = Integer.MIN_VALUE;
     private Set<Cell> sealedCells = Set.of();
+    /**
+     * With no more blocks than this left of a wide site the frames, stands and chests far from them do not wait: three blocks nobody got to and 3,700
+     * scaffolds kept the tower's last 31 items in their boxes (live, January 1).
+     */
+    private static final int FEW = 300;
     private Set<Cell> pourAnyway = Set.of();
+    /** Blocks taken out to get at a cell behind them, which go back right after: water is poured through such a gap. */
+    private Set<Cell> opened = Set.of();
     private Set<Cell> heldBack = Set.of(), wasHeldBack = Set.of();
     private Set<Cell> barren = Set.of();
     private final TendRules tending;
@@ -130,6 +137,10 @@ public final class PlaceRules {
     }
 
     /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
+    public void opened(Set<Cell> blocks) {
+        opened = Set.copyOf(blocks);
+    }
+
     public void pourAnyway(Set<Cell> cells) {
         pourAnyway = Set.copyOf(cells);
     }
@@ -217,7 +228,7 @@ public final class PlaceRules {
 
         LinkedHashMap<String, Integer> remaining = remaining(stock);
         // on a wide site a wall that is set aside comes yet: poured without it the water runs out and washes away what is below
-        PourRules.Pours pours = table.pours.plan(stock, deferred, board.wide() && othersLeft ? Set.of() : hold.cells, pourAnyway);
+        PourRules.Pours pours = table.pours.plan(stock, deferred, board.wide() && othersLeft ? opened : hold.cells, pourAnyway);
         pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         // an item only a chest lacks holds up no block: the scaffold step still runs
         boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());
@@ -227,7 +238,7 @@ public final class PlaceRules {
         tends.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         busy |= tends.ready();
         FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy,
-            specialsLeft, leftOut);
+            board.wide() && rows.count <= FEW, specialsLeft, leftOut);
         if (!structureLeft && !busy && !comes() && fills.fills().stream().noneMatch(f -> f.status() == FillCell.Status.READY)) tends = tending.lit(tends);
         fills.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);

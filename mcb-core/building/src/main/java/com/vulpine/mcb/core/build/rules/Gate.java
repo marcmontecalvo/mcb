@@ -40,7 +40,9 @@ public final class Gate {
         String ident = target.name();
         Cell below = pos.offset(0, -1, 0);
         String belowState = around[5];
-        if (!wetBelow && !States.FLUIDS.contains(ident) && States.FLUIDS.contains(States.parse(belowState).name())) {
+        // a block with water in it goes into its own water, and what is below ran down from there
+        boolean itsOwn = States.isWaterlogged(state) && States.FLUIDS.contains(States.parse(String.valueOf(world.state(pos))).name());
+        if (!wetBelow && !itsOwn && !States.FLUIDS.contains(ident) && States.FLUIDS.contains(States.parse(belowState).name())) {
             return GateReason.UNFILLED; // over water: fill the column with dirt first, never float
         }
         if (facts.of(ident).gravity() && !States.isSolid(belowState, facts)) return GateReason.BELOW;

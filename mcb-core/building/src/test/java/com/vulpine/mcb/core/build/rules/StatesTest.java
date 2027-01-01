@@ -264,6 +264,22 @@ class StatesTest {
         assertEquals(GateReason.UNKNOWN, Gate.check(new Cell(0, 1, 0), "minecraft:stone", w, FACTS));
     }
 
+    /**
+     * A stair full of water was taken out to get at something behind it. Its water stayed and ran down, and over that water the stair did not go
+     * back in: five bots took turns clearing the cell below (live base, January 1).
+     */
+    @Test
+    void whatRunsDownFromItsOwnCellDoesNotKeepAWetBlockOut() {
+        MemoryWorld w = new MemoryWorld();
+        Cell c = new Cell(0, 2, 0);
+        w.set(new Cell(1, 2, 0), "minecraft:stone").set(c, "minecraft:water[level=0]").set(c.offset(0, -1, 0), "minecraft:water[level=8]");
+        String stair = "minecraft:cobblestone_stairs[facing=south,half=bottom,shape=straight,waterlogged=true]";
+        assertNull(Gate.check(c, stair, w, FACTS));
+        assertEquals(GateReason.UNFILLED, Gate.check(c, stair.replace("waterlogged=true", "waterlogged=false"), w, FACTS), "the water has to go first");
+        w.set(c, "minecraft:air");
+        assertEquals(GateReason.UNFILLED, Gate.check(c, stair, w, FACTS), "a pond below");
+    }
+
     /** Running water washes dust and torches away as often as they are put down: two bots did that for an hour (live base, January 1). */
     @Test
     void whatWaterWashesAwayWaitsUntilItIsGone() {
