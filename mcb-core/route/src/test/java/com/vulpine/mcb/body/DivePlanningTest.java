@@ -142,4 +142,35 @@ class DivePlanningTest {
         assertEquals("reached", result.status(), "dive with edits: " + result.route());
         assertTrue(result.steps().isEmpty(), "pure open ocean needs no block edits");
     }
+
+    /**
+     * An underwater place is reached a second time at a higher cost if more air is left then. A hole of air beyond it once led back to it, so that each
+     * was the other's way there, and whoever followed that way went round for ever (live tower, January 1; here the maze of seed 83).
+     */
+    @Test
+    void aHoleOfAirBeyondAPlaceIsNoWayToIt() {
+        for (int seed = 80; seed < 90; seed++) {
+            var planner = maze(seed);
+            var result = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(30), () -> planner.search(20_000), "seed " + seed);
+            assertTrue(result.route().size() < 400, "seed " + seed + ": " + result.route().size());
+        }
+    }
+
+    /** A flooded cellar with rocks in the water and holes of air here and there. */
+    private static RoutePlanner maze(int seed) {
+        var random = new java.util.Random(seed);
+        var world = ocean(44);
+        for (int i = 0; i < 260; i++) {
+            int x = random.nextInt(11) - 5, y = 45 + random.nextInt(18), z = random.nextInt(11) - 5;
+            world.fill(STONE, x, Math.min(5, x + random.nextInt(3)), y, y, z, Math.min(5, z + random.nextInt(3)));
+        }
+        for (int i = 0; i < 12; i++) {
+            int x = random.nextInt(11) - 5, y = 45 + random.nextInt(16), z = random.nextInt(11) - 5;
+            world.clear(x, x, y, y + 1, z, z);
+        }
+        var goal = new RoutePlanner.Node(random.nextInt(11) - 5, 45, random.nextInt(11) - 5);
+        return planner(world, new RoutePlanner.Node(-6, 64, 0), goal, Breath.Body.FULL.withAir(120 + random.nextInt(180)))
+            .withEdits(new RoutePlanner.EditPolicy(true, Map.of(STONE, 20.0), Map.of(), false, false, false,
+                3, 64, 64, 0, Set.of(), Set.of(), STONE, List.of(STONE), Map.of(), 0));
+    }
 }

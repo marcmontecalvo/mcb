@@ -780,6 +780,9 @@ public final class RoutePlanner {
         if (!edgeCosts.isEmpty()) total += edgeCosts.getOrDefault(List.of(node, move.target), 0.0);
         State nextState = targetAir ? new State(move.target, 0) : epochFor(move.target, total, nextAir);
         if (nextState == null || targetAir && total >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) return;
+        Double had = costs.get(nextState);
+        if (had != null && total > had) dearer = true;
+        if (had != null && dearer && leadsTo(nextState, state)) return;
         costs.put(nextState, total); previous.put(nextState, state);
         takenAlong.put(nextState, taken); edgeHp.put(nextState, move.hp); airUsed.put(nextState, nextAir);
         if (move.leap == null) leaps.remove(nextState); else leaps.put(nextState, move.leap);
@@ -791,6 +794,18 @@ public final class RoutePlanner {
         }
         states.add(nextState);
         e.next = nextState; e.total = total; e.nextIndex = states.size() - 1;
+    }
+
+    /**
+     * An underwater place was reached anew at a higher cost, with more air left. From then on costs do not grow along every way, and a hole of air
+     * beyond the place could lead back to it: each was the other's way there, and the server followed that round for ever (live tower, January 1).
+     */
+    private boolean dearer;
+
+    /** The best known way to {@code to} goes through {@code state}. */
+    private boolean leadsTo(State state, State to) {
+        for (State s = to; s != null; s = previous.get(s)) if (s.equals(state)) return true;
+        return false;
     }
 
     /** The state an underwater place is reached as: cheaper, or dearer with more air left; null when neither. */
