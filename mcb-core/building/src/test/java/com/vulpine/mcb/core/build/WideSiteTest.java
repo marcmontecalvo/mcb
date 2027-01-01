@@ -865,6 +865,30 @@ class WideSiteTest {
     }
 
     /**
+     * As before, but the walls are stairs, and what is over and under them no pickaxe of theirs gets. A walk digs through whole blocks only, so no way in was
+     * found to the last hoppers of two sorters, closed in by stairs and slabs (live base, January 1). A player takes out three stairs and puts them back.
+     */
+    @Test
+    void aBodyOpensAWayInThroughStairsAndClosesItBehindItself() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -1; x < 6; x++) for (int y = 65; y < 70; y++) for (int z = -1; z < 6; z++) cells.put(new Cell(x, y, z), OBSIDIAN); // walls two thick
+        for (int x = 1; x < 4; x++) for (int y = 66; y < 69; y++) for (int z = 1; z < 4; z++) cells.remove(new Cell(x, y, z));
+        cells.replaceAll((c, state) -> OBSIDIAN.equals(state) && c.y() > 65 && c.y() < 69 ? "minecraft:stone_brick_stairs[facing="
+            + (c.x() < 1 ? "west" : c.x() > 3 ? "east" : c.z() < 1 ? "north" : "south") + ",half=bottom,shape=straight,waterlogged=false]" : state); // their backs to the outside
+        cells.forEach(w::set);
+        Cell post = new Cell(2, 68, 2);
+        cells.put(post, LOG);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 2; i++) b.add("b" + i, new Cell(-6, 65, i), Map.of("minecraft:oak_log", 1, STONE, 8, "minecraft:dirt", 8, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertTrue(b.sim.bodies().stream().allMatch(x -> new Egress(b.job.crew()).out(x.feet())), "and nobody is left inside");
+    }
+
+    /**
      * The ground is shared out by what can go in now. The live tower had 1,200 blocks of a platform to lay on one side and thousands that wait on
      * the other: the platform was one bot's, and nine went about for single blocks (December 30).
      */

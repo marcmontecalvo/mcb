@@ -28,10 +28,13 @@ final class BreakOuts {
         /** A cell outside that the way comes to. */
         final Cell exit;
         private boolean out;
+        /** The feet cells of a way in ({@link WayIn}), from outside to where it ends; null for a way out. */
+        final List<Cell> in;
         /** Its breaker is no longer of the crew. */
         private boolean left;
 
-        private Hold(String breaker, Set<Cell> inside, List<Cell> blocks, Cell exit) {
+        private Hold(String breaker, Set<Cell> inside, List<Cell> blocks, Cell exit, List<Cell> in) {
+            this.in = in;
             this.breaker = breaker;
             this.inside = inside;
             this.blocks = blocks;
@@ -91,7 +94,7 @@ final class BreakOuts {
 
     /** Another's break-out that a body with its feet in {@code feet} is behind, or null. */
     Hold around(Cell feet) {
-        return holds.values().stream().filter(h -> h.inside.contains(feet)).findFirst().orElse(null);
+        return holds.values().stream().filter(h -> h.in == null && h.inside.contains(feet)).findFirst().orElse(null);
     }
 
     /** Where a body is still behind the blocks: the pocket, the cells at its head and the blocks' own cells. */
@@ -105,10 +108,28 @@ final class BreakOuts {
     }
 
     void start(Body body, Set<Cell> pocket, BreakOut.Found found) {
-        holds.put(body.id(), new Hold(body.id(), behind(pocket, found.blocks()), found.blocks(), found.exit()));
+        holds.put(body.id(), new Hold(body.id(), behind(pocket, found.blocks()), found.blocks(), found.exit(), null));
         version++;
         crew.ctx.hub().emit(crew.jobId, "job_break_out",
             Map.of("body", body.id(), "cells", found.blocks().stream().map(Cell::text).toList()));
+    }
+
+    /** The body opens a way in, and the blocks stay out until it has come back out by it. */
+    void startIn(Body body, WayIn.Found found) {
+        List<Cell> route = found.route();
+        holds.put(body.id(), new Hold(body.id(), behind(Set.copyOf(route.subList(1, route.size())), found.blocks()), found.blocks(), route.getLast(), route));
+        found.blocks().forEach(opened::add);
+        version++;
+        crew.ctx.hub().emit(crew.jobId, "job_way_in",
+            Map.of("body", body.id(), "from", route.getFirst().text(), "to", route.getLast().text(), "cells", found.blocks().stream().map(Cell::text).toList()));
+    }
+
+    /** What came out for a way in. */
+    private final Set<Cell> opened = new HashSet<>();
+
+    /** The block came out for a way in, or goes back after it: that changes nothing for what was not got at. */
+    boolean opened(Cell c) {
+        return opened.contains(c);
     }
 
     /** These blocks were no way out when it came to it: not again for a while (or until {@link #retry}). */
@@ -177,14 +198,14 @@ final class BreakOuts {
         h.left = false;
         List<Cell> in = h.blocks.stream().filter(c -> crew.board.verdict(c) != Verdict.PLACE).toList();
         List<Body> behind = crew.members().values().stream().filter(m -> h.inside.contains(m.pose().cell())).toList();
-        if (in.isEmpty() || behind.isEmpty()) {
+        if (h.in != null || in.isEmpty() || behind.isEmpty()) {
             h.out = true;
             return;
         }
         holds.remove(h.breaker);
         version++;
         behind.stream().filter(m -> !holds.containsKey(m.id()) && in.stream().allMatch(c -> takes(m, c, tick))).findFirst()
-            .ifPresent(m -> holds.put(m.id(), new Hold(m.id(), h.inside, h.blocks, h.exit)));
+            .ifPresent(m -> holds.put(m.id(), new Hold(m.id(), h.inside, h.blocks, h.exit, null)));
     }
 
     /** The body may and can break the block, now or once whoever stands on it has made room. */
@@ -200,7 +221,7 @@ final class BreakOuts {
         for (Hold h : List.copyOf(holds.values())) if (h.left && !h.out) handOver(h, tick);
         for (Hold h : new ArrayList<>(holds.values())) {
             Body b = crew.members().get(h.breaker);
-            if (!h.out && b != null && b.pose().onGround() && !h.inside.contains(b.pose().cell())) h.out = true;
+            if (!h.out && b != null && b.pose().onGround() && (h.in == null ? !h.inside.contains(b.pose().cell()) : b.pose().cell().equals(h.exit))) h.out = true;
             if (h.out) {
                 if (crew.members().values().stream().noneMatch(m -> h.inside.contains(m.pose().cell()))) {
                     holds.remove(h.breaker);

@@ -935,15 +935,15 @@ final class Worker implements Route {
     private WorkerStats.Use decide(long tick, boolean again) {
         Cell dugFor = crew.digIns.arrived(id, body.pose().cell());
         if (dugFor != null) crew.deferrals.release(dugFor); // it is where the cell can be done from
-        crew.digIns.over(id);
+        BreakOuts.Hold breakOut = crew.breakOuts.of(id);
+        if (dugFor != null || breakOut == null || breakOut.in == null) crew.digIns.over(id);
         Crew.Work work = crew.work(tick);
         Assignment assignment = crew.supplies.assignment(work, tick);
         Cell feet = body.pose().cell();
         outOfWork = false;
         Set<Deferrals.Pair> hitAvoids = new HashSet<>();
         // its own way out through the job's blocks comes before anything else: nobody puts them back meanwhile
-        BreakOuts.Hold breakOut = crew.breakOuts.of(id);
-        if (breakOut != null) {
+        if (breakOut != null && !(breakOut.in != null && dugFor != null)) {
             return follow(shutIn.carryOut(breakOut, tick), assignment, feet, crew.deferrals.generation(), hitAvoids, tick, again);
         }
         Optional<Tree> next = crew.felling.take(crew.trees(), id, feet, tick);
@@ -1080,6 +1080,11 @@ final class Worker implements Route {
                 return survey(s.chest(), tick);
             }
             case Scout.Dig d -> {
+                BreakOuts.Hold in = crew.breakOuts.of(id);
+                if (in != null) {
+                    shutIn.begin();
+                    return follow(shutIn.carryOut(in, tick), assignment, feet, generation, hitAvoids, tick, again);
+                }
                 return escape(new ShutIn.Move(d.goal(), d.rules(), ShutIn.Leg.LOOK, "dig in for " + d.target().text()), tick);
             }
             case Scout.Planned p -> {

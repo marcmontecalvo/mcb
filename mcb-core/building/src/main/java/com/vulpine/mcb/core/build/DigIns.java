@@ -89,6 +89,8 @@ final class DigIns {
     private Scout.Dig go(String self, Cell target, Set<Cell> stands, long tick) {
         if (stands.isEmpty()) return null;
         byBody.put(self, new Dig(target, stands));
+        WayIn.Found in = crew.phase() == Phase.SITE ? null : WayIn.find(crew, crew.members().get(self), stands, c -> near(c, target, ROUND) && !c.equals(target), tick);
+        if (in != null) crew.breakOuts.startIn(crew.members().get(self), in);
         crew.dugInFor(target);
         crew.ctx.hub().emit(crew.jobId, "job_dig_in", Map.of("body", self, "for", target.text(), "stands", stands.size()));
         return new Scout.Dig(target, Goal.standOn(stands), rules(target, tick));
@@ -149,7 +151,7 @@ final class DigIns {
 
     /** A block that is no scaffolding changed: what did not help near it may now. */
     void changed(Cell c) {
-        if (tried.isEmpty() || !byBody.isEmpty()) return; // what is dug out and put back is no such change
+        if (tried.isEmpty() || !byBody.isEmpty() || crew.breakOuts.opened(c)) return; // what is dug out and put back is no such change
         tried.keySet().removeIf(t -> near(t, c, 2));
     }
 

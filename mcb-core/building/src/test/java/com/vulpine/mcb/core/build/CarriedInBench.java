@@ -144,6 +144,11 @@ final class CarriedInBench {
         Map<String, Map<String, Integer>> bags = new HashMap<>();
         Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
         if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
+        String digs = System.getProperty("bench.dig", ""); // b9:83,250,28 : that body digs in for the block there, and nobody does anything else
+        if (!digs.isEmpty()) {
+            dugIn(b, digs.substring(0, 2), Cell.parse(digs.substring(3)));
+            return;
+        }
         System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
         watch(Thread.currentThread());
         long began = System.nanoTime(), slowest = 0, spent = 0;
@@ -226,6 +231,34 @@ final class CarriedInBench {
             System.out.println("WALK " + t + " " + body.pose() + " health " + body.vitals().health());
         }
         System.out.println("WALK " + walk.status() + " " + walk.reason());
+    }
+
+    private static void dugIn(SimBuild b, String id, Cell target) {
+        SimBody body = b.sim.body(id);
+        var place = b.job.crew().whole().place(target);
+        BuildTask t = new BuildTask(BuildTask.Kind.PLACE, target, place.state(), null, Map.of(), null, false, 0, false, true, false, false);
+        Scout.Dig dig = b.job.crew().digIns.make(id, body.feet(), t, 0);
+        System.out.println("DIG " + (dig == null ? null : dig.goal()));
+        Crew crew = b.job.crew();
+        for (Cell feet : new Box(target.offset(-1, -2, -1), target.offset(1, 1, 1))) {
+            Cell head = feet.offset(0, 1, 0);
+            System.out.println("DIG   stand " + feet.text() + " in " + crew.board.world().state(feet) + (crew.openings.removable(feet) ? " comes out" : " stays") + ", head in "
+                + crew.board.world().state(head) + (crew.openings.removable(head) ? " comes out" : " stays") + ": "
+                + crew.reach().with(Map.of(feet, com.vulpine.mcb.core.world.BlockState.AIR, head, com.vulpine.mcb.core.world.BlockState.AIR)).check(feet, t));
+        }
+        if (dig == null) return;
+        var from = body.pose();
+        String only = System.getProperty("bench.stand", ""); // x,y,z;x,y,z : these one after the other, each from where the body began
+        for (String one : only.split(";")) {
+            body.setPose(from.x(), from.y(), from.z());
+            var walk = body.goTo(one.isEmpty() ? dig.goal() : com.vulpine.mcb.core.body.Goal.standOn(java.util.Set.of(Cell.parse(one))), dig.rules());
+            Cell was = null;
+            for (int i = 0; i < 4000 && walk.status() == com.vulpine.mcb.core.body.Action.Status.RUNNING; i++) {
+                b.sim.step();
+                if (!body.feet().equals(was)) System.out.println("DIG " + i + " at " + (was = body.feet()).text());
+            }
+            System.out.println("DIG " + one + " " + walk.status() + " " + walk.reason() + " " + walk.detail() + " broke " + walk.broken());
+        }
     }
 
     private static Cell at(SimBuild b, String id) {
