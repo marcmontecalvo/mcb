@@ -55,4 +55,17 @@ class ThinTopsTest {
         }
         assertEquals(Action.Status.DONE, walk.status(), walk.reason() + " " + walk.detail() + " at " + b.pose());
     }
+
+    /** Pressed against the rod of a brewing stand, on its low foot: it gets off to every side, past the rod as well (the live tower, January 1). */
+    @Test
+    void aBodyOnTheFootOfABrewingStandGetsOffToEverySide() {
+        for (Cell to : new Cell[] {c(3, 2, 0), c(-1, 2, 0), c(1, 1, 2)}) {
+            Simulation sim = sideboard();
+            sim.world().set(c(1, 2, 0), "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]");
+            sim.world().set(c(2, 2, 0), "minecraft:air");
+            SimBody b = sim.addBody("a", c(0, 2, 0));
+            b.setPose(1.1375, 2.125, 0.5);
+            walks(sim, b, to);
+        }
+    }
 }

@@ -59,6 +59,7 @@ final class VanillaShapes {
             case "hopper" -> hopper();
             case "composter" -> bowl(2);
             case "cauldron", "water_cauldron", "lava_cauldron", "powder_snow_cauldron" -> bowl(4);
+            case "brewing_stand" -> Shape.solid(px(1, 0, 1, 15, 2, 15), px(7, 2, 7, 9, 14, 9));
             case "enchanting_table" -> Shape.solid(px(0, 0, 0, 16, 12, 16));
             case "repeater", "comparator" -> Shape.solid(px(0, 0, 0, 16, 2, 16));
             case "daylight_detector" -> Shape.solid(px(0, 0, 0, 16, 6, 16));

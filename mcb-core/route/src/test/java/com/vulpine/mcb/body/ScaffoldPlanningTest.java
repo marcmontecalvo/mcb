@@ -129,6 +129,23 @@ class ScaffoldPlanningTest {
         assertEquals("reached", result.status());
     }
 
+    /**
+     * Beside the rod of a brewing stand a body stands on its base, an eighth of a block high: no place to walk to, but it gets off it again. A bot of the
+     * tower was held to be nowhere there and left the crew (live, January 1).
+     */
+    @Test
+    void fromTheFootOfABrewingStandABodyGetsOffAgain() {
+        var stand = Map.<String, Object>of("block", "minecraft:brewing_stand", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(.0625, 0, .0625, .9375, .125, .9375), List.of(.4375, 0, .4375, .5625, .875, .5625)));
+        for (int floor = 0; floor <= 1; floor++) { // beside it the floor is as high as what it stands on, or a block lower
+            var world = new TestWorld(0, 4, 0, 7, 0, 0).fill("minecraft:stone", 0, 4, 0, floor, 0, 0).fill("minecraft:stone", 0, 0, 0, 1, 0, 0);
+            RouteGeometry.Reader cells = (x, y, z) -> x == 0 && y == 2 && z == 0 ? stand : world.cell(x, y, z);
+            var result = new RoutePlanner(cells, new RoutePlanner.Node(0, 2.125, 0), new RoutePlanner.Node(3, floor + 1, 0), 0, 3, true)
+                    .withPolicy(true, true, true, true, true, 1).search(2_000);
+            assertEquals("reached", result.status(), "floor " + floor);
+        }
+    }
+
     @Test
     void thePlateIsTheBottomStateAndNothingInferred() {
         var plated = Map.<String, Object>of("block", "minecraft:scaffolding", "collision_boxes", List.of(),

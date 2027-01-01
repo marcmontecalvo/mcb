@@ -373,6 +373,29 @@ public final class RoutePlanner {
         }
     }
 
+    /**
+     * The body stands on a low part of a block that is no place to walk to, the foot of a brewing stand beside its rod: it gets off to the side. A bot was
+     * held to be nowhere there, gave up after four tries and left the crew (live tower, January 1).
+     */
+    private boolean onPart(Node n) {
+        double low = Math.floor(n.y);
+        var in = at(n.x, low, n.z);
+        if (!shapes || integral(n.y) || in == null || !dry(in) || !openOrClimb(at(n.x, low + 1, n.z))) return false;
+        for (Object box : boxes(in)) if (Math.abs(low + at((List<?>) box, 4) - n.y) < EPS) return true;
+        return false;
+    }
+
+    /** Off it onto what is a stance beside it, a block up or down at most. */
+    private void offPart(Node node, List<Move> out) {
+        for (var d : DIRECTIONS) {
+            int x = node.x + d[0], z = node.z + d[1];
+            for (double top : surfaces(x, z, node.y - 1.5, node.y + 1)) {
+                var beside = new Node(x, top, z);
+                if (stance(beside) && clearColumn(x, z, Math.max(top, node.y), Math.max(top, node.y) + 1.8)) out.add(new Move(beside, heightCost(top - node.y)));
+            }
+        }
+    }
+
     /** The block under the start comes up to its height somewhere. */
     private boolean heldUp(Node n) {
         var under = cell(n.x, (int) n.y - 1, n.z);
@@ -425,8 +448,11 @@ public final class RoutePlanner {
      * The flood of {@link #provablyUnreachable}, sliced by the plan deadline: it stops after a few expansions past
      * the deadline and the next call resumes where it left off, so a wide flood no longer runs in one tick.
      */
-    /** The search gets to this stance by its first move at the latest: the start, or what a body without one hops onto. */
-    private boolean begins(Node n) { return isStart(n) || n.equals(rail()); }
+    /** The search gets to this stance by its first move at the latest: the start, or what a body without one hops onto or gets off to. */
+    private boolean begins(Node n) {
+        if (isStart(n) || n.equals(rail())) return true;
+        return Math.abs(n.x - start.x) + Math.abs(n.z - start.z) == 1 && Math.abs(n.y - start.y) <= 1.5 && !stance(start) && (onPart(start) || onGate(start));
+    }
 
     private Flood flood(long deadlineNanos) {
         if (floodVerdict != null) return floodVerdict;
@@ -602,7 +628,7 @@ public final class RoutePlanner {
                     if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                     goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
                 }
-                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart() && !onLadderEnd(start) && !onGate(start)) {
+                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart() && !onLadderEnd(start) && !onGate(start) && !onPart(start)) {
                     stranded = true;
                     return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
                 }
@@ -2167,6 +2193,7 @@ public final class RoutePlanner {
                 }
             }
             if (onGate(node)) offGate(node, out);
+            if (onPart(node)) offPart(node, out);
             if (canRecoverStart()) for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++)
                 addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), state, out);
             return out;
