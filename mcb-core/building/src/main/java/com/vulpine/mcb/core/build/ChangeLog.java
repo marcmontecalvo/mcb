@@ -1,6 +1,9 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.world.Cell;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -25,6 +28,18 @@ final class ChangeLog {
         cells[at] = cell;
         versions[at] = version;
     }
+
+    /** The cells that changed most among the last ones, and how often: a clock that runs beside the build. */
+    Map<Cell, Integer> most(int few) {
+        Map<Cell, Integer> times = new HashMap<>();
+        for (Cell c : cells) if (c != null) times.merge(c, 1, Integer::sum);
+        Map<Cell, Integer> out = new LinkedHashMap<>();
+        times.entrySet().stream().filter(e -> e.getValue() >= OFTEN).sorted(Map.Entry.<Cell, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+            .limit(few).forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
+    }
+
+    private static final int OFTEN = 20;
 
     /** Hands over each cell changed after {@code version}, newest first; false, and nothing, when some were dropped. */
     boolean since(long version, Consumer<Cell> out) {

@@ -211,6 +211,19 @@ final class CarriedInBench {
                 heard[0] = Math.max(heard[0], e.seq());
                 if (told.contains(e.type())) System.out.println("EV " + t + " " + e.type() + " " + e.data());
             }
+            if (Boolean.getBoolean("bench.raised")) { // who puts scaffolds up, and while it does what
+                Map<Cell, ?> up = b.job.board().scaffolds();
+                for (Cell c : up.keySet()) if (raised.add(c) && t > 0) {
+                    Cell by = c;
+                    String id = b.sim.bodies().stream().min(java.util.Comparator.comparingLong(x -> x.feet().distanceSquared(by))).orElseThrow().id();
+                    String why = id + " " + b.job.stats().get(id).task;
+                    raisedBy.merge(why, 1, Integer::sum);
+                }
+                if (t % 1000 == 999) {
+                    raisedBy.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(12).forEach(e -> System.out.println("RAISED " + e.getValue() + " " + e.getKey()));
+                    raisedBy.clear();
+                }
+            }
             String[] legs = System.getProperty("bench.legs", "").split(":"); // tick:x,y,z:x,y,z the way the crew knows from one to the other
             if (legs.length == 3 && Long.parseLong(legs[0]) == t) {
                 Cell one = Cell.parse(legs[1]), other = Cell.parse(legs[2]);
@@ -271,6 +284,9 @@ final class CarriedInBench {
             throw new IllegalStateException(e);
         }
     }
+
+    private static final java.util.Set<Cell> raised = new java.util.HashSet<>();
+    private static final Map<String, Integer> raisedBy = new java.util.HashMap<>();
 
     private static void dugIn(SimBuild b, String id, Cell target) {
         SimBody body = b.sim.body(id);

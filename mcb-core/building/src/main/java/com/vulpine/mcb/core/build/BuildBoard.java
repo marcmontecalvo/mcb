@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Frost;
 import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.tend.Tend;
@@ -78,7 +79,7 @@ public final class BuildBoard implements WorldChanges {
     private final byte[] verdicts;
     private final EnumMap<Verdict, BitSet> byVerdict = new EnumMap<>(Verdict.class);
     private int correct; // OK cells whose target is not air (Diff.progress counts those)
-    private long version;
+    private long version, lasting;
     private final ChangeLog changes = new ChangeLog();
     private BiFunction<Cell, String, String> walkers = (c, state) -> null;
     private final Map<Cell, ScaffoldMark> scaffolds = new LinkedHashMap<>();
@@ -144,22 +145,22 @@ public final class BuildBoard implements WorldChanges {
 
     /** A body looked into the container there, or put items in: this is what its slots hold now. */
     public void inside(Cell c, Collection<SlotItem> slots) {
-        if (contents.saw(c, slots)) changes.add(++version, c);
+        if (contents.saw(c, slots)) changed(c);
     }
 
     /** A body read the sign there, or wrote on it: this is what it says now. */
     public void says(Cell c, SignText now) {
-        if (contents.read(c, now)) changes.add(++version, c);
+        if (contents.read(c, now)) changed(c);
     }
 
     /** Everybody sees what hangs and stands there; asked again now and then ({@link Contents#look}). */
     public void look(EntityView view) {
-        for (Cell c : contents.look(view)) changes.add(++version, c);
+        for (Cell c : contents.look(view)) changed(c);
     }
 
     /** A body put {@code want} up, or what belongs in or on it: this is there now. */
     public void hung(Fixture want, Fixture now) {
-        if (contents.worked(want, now)) changes.add(++version, want.cell());
+        if (contents.worked(want, now)) changed(want.cell());
     }
 
     /** The cell is as the template has it, what goes into its slots or stands on it too. */
@@ -213,7 +214,7 @@ public final class BuildBoard implements WorldChanges {
             if (i < 0 || verdictAt(i) != Verdict.OK) continue;
             takenOut.set(i);
             set(i, Verdict.BREAK);
-            changes.add(++version, c);
+            changed(c);
         }
     }
 
@@ -241,7 +242,7 @@ public final class BuildBoard implements WorldChanges {
         int i = cells.index(c);
         if (i < 0 || verdictAt(i) != Verdict.BREAK || !GRASS.equals(States.parse(cells.state(i)).name())) return;
         set(i, judge(i, world.state(c)));
-        if (verdictAt(i) != Verdict.BREAK) changes.add(++version, c);
+        if (verdictAt(i) != Verdict.BREAK) changed(c);
     }
 
     /** Grass under a block that lets no light through is dirt before long, however often it is put right. */
@@ -363,6 +364,19 @@ public final class BuildBoard implements WorldChanges {
     }
 
     /**
+     * The version of the last change that was more than a machine at work: redstone that goes on and off, a lamp, a piston that goes out and back. With
+     * eighty machines on the site one of them runs at any time.
+     */
+    long lasting() {
+        return lasting;
+    }
+
+    /** What changed most of late, and how often. */
+    Map<Cell, Integer> restless(int few) {
+        return changes.most(few);
+    }
+
+    /**
      * Hands over each cell that changed after {@code since}, an earlier version of this board (a cell may come more than
      * once). False, with nothing handed over, when that is too long ago: then everything has to be read again.
      */
@@ -450,7 +464,7 @@ public final class BuildBoard implements WorldChanges {
             Verdict v = judge(i, world.state(cells.cell(i)));
             if (v == verdictAt(i)) continue;
             set(i, v);
-            changes.add(++version, cells.cell(i));
+            changed(cells.cell(i));
         }
     }
 
@@ -464,7 +478,7 @@ public final class BuildBoard implements WorldChanges {
         else if (!States.parse(now).name().equals(States.parse(state).name()) || verdict(c) == Verdict.OK) return;
         scaffolds.put(c, new ScaffoldMark(owner, now == null ? state : now, 0));
         foreign.remove(c);
-        changes.add(++version, c);
+        changed(c);
     }
 
     /** Looks at the restored temporary blocks that were not loaded: one that is not there (any more) is dropped. */
@@ -476,7 +490,7 @@ public final class BuildBoard implements WorldChanges {
             it.remove();
             if (States.parse(now).name().equals(States.parse(e.getValue()).name())) continue;
             scaffolds.remove(e.getKey());
-            changes.add(++version, e.getKey());
+            changed(e.getKey());
         }
     }
 
@@ -527,7 +541,7 @@ public final class BuildBoard implements WorldChanges {
             changes.add(version + 1, c);
             any = true;
         }
-        if (any) version++;
+        if (any) lasting = ++version;
         return any;
     }
 
@@ -543,8 +557,13 @@ public final class BuildBoard implements WorldChanges {
         Verdict now = judge(i, state);
         if (now == verdictAt(i)) return false;
         set(i, now);
-        changes.add(++version, c);
+        changed(c);
         return true;
+    }
+
+    private void changed(Cell c) {
+        changes.add(++version, c);
+        lasting = version;
     }
 
     private static boolean opened(String oldState) {
@@ -554,9 +573,11 @@ public final class BuildBoard implements WorldChanges {
     @Override
     public void onChange(Cell c, String oldState, String newState) {
         if (!watch.contains(c)) return;
-        changes.add(++version, c);
         int i = cells.index(c);
+        Verdict was = i < 0 ? null : verdictAt(i);
         if (i >= 0) set(i, judge(i, newState));
+        if (i >= 0 && was == verdictAt(i) && Dials.runs(oldState, newState)) changes.add(++version, c);
+        else changed(c);
         turfUnder(c);
         for (Cell o : strokes.with(c)) {
             int other = cells.index(o);
@@ -564,7 +585,7 @@ public final class BuildBoard implements WorldChanges {
             Verdict v = judge(other, world.state(o));
             if (v == verdictAt(other)) continue;
             set(other, v);
-            changes.add(++version, o);
+            changed(o);
         }
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
         unseen.remove(c);

@@ -2437,6 +2437,32 @@ class WideSiteTest {
         assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text());
     }
 
+    /**
+     * With a clock on the site the plan of 200,000 cells was made anew twice in every tick, and the server ran at a fifth of its speed (live base,
+     * January 1). What a machine switches on and off is looked at again now and then.
+     */
+    @Test
+    void aClockOnTheSiteDoesNotMakeThePlanAnewInEveryTick() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell clock = new Cell(3, 65, 3), last = new Cell(9, 65, 9);
+        cells.put(clock, "minecraft:observer[facing=north,powered=false]");
+        cells.forEach(w::set);
+        cells.put(last, "minecraft:diamond_block"); // nobody has one
+        cells.put(new Cell(12, 65, 9), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, 0), Map.of(STONE, 8));
+        b.start();
+        b.run(40);
+        int before = b.job.plans();
+        for (int i = 0; i < 400 && b.job.status() == JobStatus.RUNNING; i++) {
+            w.set(clock, "minecraft:observer[facing=north,powered=" + (i % 4 < 2) + "]");
+            b.run(1);
+        }
+        assertEquals(STONE, w.state(new Cell(12, 65, 9)));
+        assertTrue(b.job.plans() - before < 60, "plans " + (b.job.plans() - before));
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

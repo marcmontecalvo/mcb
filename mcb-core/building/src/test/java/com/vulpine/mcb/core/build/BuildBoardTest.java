@@ -180,6 +180,18 @@ class BuildBoardTest {
     }
 
     @Test
+    void aMachineAtWorkIsNoLastingChange() {
+        world.set(U, "minecraft:redstone_lamp[lit=false]");
+        long v = board.version(), lasting = board.lasting();
+        assertEquals(v, lasting);
+        world.set(U, "minecraft:redstone_lamp[lit=true]");
+        assertTrue(board.version() > v);
+        assertEquals(board.index(U) >= 0 ? lasting : board.version(), board.lasting());
+        world.set(P, PLANKS);
+        assertEquals(board.version(), board.lasting());
+    }
+
+    @Test
     void rereadTakesTheVerdictOfACellFromTheWorldWithoutAChangeHeard() {
         BuildBoard deaf = new BuildBoard(board.template(), BlockFacts.empty(), world, BuildBoard.watchBox(board.template(), 1));
         world.set(P, PLANKS).set(D, DOOR_OPEN); // nothing tells this board
