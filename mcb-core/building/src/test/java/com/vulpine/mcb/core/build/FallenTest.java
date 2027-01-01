@@ -97,6 +97,18 @@ class FallenTest {
         assertEquals("below", fallen.claim("a", Puppet.at(new Cell(0, 80, 0)), 1).uuid());
     }
 
+    /** A tenth of the live tower's server went into searches for a way to scaffolds that had fallen where none leads (January 1). */
+    @Test
+    void whatLiesWhereNoWayIsKnownToLeadIsLeftThere() {
+        fell(new Cell(3, 65, 0), scaffolding("ledge", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        fallen.reached((from, to) -> false);
+        assertFalse(fallen.scaffoldsRound(AT.cell(), 1), "and nobody waits for it");
+        assertNull(fallen.claim("a", AT, 1));
+        assertNull(fallen.claimBetweenCells("a", AT, 1));
+        fallen.reached((from, to) -> from.equals(AT.cell()));
+        assertEquals("ledge", fallen.claim("a", AT, 1).uuid());
+    }
+
     @Test
     void nobodyGoesIntoAHoleInTheFloorForAnItem() {
         Cell hole = new Cell(3, 65, 0);

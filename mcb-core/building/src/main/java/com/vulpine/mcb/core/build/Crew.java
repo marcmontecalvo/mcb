@@ -37,6 +37,7 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.build.herd.Herd;
 import com.vulpine.mcb.core.build.herd.Yard;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Spare;
@@ -339,6 +340,7 @@ final class Crew {
             .stream().filter(i -> (uses.contains(i) || PulseWork.gives(i)) && !plenty(i)).toList());
         fallen.onItsFloor(() -> wide() && phase == Phase.STRUCTURE, this::wide);
         fallen.notInto(c -> openings.hole(c));
+        fallen.reached((from, to) -> !wide() || phase != Phase.CLEANUP || siteWalks.walk(from, to) != Batch.NEVER);
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
         Set<String> fillers = Set.copyOf(SiteRules.FILLERS);
