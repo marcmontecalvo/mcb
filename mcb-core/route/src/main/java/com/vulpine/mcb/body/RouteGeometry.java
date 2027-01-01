@@ -62,7 +62,8 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                     // Wading (RoutePlanner.clearColumn): water in the feet cell only; the head stays dry.
                     if (cy == feet && cell != null && waterFluid(cell.get("fluid"))
                             && List.of().equals(cell.get("collision_boxes")) && !HAZARDS.contains(cell.get("block"))) continue;
-                    if (!admitted(cell)) return false;
+                    // So is the water in a slab or a stair it stands on the low part of.
+                    if (!admitted(cell) && !(cy == feet && holdsWater(cell))) return false;
                     // The sensed plate and posts are the stable shape for a body above; beside or inside a column
                     // vanilla gives scaffolding no collision (ScaffoldingBlock.getCollisionShape).
                     if (scaffolding(cell)) continue;
