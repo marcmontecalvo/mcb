@@ -25,13 +25,14 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Building one template as one shared job (arch.md "build"). The job owns the board (the single live
@@ -785,22 +786,25 @@ public final class BuildJob implements Job {
 
     /** So long a wide site waits for its last blocks with nothing more of it getting done. */
     private static final int STANDSTILL = 4_000;
-    /** The most of the build that was ever done, and since when it is no more. */
-    private int furthest = Integer.MIN_VALUE;
-    private long furthestAt;
+    /** The last blocks that have not been in yet, the fewest fittings that were ever left, and when one of them was last got done. */
+    private Set<Cell> lastOnes;
+    private int fewestFills = Integer.MAX_VALUE;
+    private long gotOnAt;
 
     /**
      * A few blocks are left and for a long while none of them went in: the scaffolds come down first, then these are tried once more ({@link #goOn}), and
-     * what still does not go in is named at the end. Each of the tower's last blocks had kept all its scaffolds standing in turn (live, January 1).
+     * what still does not go in is named at the end. Each of the tower's last blocks had kept all its scaffolds standing in turn (live, January 1). What
+     * is taken out to get at one of them and put back is no getting on, and no standstill either while they go in.
      */
     private boolean standsStill(Plan plan, Phase now, long tick) {
-        int done = crew.board.count(Verdict.OK) - plan.fills().size();
-        if (done > furthest || abandoned) {
-            furthest = Math.max(furthest, done);
-            furthestAt = tick;
-        }
-        return crew.wide() && !abandoned && (now == Phase.STRUCTURE || now == Phase.DETAILS) && crew.options.until() == null && tick - furthestAt >= STANDSTILL
-            && plan.places().size() <= LastWays.LAST_OF_MANY && !crew.board.scaffolds().isEmpty() && crew.board.count(Verdict.UNKNOWN) == 0;
+        if (!crew.wide() || crew.options.until() != null) return false;
+        boolean few = plan.placeList().farStructure() == 0 && plan.places().size() <= LastWays.LAST_OF_MANY;
+        if (!few) lastOnes = null;
+        else if (lastOnes == null) lastOnes = plan.places().stream().map(c -> c.cell()).collect(Collectors.toCollection(HashSet::new));
+        if (!few || abandoned || now == Phase.SITE || now == Phase.CLEANUP || plan.fills().size() < fewestFills | lastOnes.removeIf(c -> crew.board.verdict(c) == Verdict.OK)) gotOnAt = tick;
+        fewestFills = Math.min(fewestFills, plan.fills().size());
+        return few && !abandoned && (now == Phase.STRUCTURE || now == Phase.DETAILS) && tick - gotOnAt >= STANDSTILL
+            && !crew.board.scaffolds().isEmpty() && crew.board.count(Verdict.UNKNOWN) == 0;
     }
 
     /** The blocks that stood when the job last went on after it had given up. */

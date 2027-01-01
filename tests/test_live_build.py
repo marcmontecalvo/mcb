@@ -114,14 +114,14 @@ def test_a_bot_that_is_back_already_is_not_sent_in_twice(monkeypatch):
 
 
 def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
-    """It was falling when the server went down (live tower, January 1)."""
+    """It was falling when the server went down, or the server was busy for minutes (live tower, January 1)."""
     live = _driver(monkeypatch)
     snap = {"status": "RUNNING", "bodies": ["b0"], "state": {}}
     entries = []
 
     def enter(first):
         entries.append(first)
-        if len(entries) == 1:
+        if len(entries) <= 3:
             raise TimeoutError("not ready")
 
     bot = SimpleNamespace(
@@ -135,4 +135,4 @@ def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
     build.bots, build.job = [bot], "live-1"
     monkeypatch.setattr(build, "snapshot", lambda: snap, raising=False)
     assert build.back()["status"] == "RUNNING"
-    assert entries == [False, False]
+    assert entries == [False] * 4
