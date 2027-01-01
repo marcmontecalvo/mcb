@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -31,6 +32,7 @@ final class WayOut {
     /** The body standing in {@code feet}, with this health, can still walk out of the site once {@code t} is done. */
     boolean keeps(Cell feet, BuildTask t, double health) {
         if (t.kind() == BuildTask.Kind.BREAK && crew.scaffolding.way(t.cell())) return keepsColumn(feet, t.cell(), health);
+        if (t.kind() == BuildTask.Kind.BREAK && crew.wide() && crew.board.scaffolds().containsKey(t.cell()) && cutsOff(feet, t.cell())) return false;
         if (t.kind() != BuildTask.Kind.PLACE && t.kind() != BuildTask.Kind.SCAFFOLD) return true;
         if (crew.options.setIn()) return true; // it closes nothing
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
@@ -49,6 +51,20 @@ final class WayOut {
             Cell other = b.pose().cell();
             if (other.equals(feet) || !room.contains(other) || other.distanceSquared(block) > NEAR * NEAR) continue;
             if (crew.waysOut.from(other, Map.of()) != null && crew.waysOut.from(other, with) == null) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The scaffold, with the column that stands on it, is the last way out of somebody else of the crew who is in the building, however far off. The one
+     * column from the upper floors of the tower to the ground came down with eight bots still inside (live, January 1).
+     */
+    private boolean cutsOff(Cell feet, Cell scaffold) {
+        Map<Cell, String> without = new HashMap<>();
+        for (Cell c = scaffold; crew.board.scaffolds().containsKey(c); c = c.offset(0, 1, 0)) without.put(c, BlockState.AIR);
+        for (Body b : crew.members().values()) {
+            Cell other = b.pose().cell();
+            if (!other.equals(feet) && room.contains(other) && crew.waysOut.from(other, Map.of()) != null && crew.waysOut.from(other, without) == null) return true;
         }
         return false;
     }

@@ -203,6 +203,7 @@ final class CarriedInBench {
             }
             String[] ask = System.getProperty("bench.ask", "").split(",");
             if (ask.length == 2 && Long.parseLong(ask[0]) == t) asked(b, b.sim.body(ask[1]));
+            if (t == 2) walks(b);
             if (t == 1 && System.getProperty("bench.look") != null) {
                 for (String at : System.getProperty("bench.look").split(";")) looked(b, at);
             }
@@ -293,16 +294,24 @@ final class CarriedInBench {
     private static final java.util.Set<Cell> raised = new java.util.HashSet<>();
     private static final Map<String, Integer> raisedBy = new java.util.HashMap<>();
 
+    /** For the cells of {@code -Dbench.walks=x,y,z;x,y,z}: the steps there from where the first body is, and the crew's way out from there. */
+    private static void walks(SimBuild b) {
+        Crew crew = b.job.crew();
+        Cell from = b.sim.bodies().getFirst().feet();
+        for (String one : System.getProperty("bench.walks", "").split(";")) if (!one.isEmpty()) {
+            Cell c = Cell.parse(one);
+            List<Cell> out = crew.waysOut.from(c, Map.of());
+            System.out.println("WALKS " + one + " " + crew.siteWalks.walk(from, c) + " stands " + crew.reach().world().standable(c) + " out " + (out == null ? null : out.size() + " by "
+                + out.stream().filter(x -> crew.board.scaffolds().containsKey(x) || crew.board.scaffolds().containsKey(x.offset(0, -1, 0))).map(Cell::text).limit(12).toList() + " to " + out.getLast().text())
+                + " state " + crew.board.world().state(c));
+        }
+    }
+
     private static void dugIn(SimBuild b, String id, Cell target) {
         SimBody body = b.sim.body(id);
         var place = b.job.crew().whole().place(target);
         BuildTask t = new BuildTask(BuildTask.Kind.PLACE, target, place.state(), null, Map.of(), null, false, 0, false, true, false, false);
         Scout.Dig dig = b.job.crew().digIns.make(id, body.feet(), t, 0);
-        for (String one : System.getProperty("bench.walks", "").split(";")) if (!one.isEmpty()) { // from where the body is, and whether it is outside there
-            Cell c = Cell.parse(one);
-            System.out.println("DIG walk " + one + " " + b.job.crew().siteWalks.walk(body.feet(), c) + " stands " + b.job.crew().reach().world().standable(c) + " out " + (b.job.crew().waysOut.from(c, Map.of()) != null)
-                + " comes out " + WayIn.comesOut(b.job.crew(), body, c, 0) + " state " + b.job.crew().board.world().state(c));
-        }
         System.out.println("DIG " + (dig == null ? null : dig.goal()));
         Crew crew = b.job.crew();
         BreakOuts.Hold in = crew.breakOuts.of(id);
