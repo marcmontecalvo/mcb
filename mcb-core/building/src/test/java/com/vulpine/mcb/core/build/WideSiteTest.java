@@ -1537,6 +1537,29 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()));
     }
 
+    /** Hoppers under a roofed channel with glass sides, 30 of them, were the last of the base nobody got to (live, January 1). */
+    @Test
+    void aHopperUnderAClosedChannelGoesInThroughItsSide() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String hopper = "minecraft:hopper[enabled=true,facing=west]", glass = "minecraft:white_stained_glass";
+        for (int x = -44; x <= -36; x++) for (int z = 6; z <= 8; z++) {
+            boolean in = z == 7 && x > -44 && x < -36;
+            cells.put(new Cell(x, 65, z), OBSIDIAN);
+            cells.put(new Cell(x, 66, z), in ? hopper : OBSIDIAN);
+            cells.put(new Cell(x, 67, z), in ? "minecraft:air" : x > -44 && x < -36 ? glass : OBSIDIAN);
+            cells.put(new Cell(x, 68, z), OBSIDIAN); // nobody has a pickaxe for it
+        }
+        Cell missing = new Cell(-40, 66, 7);
+        cells.forEach((c, state) -> { if (!c.equals(missing)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 12), Map.of("minecraft:hopper", 1, glass, 4, ScaffoldPlans.ITEM, 16, "minecraft:dirt", 8));
+        b.start();
+        b.run(8_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+    }
+
     /** Two lamps in a floor over a shaft six deep: nobody gets to the bottom of it, and a block at the shaft's wall right under each will do (live tower, December 31). */
     @Test
     void lampsOverADeepShaftGoInOnABlockAtItsWall() {
