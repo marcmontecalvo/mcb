@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,8 +21,11 @@ import java.util.Set;
 final class LastWays {
     /** With no more than this left of the details the scaffolds nobody needs begin to come down. */
     static final int LAST_FEW = 8;
-    /** The same on a wide site, doors and all: the tower's last dozen blocks and 37 doors kept 12,000 scaffolds standing for hours (live, December 31). */
-    static final int LAST_OF_MANY = 100;
+    /**
+     * The same on a wide site, doors, second candles and all: the tower's last dozen blocks and 37 doors kept 12,000 scaffolds standing for hours (live,
+     * December 31), and with the 70 candles and snow layers that wait for the last block it was too many again (January 1).
+     */
+    static final int LAST_OF_MANY = 300;
 
     /**
      * On a wide site they are not looked for more often than this (ticks): it takes the walks to hundreds of boxes, and every door somebody
@@ -72,7 +76,11 @@ final class LastWays {
         if (crew.wide()) crew.siteWalks.soon();
         else crew.siteWalks.renew();
         Set<Cell> to = new HashSet<>(work);
-        for (var c : crew.ledger().containers()) if (BuildBoard.box(crew.board.template()).near(c.cell(), Supplies.HERE)) to.add(c.cell());
+        Set<String> lacks = lacks();
+        for (var c : crew.ledger().containers()) {
+            if (!BuildBoard.box(crew.board.template()).near(c.cell(), Supplies.HERE)) continue;
+            if (!crew.wide() || !c.known() || lacks.stream().anyMatch(c.contents()::containsKey)) to.add(c.cell());
+        }
         if (crew.wide()) {
             // what nobody gets to yet keeps the scaffolds round it, and the others come down meanwhile
             Map<Cell, List<Cell>> boxes = new HashMap<>();
@@ -94,12 +102,24 @@ final class LastWays {
         ways = found;
     }
 
-    private static Cell box(Cell c, int dx, int dy, int dz) {
+    /**
+     * What the last blocks take and nobody has on him. On a wide site only the boxes with that in them are somewhere to go: the ways to all 230 of
+     * the tower's held half of its last 5,000 scaffolds, and for hours nothing came down (live, January 1).
+     */
+    private Set<String> lacks() {
+        Map<String, Integer> takes = new HashMap<>();
+        for (Cell c : work) Materials.uses(crew.board.template().cells().get(c), crew.board.facts()).forEach(item -> takes.merge(item, 1, Integer::sum));
+        for (var b : crew.members().values()) b.inventory().counts().forEach((item, n) -> takes.computeIfPresent(item, (k, left) -> left - n));
+        takes.values().removeIf(n -> n <= 0);
+        return takes.keySet();
+    }
+
+    static Cell box(Cell c, int dx, int dy, int dz) {
         int side = CleanupTasks.CLEAR;
         return new Cell(Math.floorDiv(c.x(), side) + dx, Math.floorDiv(c.y(), side) + dy, Math.floorDiv(c.z(), side) + dz);
     }
 
-    private static boolean nearOne(Map<Cell, List<Cell>> boxes, Cell s) {
+    static boolean nearOne(Map<Cell, List<Cell>> boxes, Cell s) {
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
             for (Cell c : boxes.getOrDefault(box(s, x, y, z), List.of())) if (CleanupTasks.near(s, c)) return true;
         }

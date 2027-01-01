@@ -1814,6 +1814,40 @@ class WideSiteTest {
         assertTrue(left.stream().anyMatch(c -> "minecraft:air".equals(w.state(c))), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * 70 candles and snow layers that wait for the last block, and 40 more cells, were too many for any scaffold to come down, and the ways to all
+     * 230 boxes held half of them: of the tower's last 5,100 none came down for an hour (live, January 1).
+     */
+    @Test
+    void whatWaitsForTheLastBlockAndBoxesNobodyNeedsKeepNoScaffoldStanding() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int i = 0; i < 120; i++) cells.put(new Cell(-30 + i % 12 * 2, 65, 20 + i / 12 * 2), "minecraft:red_candle[candles=2,lit=false,waterlogged=false]");
+        Cell shelf = new Cell(20, 74, -30), last = new Cell(45, 65, 0);
+        cells.put(shelf, STONE);
+        cells.forEach((c, state) -> { if (!c.equals(last)) w.set(c, state.replace("candles=2", "candles=1")); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-60, 65, 0), Map.of());
+        b.start();
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        List<Cell> tower = new ArrayList<>();
+        for (int y = 65; y <= 74; y++) tower.add(new Cell(21, y, -30));
+        for (Cell c : tower) {
+            crew.board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", b.sim.tick());
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        w.set(new Cell(20, 75, -30), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        crew.ledger().addContainer(new Cell(20, 75, -30));
+        crew.ledger().stock().observe(new Cell(20, 75, -30), Map.of("minecraft:dirt", 5), b.sim.tick(), "b0"); // up there, and only the tower leads to it
+        Set<Cell> left = new java.util.HashSet<>(crew.whole().tends().stream().map(t -> t.cell()).toList());
+        left.add(last);
+        assertEquals(121, left.size());
+        assertFalse(new LastWays(crew).spare(left, Set.of(), b.sim.tick()).isEmpty());
+        crew.ledger().stock().observe(new Cell(20, 75, -30), Map.of(STONE, 5), b.sim.tick(), "b0");
+        assertTrue(new LastWays(crew).spare(left, Set.of(), b.sim.tick()).isEmpty(), "the last block is in that one");
+    }
+
     /** Taken out, a stair with water in it leaves the water behind, which runs down over the work (live base, January 1). */
     @Test
     void aBlockWithWaterInItIsNotTakenOutToGetAtAnother() {

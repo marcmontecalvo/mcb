@@ -136,6 +136,6 @@ final class Rig {
 
     /** The cell a goal is about: the target of a reach, the first of a stand-on set. */
     static Cell target(Goal goal) {
-        return goal instanceof Goal.Reach r ? r.target() : ((Goal.StandOn) goal).cells().first();
+        return goal instanceof Goal.Reach r ? r.target() : goal instanceof Goal.Near n ? n.centre() : ((Goal.StandOn) goal).cells().first();
     }
 }

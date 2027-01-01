@@ -67,6 +67,8 @@ final class ContainerRun {
     private Map<String, Integer> before = Map.of();
     /** Stands on the way to the chest that are still to be walked to. */
     private final Deque<Cell> legs = new ArrayDeque<>();
+    /** So near to the end of a leg the next one begins: a stand is centred on, and that took a fifth of a far walk. */
+    private static final double PASSING = 1.5;
     private Cell claimed;
     private boolean deferred;
     private Set<Cell> othersCells = Set.of();
@@ -196,7 +198,7 @@ final class ContainerRun {
     /** The action the current step is: a walk or the work done where it ends. */
     private Action begin() {
         return switch (phase) {
-            case WALK -> body.goTo(legs.isEmpty() ? Goal.reachToUse(cell, avoid) : Goal.standOn(legs.getFirst()), walkRules());
+            case WALK -> body.goTo(legs.isEmpty() ? Goal.reachToUse(cell, avoid) : Goal.near(legs.getFirst(), PASSING, 1), walkRules());
             case CLEAR_WALK -> body.goTo(Goal.reachToBreak(lid), walkRules());
             case CLEAR_BREAK -> {
                 lidBefore = body.inventory().count(lidItem);

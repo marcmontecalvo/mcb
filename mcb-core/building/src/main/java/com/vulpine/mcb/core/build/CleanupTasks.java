@@ -8,6 +8,8 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -37,8 +39,10 @@ final class CleanupTasks {
      */
     static List<Cell> clearOf(BuildBoard board, Collection<Cell> work, Set<Cell> used) {
         Set<Cell> away = new HashSet<>();
+        Map<Cell, List<Cell>> boxes = new HashMap<>();
+        for (Cell w : work) boxes.computeIfAbsent(LastWays.box(w, 0, 0, 0), k -> new ArrayList<>()).add(w);
         for (Set<Cell> part : components(board.scaffolds().keySet())) {
-            if (part.stream().noneMatch(c -> used.contains(c) || work.stream().anyMatch(w -> near(c, w)))) away.addAll(part);
+            if (part.stream().noneMatch(c -> used.contains(c) || LastWays.nearOne(boxes, c))) away.addAll(part);
         }
         return away.isEmpty() ? List.of() : Cleanup.actions(board.template(), board.world(), away);
     }
