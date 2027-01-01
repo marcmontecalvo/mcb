@@ -32,6 +32,10 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     private boolean admitted(Map<String, Object> cell) {
         return cell != null && !HAZARDS.contains(cell.get("block")) && NO_FLUID.contains(cell.getOrDefault("fluid", "minecraft:empty"));
     }
+    /** A block with water in it, such as the stairs of a bath: where it is a whole block high its top is over the water, and as dry as any floor. */
+    static boolean holdsWater(Map<String, Object> cell) {
+        return cell != null && !HAZARDS.contains(cell.get("block")) && "minecraft:water".equals(cell.get("fluid")) && !boxes(cell).isEmpty();
+    }
     private static List<?> boxes(Map<String, Object> cell) {
         return cell.get("collision_boxes") instanceof List<?> list ? list : List.of();
     }
@@ -157,7 +161,8 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         double found = Double.NaN;
         for (int y = (int)Math.floor(low) - 1; y <= Math.floor(high); y++) {
             var cell = cell(x, y, z);
-            if (!admitted(cell)) continue;
+            boolean brim = !admitted(cell) && holdsWater(cell);
+            if (!admitted(cell) && !brim) continue;
             // Scaffolding senses with no collision, but a body above it (not sneaking) stands on its top.
             boolean scaffold = scaffolding(cell);
             var floor = boxes(cell).isEmpty() && scaffold ? List.of(List.<Object>of(0, 0, 0, 1, 1, 1)) : boxes(cell);
@@ -165,6 +170,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                 var box = (List<?>) entry;
                 double height = y + coordinate(box, 4);
                 if (height < low - 1e-6 || height > high + 1e-6) continue;
+                if (brim && height < y + 1 - 1e-6) continue; // under water
                 if (scaffold && height > feet + 1e-5) continue;
                 if (worldX < x + coordinate(box, 0) - 1e-6 || worldX > x + coordinate(box, 3) + 1e-6
                         || worldZ < z + coordinate(box, 2) - 1e-6 || worldZ > z + coordinate(box, 5) + 1e-6) continue;

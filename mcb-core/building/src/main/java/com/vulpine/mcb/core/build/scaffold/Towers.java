@@ -20,8 +20,6 @@ public final class Towers {
      * column may be any height, a stack is 64.
      */
     public static final int MAX_TOWER = 16;
-    /** How much standing scaffolding a root's distance is worked out from. */
-    private static final int DISTANCE_FLOOD = 512;
     private static final int RADIUS = 3;
     /** Beyond {@link #RADIUS}: a body on a tower this far out still reaches a cell about level with its feet. */
     private static final int FAR_RADIUS = 4;
@@ -149,30 +147,28 @@ public final class Towers {
      * {@link ScaffoldGame}), from the scaffolding connected to it.
      */
     public static int scaffoldDistance(Cell root, WorldView world, BlockFacts facts) {
-        Set<Cell> seen = new HashSet<>(Set.of(root));
-        List<Cell> todo = new ArrayList<>(List.of(root));
-        while (!todo.isEmpty() && seen.size() < DISTANCE_FLOOD) {
-            Cell p = todo.remove(todo.size() - 1);
-            for (int[] v : around()) {
-                Cell n = Dirs.add(p, v);
-                if (!seen.contains(n) && States.isScaffolding(world.state(n))) {
-                    seen.add(n);
-                    todo.add(n);
+        // Down a column it stays as it is, a step to the side adds one: the way with the fewest steps to a block that stands on something solid.
+        // All the scaffolding that hangs together was gone through for it, thousands of blocks on a tower, for each step out that was
+        // looked at: a third of the live server's time (December 31)
+        Set<Cell> seen = new HashSet<>();
+        List<Cell> level = new ArrayList<>(List.of(root));
+        for (int far = 0; far < ScaffoldGame.UNSTABLE && !level.isEmpty(); far++) {
+            List<Cell> next = new ArrayList<>();
+            for (Cell top : level) {
+                for (Cell p = top; seen.add(p); p = p.offset(0, -1, 0)) {
+                    for (int[] v : Dirs.FLAT) {
+                        Cell n = Dirs.add(p, v);
+                        if (!seen.contains(n) && States.isScaffolding(world.state(n))) next.add(n);
+                    }
+                    String under = world.state(p.offset(0, -1, 0));
+                    if (States.isScaffolding(under)) continue;
+                    if (States.sturdyUp(under, facts)) return far;
+                    break;
                 }
             }
+            level = next;
         }
-        return ScaffoldGame.distances(seen, p -> {
-            Cell under = p.offset(0, -1, 0);
-            return !seen.contains(under) && States.sturdyUp(world.state(under), facts);
-        }).get(root);
-    }
-
-    /** The four sides, then up and down. */
-    static List<int[]> around() {
-        List<int[]> out = new ArrayList<>(List.of(Dirs.FLAT));
-        out.add(new int[] {0, 1, 0});
-        out.add(new int[] {0, -1, 0});
-        return out;
+        return ScaffoldGame.UNSTABLE;
     }
 
     /**

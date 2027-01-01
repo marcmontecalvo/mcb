@@ -1155,6 +1155,54 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
     }
 
+    /**
+     * On the low step of a stair under a window, outside the pane that stands on it, nine blocks up: every walk from there is refused. The pane comes
+     * out, the body goes in over the stair, and the pane goes back. Three bots were let go there again and again (live base, December 31).
+     */
+    @Test
+    void aBodyOnTheLedgeOutsideAWindowGetsInThroughThePane() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        String pane = "minecraft:white_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]";
+        for (int z = 4; z <= 12; z++) {
+            for (int y = 65; y <= 72; y++) cells.put(new Cell(-40, y, z), "minecraft:stone_bricks");
+            cells.put(new Cell(-40, 73, z), "minecraft:stone_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]");
+            cells.put(new Cell(-40, 74, z), pane);
+            cells.put(new Cell(-40, 75, z), pane);
+            for (int x = -39; x <= -36; x++) cells.put(new Cell(x, 73, z), "minecraft:stone_bricks");
+        }
+        for (int k = 0; k < 9; k++) cells.put(new Cell(-35 + k, 73 - k, 8), STONE); // the way down inside
+        cells.forEach(w::set);
+        Cell far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 74, 8), Map.of(STONE, 1, "minecraft:white_stained_glass_pane", 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.sim.body("b0").setPose(-40 + 0.1375, 73.5, 8.5);
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(20.0, b.sim.body("b0").vitals().health());
+    }
+
+    /** A bed goes down with its other half where a body stands, which is then inside of it: it takes the bed out and puts it down again (live base, December 31). */
+    @Test
+    void aBodyInsideABedStepsOutOfIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        cells.put(new Cell(-40, 65, 8), "minecraft:yellow_bed[facing=north,occupied=false,part=head]");
+        cells.put(new Cell(-40, 65, 9), "minecraft:yellow_bed[facing=north,occupied=false,part=foot]");
+        for (int z = 6; z <= 10; z++) for (int x = -42; x <= -40; x++) cells.put(new Cell(x, 67, z), STONE); // too low to stand on the bed
+        cells.forEach(w::set);
+        Cell far = new Cell(40, 65, 5);
+        cells.put(far, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-38, 65, 8), Map.of(STONE, 1, "minecraft:yellow_bed", 1));
+        b.start();
+        b.sim.body("b0").setPose(-39.5, 65, 8.4997);
+        b.run(4_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
     /** A chain stands on a grindstone as on any block: eleven of them, and the seven lamps over them, waited to the end on the live tower. */
     @Test
     void aChainGoesOnAGrindstone() {

@@ -82,4 +82,26 @@ class ScaffoldHandTest {
         assertEquals(Set.of(), ScaffoldGame.survivors(run, ground, List.of(c(0, 0, 0))));
         assertEquals(List.of(c(0, 0, 0)), ScaffoldGame.roots(run, ground));
     }
+
+    /** The short way to a block's distance gives what the game's rule gives for all the scaffolding that hangs together. */
+    @Test
+    void theDistanceOfOneBlockIsThatOfTheWholeStructure() {
+        java.util.Random dice = new java.util.Random(7);
+        for (int round = 0; round < 200; round++) {
+            MemoryWorld w = new MemoryWorld();
+            java.util.Set<Cell> all = new java.util.TreeSet<>();
+            Cell at = c(0, 6, 0);
+            for (int n = 0; n < 60; n++) {
+                all.add(at);
+                w.set(at, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+                Cell next = at.offset(dice.nextInt(3) - 1, 0, 0);
+                if (dice.nextInt(2) == 0) next = at.offset(0, 0, dice.nextInt(3) - 1);
+                if (dice.nextInt(3) == 0) next = at.offset(0, dice.nextInt(3) - 1, 0);
+                at = next;
+            }
+            for (Cell p : all) if (dice.nextInt(12) == 0 && !all.contains(p.offset(0, -1, 0))) w.set(p.offset(0, -1, 0), "minecraft:stone");
+            var game = ScaffoldGame.distances(all, p -> !all.contains(p.offset(0, -1, 0)) && "minecraft:stone".equals(w.state(p.offset(0, -1, 0))));
+            for (Cell p : all) assertEquals(game.get(p), Towers.scaffoldDistance(p, w, Facts.vanilla()), round + " " + p.text());
+        }
+    }
 }

@@ -556,6 +556,21 @@ final class Openings {
         return out;
     }
 
+    /**
+     * The glass in a body's own column, beside it: it stands on the sill outside a window, where no walk begins or ends. As a player would, it takes
+     * the pane out, goes in, and the pane is set again as any other. So too the bed that came down on it, which it stands inside of. Null when there
+     * is neither.
+     */
+    Cell squeezing(com.vulpine.mcb.core.body.Pose pose) {
+        Cell feet = pose.cell();
+        for (int y = feet.y(); y < pose.y() + 1.8; y++) {
+            Cell c = new Cell(feet.x(), y, feet.z());
+            String drawn = crew.board.template().cells().get(c);
+            if (crew.wide() && drawn != null && (States.isGlazing(drawn) || States.parse(drawn).name().endsWith("_bed")) && standing(c) && !crew.options.protectedCells().contains(c)) return c;
+        }
+        return null;
+    }
+
     /** A plain block of the template, as it should be, that comes out whole and can be put back. */
     boolean removable(Cell n) {
         String state = crew.board.template().cells().get(n);
@@ -581,6 +596,18 @@ final class Openings {
 
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
+        if (returnedAt != crew.workedAt()) {
+            returned.clear();
+            returnedAt = crew.workedAt();
+        }
+        return returned.computeIfAbsent(List.of(block, item), k -> comesBack(block, item));
+    }
+
+    /** What {@link #returned} said this tick: a look at one cell asks it of a hundred blocks, each time of all bags and boxes. */
+    private final Map<List<String>, Boolean> returned = new HashMap<>();
+    private long returnedAt = Long.MIN_VALUE;
+
+    private boolean comesBack(String block, String item) {
         return dropsItself(block, item) || crew.spare(item) > 0
             || crew.wide() && dropsForATool(block, item) && crew.reach().harvests(block, crew.stock().keySet())
             || block.endsWith("_leaves") && crew.stock().getOrDefault(Tools.SHEARS, 0) > 0; // sheared, they come off whole

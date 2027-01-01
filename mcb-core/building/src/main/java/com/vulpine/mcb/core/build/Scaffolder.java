@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -228,11 +229,12 @@ final class Scaffolder {
      */
     private Choice bridge() {
         Map<Integer, List<Cell>> byLevel = new HashMap<>();
-        for (Cell s : crew.board.scaffolds().keySet()) byLevel.computeIfAbsent(s.y(), y -> new ArrayList<>()).add(s);
+        for (Cell s : crew.board.scaffolds().keySet()) if (inRange(s)) byLevel.computeIfAbsent(s.y(), y -> new ArrayList<>()).add(s);
         if (byLevel.isEmpty()) return Choice.NONE;
         Choice best = Choice.NONE;
-        Set<Cell> closed = new HashSet<>(reserved);
-        closed.addAll(crew.deferrals.active(tick)); // a scaffold nobody could put there: not again until something changes
+        // with the scaffolds nobody could put there: not again until something changes. No copy: a tower's drawing has 337,000 cells, and each copy
+        // took the live server 30 ms (December 31)
+        Set<Cell> closed = FixedCells.copyOf(reserved).but(Set.of(), crew.deferrals.active(tick));
         int tries = 0;
         for (Cell node : nodes()) {
             Cell floor = node.offset(0, -1, 0);
@@ -263,6 +265,12 @@ final class Scaffolder {
             if (score == SOUND && cells.size() == 2) break;
         }
         return best;
+    }
+
+    /** A bridge from it may end under some stance for the task. */
+    private boolean inRange(Cell s) {
+        int far = AROUND + ScaffoldGame.UNSTABLE;
+        return s.y() >= pos.y() - BELOW - 1 && s.y() < pos.y() + ABOVE && Math.abs(s.x() - pos.x()) <= far && Math.abs(s.z() - pos.z()) <= far;
     }
 
     /** A bridge runs at most six cells out from scaffolding at its own level. */

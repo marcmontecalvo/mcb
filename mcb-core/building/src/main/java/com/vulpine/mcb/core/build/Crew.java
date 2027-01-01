@@ -814,6 +814,11 @@ final class Crew {
         return work != null && workPhase == phase && wide() && tick >= workAt && tick - workAt < LATELY ? work : work(tick);
     }
 
+    /** The tick the work was last asked for. */
+    long workedAt() {
+        return workAt;
+    }
+
     /** The work as it was last made out, or null before that. */
     Work known() {
         return work;

@@ -2276,7 +2276,9 @@ public final class RoutePlanner {
     private static double multiplier(Map<String, Object> wet) { return water(wet, true) ? 1 : FLOWING; }
     /** water_movement.supported_node with shapes: a surface stance, or standable over a safe cell. */
     boolean supported(Node n) {
-        return surfaceNode(n) || ((shapes ? standable(n) : blockStandable(n)) && safe(cell(n.x, (int) Math.ceil(n.y) - 1, n.z)));
+        if (surfaceNode(n)) return true;
+        var under = cell(n.x, (int) Math.ceil(n.y) - 1, n.z);
+        return (shapes ? standable(n) : blockStandable(n)) && (safe(under) || RouteGeometry.holdsWater(under));
     }
     /** Passable cell with no solid collision or hazard (air or water), for underwater head clearance. */
     private boolean diveCell(int x, int y, int z) {
@@ -2683,7 +2685,8 @@ public final class RoutePlanner {
         if (cached != null) return cached;
         var cell = cell(x, y, z);
         var found = new ArrayList<Double>();
-        if (safe(cell)) {
+        boolean brim = !safe(cell) && RouteGeometry.holdsWater(cell);
+        if (safe(cell) || brim) {
             // Any block's real shape, modded ones too (a lily pad, carpet, bed, chest): a box topped within
             // the cell under the centre is a floor. So is a fence or a wall, topped at 1.5: too high to get onto
             // from the ground beside it, half a step from a block (WallTopTest).
@@ -2691,6 +2694,7 @@ public final class RoutePlanner {
             for (var box : scaffolding(cell) && boxes(cell).isEmpty() ? List.of(List.of(0, 0, 0, 1, 1, 1)) : boxes(cell))
                 if (at(box, 4) <= 1.5 + EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS) {
                     double h = y + at(box, 4);
+                    if (brim && at(box, 4) < 1 - EPS) continue; // under water
                     if (clearColumn(x, z, h, h + 1.8)) found.add(h);
                 }
         }
