@@ -72,6 +72,7 @@ final class LastWays {
         Set<Cell> stay = new HashSet<>();
         for (Cell c : hangs.keySet()) if (used.contains(c) || nearOne(boxes, c)) holdUp(c, stay);
         for (Cell c : crew.stoodOn()) if (hangs.containsKey(c)) holdUp(c, stay); // on his way up to a block in the air
+        for (Cell c : crew.trails.cells()) if (hangs.containsKey(c)) holdUp(c, stay); // and the way he came by
         // what went up since the last look is somebody's, and so is what it stands on and hangs from
         for (Cell c : crew.board.scaffolds().keySet()) if (!looked.contains(c)) {
             Cell below = c.offset(0, -1, 0);

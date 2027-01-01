@@ -129,6 +129,7 @@ final class Crew {
     final Lifts lifts;
     final Haul haul;
     final DigIns digIns;
+    final Trails trails = new Trails();
     final Pace.Common thinking = new Pace.Common();
     final Ledges ledges = new Ledges(this);
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
@@ -577,7 +578,8 @@ final class Crew {
      */
     boolean scaffoldBusy(Cell c, String self) {
         if (active.isEmpty()) return false;
-        if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null && leansOn(id, members.get(id).pose(), c));
+        if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null
+            && (leansOn(id, members.get(id).pose(), c) || phase != Phase.CLEANUP && board.scaffolds().containsKey(c) && trails.leads(id, c)));
         if (!board.scaffolds().containsKey(c)) return false;
         Set<Cell> roots = new HashSet<>();
         for (String id : active) {
@@ -761,6 +763,9 @@ final class Crew {
     void newTick() {
         boxesStale = true;
         ledger().newTick();
+        if (!wide()) return;
+        trails.keep(members.keySet());
+        members.forEach((id, b) -> trails.step(id, b.pose().cell()));
     }
 
     /**

@@ -537,6 +537,18 @@ class WideSiteTest {
         assertTrue(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "his own column");
         assertFalse(crew.scaffoldBusy(new Cell(27, 66, 20), "b1"), "his own holds without the other end of the bridge");
         assertTrue(crew.scaffoldBusy(new Cell(20, 65, 20), "b1"), "the floor under his column");
+        b.sim.body("b0").setPose(20.5, 71, 21.5);
+        crew.newTick();
+        b.sim.body("b0").setPose(10.5, 66, 10.5);
+        crew.newTick();
+        assertFalse(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "nobody is on it, and he did not come up by it");
+        for (int y = 66; y <= 71; y++) {
+            b.sim.body("b0").setPose(27.5, y, 24.5);
+            crew.newTick();
+        }
+        b.sim.body("b0").setPose(40.5, 66, 24.5);
+        crew.newTick();
+        assertTrue(crew.scaffoldBusy(new Cell(27, 66, 24), "b1"), "he came by it");
     }
 
     /** Nine bots of the tower broke the foot of the scaffolding they stood on and fell to their deaths in one night (live, January 1). */
