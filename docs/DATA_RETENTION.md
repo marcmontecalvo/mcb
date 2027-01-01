@@ -108,3 +108,8 @@ test run on Caine up to December 30, 2026 lost its event logs, maps and intermed
 the runs cited in other documents included. Their digests, summaries and final checkpoints stay.
 Left alone: logs of fights, arena matches and companion sessions, which are not timed, and the
 unfinished survival tower.
+
+On the MacBook the event logs of every other run up to December 31 went too (10.8 GB), in all its checkouts;
+small files and records stay. Left alone there: companion sessions, and the logs of the tower and the base in
+survival until both are finished. The prune of a checkout reads that checkout's own docs, so a worktree
+older than this list does not protect its runs yet.
