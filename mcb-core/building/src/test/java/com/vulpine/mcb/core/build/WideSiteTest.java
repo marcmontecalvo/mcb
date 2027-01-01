@@ -516,7 +516,6 @@ class WideSiteTest {
         w.set(scaffold, ReachWork.SCAFFOLD);
         b.start();
         b.run(j -> w.state(glass).startsWith("minecraft:white_stained_glass") || j.status() != JobStatus.RUNNING, 6_000);
-        System.out.println("TRC " + b.sim.tick() + " " + b.job.crew().phase() + " " + b.job.snapshot().get("deferred"));
         assertTrue(w.state(glass).startsWith("minecraft:white_stained_glass"), b.sim.tick() + " " + b.job.snapshot());
     }
 
