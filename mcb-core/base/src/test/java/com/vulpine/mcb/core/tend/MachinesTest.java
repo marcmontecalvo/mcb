@@ -81,6 +81,19 @@ class MachinesTest {
         assertTrue(look().early(block));
     }
 
+    /** The observer waited for the dust, the dust for the powder it lies on, and the powder for the observer under it (live base, January 1). */
+    @Test
+    void whatRestsOnWhatRestsOnAnObserverIsNotWaitedForByIt() {
+        Cell powder = OBSERVER.offset(0, 1, 0), dust = OBSERVER.offset(0, 2, 0);
+        plan.put(powder, "minecraft:green_concrete_powder");
+        plan.put(dust, DUST);
+        toPlace.clear();
+        toPlace.addAll(List.of(OBSERVER, powder, dust));
+        assertFalse(look().early(OBSERVER), "the dust lies on the powder, and that on the observer");
+        toPlace.add(WIRE);
+        assertTrue(look().early(OBSERVER));
+    }
+
     /** Each held up what the other waited for, and four bots stood still (base machine, December 25). */
     @Test
     void whatRestsOnOneSourceIsNotWaitedForByAnother() {

@@ -93,8 +93,10 @@ public final class Machines {
             List<Cell> power = List.copyOf(machine.power);
             // what rests on the power itself, or on an observer, can only come after that
             Predicate<Cell> after = c -> {
-                Cell on = holder(c, plan.get(c));
-                return on != null && (power.contains(on) || watching.contains(on));
+                for (Cell on = holder(c, plan.get(c)); on != null; on = plan.containsKey(on) ? holder(on, plan.get(on)) : null) {
+                    if (power.contains(on) || watching.contains(on)) return true;
+                }
+                return false;
             };
             machine.rest.removeIf(after);
             machine.power.removeIf(after);
@@ -355,6 +357,7 @@ public final class Machines {
             return away == null ? null : cell.offset(-away[0], -away[1], -away[2]);
         }
         if (face.equals("ceiling")) return cell.offset(0, 1, 0);
+        if (name.endsWith("_concrete_powder") || name.endsWith("sand") || name.endsWith("gravel")) return cell.offset(0, -1, 0); // or it falls
         boolean stands = face.equals("floor") || name.endsWith("rail") || name.endsWith("_pressure_plate") || name.equals("iron_door")
             || Set.of("redstone_wire", "repeater", "comparator", "redstone_torch").contains(name);
         return stands ? cell.offset(0, -1, 0) : null;

@@ -888,6 +888,62 @@ class WideSiteTest {
         assertTrue(b.sim.bodies().stream().allMatch(x -> new Egress(b.job.crew()).out(x.feet())), "and nobody is left inside");
     }
 
+    /** Powder falls through nothing but what can be replaced: on dust and on a rail it stays. Four of the base waited for a whole block there (live, January 1). */
+    @Test
+    void concretePowderGoesOnDustAndOnARail() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) cells.put(new Cell(x, 65, z), STONE);
+        cells.put(new Cell(0, 66, 1), "minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]");
+        cells.put(new Cell(2, 66, 1), "minecraft:rail[shape=north_south,waterlogged=false]");
+        for (int x : new int[] {0, 2}) {
+            cells.put(new Cell(x, 66, 0), STONE);
+            cells.put(new Cell(x, 67, 0), STONE);
+            cells.put(new Cell(x, 67, 1), "minecraft:green_concrete_powder");
+        }
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, 0), Map.of(STONE, 32, "minecraft:redstone", 2, "minecraft:rail", 2, "minecraft:green_concrete_powder", 4, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:green_concrete_powder", w.state(new Cell(0, 67, 1)));
+        assertEquals("minecraft:green_concrete_powder", w.state(new Cell(2, 67, 1)));
+    }
+
+    /**
+     * A pane that keeps a basin in is missing, and the water runs out by there and down over where dust belongs. The pane was not put in because of the water
+     * under it, and the dust not because of the water on it (live base, January 1). What only runs there goes once the gap is closed.
+     */
+    @Test
+    void theGapThatABasinRunsOutByIsClosedAlthoughItRunsUnderIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) cells.put(new Cell(x, 65, z), STONE);
+        for (int z = 0; z < 3; z++) for (int y = 66; y <= 67; y++) cells.put(new Cell(3, y, z), STONE);
+        for (int z : new int[] {0, 2}) for (int y = 66; y <= 67; y++) cells.put(new Cell(2, y, z), STONE);
+        cells.put(new Cell(2, 66, 1), STONE);
+        cells.put(new Cell(2, 67, 1), "minecraft:water[level=0]");
+        for (int z : new int[] {0, 2}) for (int y = 66; y <= 67; y++) cells.put(new Cell(1, y, z), STONE);
+        Cell gap = new Cell(1, 67, 1), dust = new Cell(1, 66, 1);
+        cells.forEach(w::set);
+        cells.put(gap, "minecraft:white_stained_glass");
+        cells.put(dust, "minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]");
+        w.set(gap, "minecraft:water[level=1]");
+        w.set(dust, "minecraft:water[level=8]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, 0), Map.of(STONE, 32, "minecraft:redstone", 2, "minecraft:white_stained_glass", 4, "minecraft:dirt", 16, "minecraft:iron_pickaxe", 1, "minecraft:water_bucket", 1));
+        b.start();
+        b.run(200);
+        assertEquals("minecraft:white_stained_glass", w.state(gap), String.valueOf(b.job.snapshot()));
+        w.set(dust, "minecraft:air"); // in the game it runs off now
+        b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, 0), Map.of("minecraft:redstone", 2, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(12_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()));
+    }
+
     /**
      * The ground is shared out by what can go in now. The live tower had 1,200 blocks of a platform to lay on one side and thousands that wait on
      * the other: the platform was one bot's, and nine went about for single blocks (December 30).

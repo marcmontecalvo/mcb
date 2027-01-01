@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.rules.GateReason;
 import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.BitSet;
@@ -121,10 +122,17 @@ final class LiveRows {
         if (i >= 0 && table.rowOf[i] >= 0) read(table.rowOf[i]);
     }
 
-    /** The template wants the fluid under a cell: it is no hole to fill. */
+    /** The template wants the fluid under a cell, or it only runs there from a source elsewhere: it is no hole to fill. */
     private boolean wetBelow(Cell c) {
-        int below = board.index(c.offset(0, -1, 0));
-        return below >= 0 && States.isWet(board.target(below));
+        Cell under = c.offset(0, -1, 0);
+        int below = board.index(under);
+        return below >= 0 && (States.isWet(board.target(below)) || running(board.world().state(under)));
+    }
+
+    private static boolean running(String state) {
+        if (state == null) return false;
+        BlockState s = States.parse(state);
+        return States.FLUIDS.contains(s.name()) && s.property("level") != null && !"0".equals(s.property("level"));
     }
 
     private void read(int r) {
