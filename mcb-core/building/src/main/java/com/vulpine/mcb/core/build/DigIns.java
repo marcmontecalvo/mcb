@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * The way to a cell that can only be done from a place the build has closed: a post that hangs from a ceiling over a
@@ -204,9 +205,9 @@ final class DigIns {
         return out;
     }
 
-    /** With these two out a body there does the task. */
+    /** With these two out a body there does the task, and nothing falls that stands on them: under a rail is no place to dig. */
     private boolean does(Cell feet, BuildTask t, Cell one, Cell other) {
-        return crew.reach().with(Map.of(one, BlockState.AIR, other, BlockState.AIR)).check(feet, t) == null;
+        return BreakOut.holdsNothing(crew, Stream.of(one, other).filter(c -> !open(c)).toList(), c -> false) && crew.reach().with(Map.of(one, BlockState.AIR, other, BlockState.AIR)).check(feet, t) == null;
     }
 
     private boolean onRim(Cell feet) {

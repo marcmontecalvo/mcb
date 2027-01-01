@@ -47,6 +47,17 @@ public final class Dials {
             || property.equals("shape") && (id.equals("rail") || id.endsWith("_rail"));
     }
 
+    /** What goes on and off in a machine that runs. */
+    private static final Set<String> ON_AND_OFF = Set.of("powered", "power", "lit", "triggered", "enabled", "crafting", "locked");
+
+    /** The block is the one it was, and a machine at work switched it on or off. */
+    public static boolean runs(String before, String after) {
+        if (before == null || after == null || before.equals(after)) return false;
+        BlockState was = BlockState.parse(before), is = BlockState.parse(after);
+        if (!was.name().equals(is.name()) || !was.properties().keySet().equals(is.properties().keySet())) return false;
+        return is.properties().entrySet().stream().allMatch(e -> e.getValue().equals(was.property(e.getKey())) || ON_AND_OFF.contains(e.getKey()));
+    }
+
     /** A value somebody sets by hand afterwards. */
     public static boolean dialled(String name, String property) {
         Dial dial = DIALS.get(name);

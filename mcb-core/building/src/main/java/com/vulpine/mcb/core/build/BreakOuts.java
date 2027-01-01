@@ -153,6 +153,7 @@ final class BreakOuts {
 
     void start(Body body, Set<Cell> pocket, BreakOut.Found found) {
         holds.put(body.id(), new Hold(body.id(), behind(pocket, found.blocks()), found.blocks(), found.exit(), null));
+        opened.addAll(found.blocks());
         version++;
         crew.ctx.hub().emit(crew.jobId, "job_break_out",
             Map.of("body", body.id(), "cells", found.blocks().stream().map(Cell::text).toList()));
@@ -168,7 +169,7 @@ final class BreakOuts {
             Map.of("body", body.id(), "from", route.getFirst().text(), "to", route.getLast().text(), "cells", found.blocks().stream().map(Cell::text).toList()));
     }
 
-    /** What came out for a way in. */
+    /** What came out for a way in or out. */
     private final Set<Cell> opened = new HashSet<>();
 
     /** The body came in by a way it opened, and is still in there. */
@@ -213,7 +214,7 @@ final class BreakOuts {
         return !at.equals(h.in.getFirst()) && h.in.stream().anyMatch(c -> c.distanceSquared(at) <= ELSEWHERE * ELSEWHERE);
     }
 
-    /** The block came out for a way in, or goes back after it: that changes nothing for what was not got at. */
+    /** The block came out for a way in or out, or goes back after it: that changes nothing for what was not got at. */
     boolean opened(Cell c) {
         return opened.contains(c);
     }

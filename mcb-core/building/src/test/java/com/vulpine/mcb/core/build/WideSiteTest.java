@@ -2414,6 +2414,80 @@ class WideSiteTest {
         cells.forEach((c, state) -> { if (!state.contains("observer")) assertEquals(state, w.state(c), c.text()); });
     }
 
+    /**
+     * And nobody goes into that hole for the observer over the rail: from there it would have to be put in from under the rail, which lies on the block
+     * that would come out for it.
+     */
+    @Test
+    void nobodyDigsInUnderWhatLiesOnTheGround() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = -6; x <= 6; x++) for (int z = -6; z <= 6; z++) for (int y = 61; y < 64; y++) w.set(new Cell(x, y, z), STONE);
+        Cell hole = new Cell(0, 65, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y < 67; y++) cells.put(new Cell(x, y, z), OBSIDIAN);
+        cells.put(hole, "minecraft:powered_rail[powered=false,shape=east_west,waterlogged=false]");
+        cells.remove(hole.offset(0, 1, 0));
+        cells.forEach(w::set);
+        cells.put(hole.offset(0, 1, 0), "minecraft:observer[facing=up,powered=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-5, 65, 0), Map.of(STONE, 16, "minecraft:observer", 1, "minecraft:iron_pickaxe", 1, "minecraft:iron_shovel", 1));
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING, 3_000);
+        assertEquals(List.of(), b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_dig_in")).map(e -> String.valueOf(e.data())).toList());
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text());
+    }
+
+    /**
+     * With a clock on the site the plan of 200,000 cells was made anew twice in every tick, and the server ran at a fifth of its speed (live base,
+     * January 1). What a machine switches on and off is looked at again now and then.
+     */
+    @Test
+    void aClockOnTheSiteDoesNotMakeThePlanAnewInEveryTick() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell clock = new Cell(3, 65, 3), last = new Cell(9, 65, 9);
+        cells.put(clock, "minecraft:observer[facing=north,powered=false]");
+        cells.forEach(w::set);
+        cells.put(last, "minecraft:diamond_block"); // nobody has one
+        cells.put(new Cell(12, 65, 9), STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-6, 65, 0), Map.of(STONE, 8));
+        b.start();
+        b.run(40);
+        int before = b.job.plans();
+        for (int i = 0; i < 400 && b.job.status() == JobStatus.RUNNING; i++) {
+            w.set(clock, "minecraft:observer[facing=north,powered=" + (i % 4 < 2) + "]");
+            b.run(1);
+        }
+        assertEquals(STONE, w.state(new Cell(12, 65, 9)));
+        assertTrue(b.job.plans() - before < 60, "plans " + (b.job.plans() - before));
+    }
+
+    /** The last piston over a closed room goes in from a hole in its floor, over a hopper, and then nobody jumps out of that any more (live base, January 1). */
+    @Test
+    void whoStandsInAHopperUnderALowCeilingTakesItOutAndLeavesBelow() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(0, 67, 0);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 65; y <= 70; y++) {
+            boolean shaft = x == 0 && z == 0 && y < 70 || z == 0 && x > 0 && y < 67;
+            if (!shaft) cells.put(new Cell(x, y, z), OBSIDIAN);
+        }
+        cells.put(hopper, "minecraft:hopper[enabled=true,facing=west]");
+        cells.forEach(w::set);
+        cells.put(new Cell(9, 65, 9), "minecraft:diamond_block"); // nobody has one
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(5, 65, 0), Map.of(STONE, 16, "minecraft:iron_pickaxe", 1));
+        b.sim.body("b0").setPose(0.5, 67.6875, 0.5);
+        java.util.BitSet all = new java.util.BitSet();
+        all.set(0, cells.size());
+        b.job.board().restoreLaid(all);
+        b.start();
+        b.run(j -> j.status() != JobStatus.RUNNING, 3_000);
+        assertTrue(new Egress(b.job.crew()).out(b.sim.body("b0").feet()), b.sim.body("b0").feet().text() + " " + b.job.snapshot());
+        cells.forEach((c, state) -> { if (!state.contains("diamond")) assertEquals(state.split("\\[")[0], w.state(c).split("\\[")[0], c.text()); });
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {

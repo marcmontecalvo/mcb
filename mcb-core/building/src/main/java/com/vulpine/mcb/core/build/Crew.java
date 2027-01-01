@@ -37,6 +37,7 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.build.herd.Herd;
 import com.vulpine.mcb.core.build.herd.Yard;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Spare;
@@ -339,6 +340,7 @@ final class Crew {
             .stream().filter(i -> (uses.contains(i) || PulseWork.gives(i)) && !plenty(i)).toList());
         fallen.onItsFloor(() -> wide() && phase == Phase.STRUCTURE, this::wide);
         fallen.notInto(c -> openings.hole(c));
+        fallen.reached((from, to) -> !wide() || phase != Phase.CLEANUP || siteWalks.walk(from, to) != Batch.NEVER);
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
         Set<String> fillers = Set.copyOf(SiteRules.FILLERS);
@@ -956,6 +958,17 @@ final class Crew {
         return board.facts().of(s.name()).gravity() || kind != null && ground.equals(States.supportCell(kind, s, on));
     }
 
+    /**
+     * What was reckoned at that version of the board holds: nothing but machines at work has changed since, and that is looked at again now and then. With a
+     * clock running on the site the plan of 200,000 cells was made anew twice in every tick, and the server ran at a fifth of its speed (live base, January 1).
+     */
+    private boolean standsAt(long version, long then, long tick) {
+        return version == board.version() || board.lasting() <= version && tick - then < RUNNING;
+    }
+
+    private static final int RUNNING = 40;
+    private long workTick, wholeTick;
+
     Work work(long tick) {
         workAt = tick;
         if (phase == Phase.SITE) {
@@ -967,8 +980,9 @@ final class Crew {
         // the pond is filled from what the furnaces and the crafting of the house do not need
         Map<String, Integer> reserve = phase == Phase.SITE ? siteReserve(stock, lying) : Map.of();
         boolean anyEmpty = phase == Phase.SITE && anyEmptyForFill(stock);
-        List<Object> rest = List.of(board.version(), stock, quiet);
-        scaffolding.settledAt(rest);
+        List<Object> rest = List.of(board.lasting(), stock, quiet);
+        if (wide() && abandoned) scaffolding.settledNear(board, stock, tick);
+        else scaffolding.settledAt(rest);
         openings.askedAt(rest);
         openings.review(tick);
         breakOuts.review(tick);
@@ -980,7 +994,7 @@ final class Crew {
         Cell pulse = pulses.holds(tick);
         boolean waysOld = clearing() && !board.scaffolds().isEmpty() && lastWays.old(tick);
         if (waysOld) lastWays.look(tick);
-        if (work != null && !waysOld && Objects.equals(workPulse, pulse) && workVersion == board.version() && workGeneration == deferrals.generation()
+        if (work != null && !waysOld && Objects.equals(workPulse, pulse) && standsAt(workVersion, workTick, tick) && workGeneration == deferrals.generation()
             && workPhase == phase && workAbandoned == abandoned && workStock.equals(stock) && workPlans == scaffolding.version()
             && workWalkScaffolds == walkScaffoldsVersion && workTrees == felling.version()
             && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
@@ -1095,6 +1109,7 @@ final class Crew {
         WantKeeper.Profile profile = wantKeeper.of(plan, pool, phase);
         work = new Work(plan, pool, siting, siting ? Map.of() : zones(plan), poolCells, profile.wants(), profile.left());
         workVersion = board.version();
+        workTick = tick;
         workGeneration = generation;
         workPhase = phase;
         workAbandoned = abandoned;
@@ -1561,12 +1576,13 @@ final class Crew {
     /** The plan with nothing set aside but the blocks that are out: for another block, or to let a body out. */
     Plan whole() {
         Map<String, Integer> stock = stock();
-        if (whole == null || wholeVersion != board.version() || wholeOpenings != openings.version()
+        if (whole == null || !standsAt(wholeVersion, wholeTick, workAt) || wholeOpenings != openings.version()
             || wholeBreakOuts != breakOuts.version() || wholeStuck != deferrals.stuckVersion() || !wholeStock.equals(stock)) {
             Set<Cell> out = new HashSet<>(openings.held());
             out.addAll(breakOuts.held());
             whole = wholeRules.plan(obtainable(stock), out, board.scaffolds().keySet());
             wholeVersion = board.version();
+            wholeTick = workAt;
             wholeOpenings = openings.version();
             wholeBreakOuts = breakOuts.version();
             wholeStuck = deferrals.stuckVersion();

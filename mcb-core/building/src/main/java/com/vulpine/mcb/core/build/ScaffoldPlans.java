@@ -299,6 +299,36 @@ final class ScaffoldPlans {
         lacking.clear();
     }
 
+    /** Changes further off than this, in blocks along any axis, do not make a tower possible that was not. */
+    private static final int AROUND_IT = 8;
+    /** So long the answers of the late clean-up hold where nothing changes, in ticks. */
+    private static final int HOLDS = 12_000;
+    private long settledVersion = -1, forgotten;
+    private Map<String, Integer> lackedOf = Map.of();
+
+    /**
+     * As {@link #settledAt}, for the late clean-up of a wide site, where every piece that comes down was a reason to ask for a tower to each of the 150
+     * others again: ten bots stood and thought for nine tenths of the time (live tower, January 1). Only what changed near a target makes that another question.
+     */
+    void settledNear(BuildBoard board, Map<String, Integer> stock, long tick) {
+        Set<Cell> moved = new HashSet<>();
+        boolean more = !lacking.isEmpty() && lacking.keySet().stream().anyMatch(i -> stock.getOrDefault(i, 0) > lackedOf.getOrDefault(i, 0));
+        lackedOf = stock;
+        if (more || settledVersion < 0 || tick - forgotten >= HOLDS || !board.changedSince(settledVersion, moved::add)) {
+            settled.clear();
+            lacking.clear();
+            forgotten = tick;
+        } else if (!moved.isEmpty()) {
+            settled.keySet().removeIf(t -> moved.stream().anyMatch(c -> Math.abs(c.x() - t.x()) <= AROUND_IT && Math.abs(c.y() - t.y()) <= AROUND_IT && Math.abs(c.z() - t.z()) <= AROUND_IT));
+        }
+        settledVersion = board.version();
+    }
+
+    /** How many bodies found that they can put nothing up for it. */
+    int settledBy(Cell target) {
+        return settled.getOrDefault(target, Set.of()).size();
+    }
+
     /** A tower for this target was finished, or none by {@code self} is possible as things are: it makes no plan for it. */
     boolean settled(Cell target, String self) {
         return towered.contains(target) || settled.getOrDefault(target, Set.of()).contains(self);

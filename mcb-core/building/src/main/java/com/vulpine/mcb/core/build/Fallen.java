@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -160,7 +161,7 @@ final class Fallen {
         Predicate<Cell> round = c -> !Trips.far(feet, c) && Scout.flat(feet, c) <= ROUND;
         if (watch.expecting(round)) return true;
         return watch.lying().stream().anyMatch(d -> ITEM.equals(d.item()) && !beyond.contains(d.uuid()) && round.test(d.cell())
-            && (!watch.settled(d, tick) || watch.standable(d)));
+            && (!watch.settled(d, tick) || watch.standable(d) && stands(d).stream().anyMatch(c -> ways.test(feet, c))));
     }
 
     /** Count of lying items by item id that are either still falling or standable to pick up. */
@@ -264,6 +265,13 @@ final class Fallen {
 
     private Predicate<Cell> holes = c -> false;
 
+    /** Whether a walk may lead from where a body is to where it would stand for an item, as far as the crew knows: nobody sets out for the others. */
+    void reached(BiPredicate<Cell, Cell> ways) {
+        this.ways = ways;
+    }
+
+    private BiPredicate<Cell, Cell> ways = (from, to) -> true;
+
     /** Somebody is on the way to an item and may stand in {@code cell} for it. */
     boolean goneFor(Cell cell) {
         return !going.isEmpty() && watch.lying().stream().anyMatch(d -> going.containsKey(d.uuid()) && Math.abs(d.cell().y() - cell.y()) <= 1
@@ -278,7 +286,7 @@ final class Fallen {
     private Drop claimAny(String worker, Pose from, long tick, Predicate<Drop> worth) {
         Drop drop = watch.lying().stream()
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
-            .filter(d -> !beyond.contains(d.uuid()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d) && !stands(d).isEmpty())
+            .filter(d -> !beyond.contains(d.uuid()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d) && stands(d).stream().anyMatch(c -> ways.test(from.cell(), c)))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))
             .orElse(null);
         if (drop != null) going.put(drop.uuid(), worker);

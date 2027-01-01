@@ -155,6 +155,8 @@ final class ScaffoldMoves {
         int looks = 0;
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
+            // the floors of a wide site hang together: in its late clean-up what two found is so for the others
+            if (crew.wide() && crew.abandoned() && !look.marooned && crew.scaffolding.settledBy(t.cell()) >= 2) continue;
             // a body shut in puts up only what it can begin from in there
             Predicate<Cell> mine = begins(look, t);
             boolean lacksFace = prop.lacksFace(t);

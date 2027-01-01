@@ -607,7 +607,7 @@ final class Openings {
         BlockFacts facts = crew.board.facts();
         boolean plain = States.isGlazing(state) ? crew.wide() && block(s.name()) : States.isStructure(state) || crew.wide() && s.name().endsWith("_leaves");
         if (!plain || States.isWet(state) // its water would stay behind and run down
-            || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
+            || States.supportKind(s, facts) != null || facts.of(s.name()).gravity() && (!crew.wide() || BreakOut.wouldFall(crew, s.name(), n))) return false;
         if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block
         if (crew.ledger().containers().stream().anyMatch(c -> c.cell().equals(n))) return false;
         Map<String, Integer> cost = Materials.cost(state, facts);

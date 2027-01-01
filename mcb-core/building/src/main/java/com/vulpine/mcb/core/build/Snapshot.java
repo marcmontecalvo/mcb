@@ -107,9 +107,14 @@ final class Snapshot {
         var stops = job.longStops();
         m.put("long_stops", stops.stream().skip(Math.max(0, stops.size() - STOP_SAMPLE)).toList());
         m.put("plans", crew.plans());
+        m.put("restless", crew.board.restless(RESTLESS).entrySet().stream()
+            .map(e -> Map.of("cell", e.getKey().text(), "times", e.getValue(), "state", String.valueOf(crew.board.world().state(e.getKey())))).toList());
         m.put("front", front(crew));
         return m;
     }
+
+    /** So many of the cells that change most are told. */
+    private static final int RESTLESS = 5;
 
     /** Heights that are told together, and how many of them, from the one under the front of the work up. */
     private static final int BAND = 8, BANDS = 5;

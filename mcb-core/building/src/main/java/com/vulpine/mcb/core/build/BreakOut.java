@@ -154,6 +154,7 @@ final class BreakOut {
             out.add(p.offset(0, 2, 0));
         }
         out.removeAll(pocket);
+        if (bowl(crew, body, feet)) out.add(feet);
         out.removeIf(c -> crew.board.index(c) < 0);
         return out;
     }
@@ -176,10 +177,9 @@ final class BreakOut {
         // a positive list: containers, stations, spawners, beds and doors are not on it
         // a carpet makes the block under it a hair too high to step up on, and lies there again as soon as it is put back
         boolean carpet = name.endsWith("_carpet") && !name.equals("minecraft:moss_carpet");
-        if (!(carpet || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_concrete_powder") || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
+        if (!(carpet || bowl(crew, body, c) || TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_concrete_powder") || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
         if (!carpet && States.supportKind(s, facts) != null) return false;
-        // what falls lies there again when it is put back, as long as there is something under it
-        if (facts.of(name).gravity() && !States.isSolid(world.state(c.offset(0, -1, 0)), facts)) return false;
+        if (wouldFall(crew, name, c)) return false;
         String above = world.state(c.offset(0, 1, 0));
         if (above == null || States.isScaffolding(above) || facts.of(States.parse(above).name()).gravity()) return false;
         for (int[] d : FACES) {
@@ -190,6 +190,20 @@ final class BreakOut {
         Map<String, Integer> cost = Materials.cost(target, facts);
         return cost.size() == 1 && cost.values().iterator().next() == 1
             && crew.reach().harvests(state, body.inventory().counts().keySet());
+    }
+
+    /**
+     * The hopper the body itself stands in: under a low ceiling nobody jumps out of its bowl, and a player takes it out, leaves below and puts it back from
+     * there. So the last piston over a closed room is set, from the hole in its floor (live base, January 1).
+     */
+    private static boolean bowl(Crew crew, Body body, Cell c) {
+        return crew.wide() && c.equals(body.pose().cell()) && "minecraft:hopper".equals(States.parse(String.valueOf(crew.board.world().state(c))).name());
+    }
+
+    /** It does not stay there when it is put back: what falls lies there again only when there is something under it. */
+    static boolean wouldFall(Crew crew, String name, Cell c) {
+        BlockFacts facts = crew.board.facts();
+        return facts.of(name).gravity() && !States.isSolid(crew.board.world().state(c.offset(0, -1, 0)), facts);
     }
 
     /** Somebody stands on the block who would come to harm without it, or who is not shut in and works there. A few steps down hurt nobody. */
@@ -240,6 +254,21 @@ final class BreakOut {
 
     /** A way out from {@code from} with {@code placed} in the world: a walk, or a fall the body survives. */
     private List<Cell> way(Map<Cell, String> placed, Cell from) {
+        if (placed.containsKey(from)) { // the hopper it stood in: the way goes on from where it lands
+            WorkReach then = crew.reach().with(placed);
+            Cell land = null;
+            for (int down = 1; down <= FALL && land == null; down++) if (then.world().standable(from.offset(0, -down, 0))) land = from.offset(0, -down, 0);
+            if (land == null) return null;
+            List<Cell> on = wayFrom(placed, land);
+            if (on == null) return null;
+            List<Cell> all = new ArrayList<>(List.of(from));
+            all.addAll(on);
+            return all;
+        }
+        return wayFrom(placed, from);
+    }
+
+    private List<Cell> wayFrom(Map<Cell, String> placed, Cell from) {
         // no search from the middle of a wide site gets to its edge: what the crew knows of the ways out does
         if (knownWays) {
             List<Cell> walk = crew.waysOut.from(from, placed);
