@@ -341,7 +341,7 @@ public final class RouteMotor {
         if (ticks == 1 && !underStart && !bobbed && (start.distance(pose) > 1.5 || Math.abs(pose.y - start.y) > 1.5)) {
             // Baritone PathExecutor re-syncs to a later path position; a stale start
             // (the body walked or dropped during planning) is not a failure.
-            int later = resyncIndex(pose);
+            int later = resyncIndex(pose, geometry);
             if (later < 0) { stop("route_start_displaced"); return Input.STOP; }
             index = later; stepTicks = stalled = 0; best = Double.POSITIVE_INFINITY;
         }
@@ -571,11 +571,11 @@ public final class RouteMotor {
     }
 
     /** Later route point (1 or 2) the body already stands on or beside, or -1. Baritone PathExecutor re-sync. */
-    private int resyncIndex(Pose pose) {
+    private int resyncIndex(Pose pose, Geometry geometry) {
         for (int n = Math.min(2, route.size() - 1); n >= 1; n--) {
             var p = route.get(n);
             boolean inCell = Math.floor(pose.x) == p.x && Math.floor(pose.z) == p.z;
-            boolean level = Math.abs(pose.y - p.y) <= .2;
+            boolean level = Math.abs(pose.y - p.y) <= .2 || onRim(pose, p, geometry);
             boolean wet = pose.inWater && inCell && pose.y >= p.y - 1.0 && pose.y <= p.y + .2;
             if ((pose.grounded && inCell && level) || wet || (p.distance(pose) <= .6 && level)) return n;
         }
@@ -590,7 +590,7 @@ public final class RouteMotor {
         // bottom. Without this, lookahead walks past wet waypoints forever but
         // arrival never advances index, sending the body back over the same cells.
         boolean supported = pose.grounded || (pose.inWater && geometry.standable(target));
-        if (supported && Math.abs(pose.y - target.y) <= .2 && (!last || target.distance(pose) <= arrivalRadius)) return true;
+        if (supported && (Math.abs(pose.y - target.y) <= .2 || onRim(pose, target, geometry)) && (!last || target.distance(pose) <= arrivalRadius)) return true;
         // A centre-only request exists to reach its arrival radius; the looser swim and climb radii
         // ended a 0.05 centring on scaffolding in one tick, 80+ resubmissions per drive (house-large
         // run 20261119T133618892664Z).
@@ -606,6 +606,14 @@ public final class RouteMotor {
         return policy.climb && pose.y >= target.y - floor && pose.y <= target.y + (target.y > source.y ? .9 : .3)
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45) && !leavesColumn(pose, target))
                 && geometry.climbable(target);
+    }
+
+    /** The floor of a hopper is 5/16 under its rim. */
+    private static final double HOPPER_RIM = 5.0 / 16;
+
+    /** The stance in a hopper is its bowl, but a body drops in there only right over the middle: on the rim it has come as far as it needs to. */
+    private static boolean onRim(Pose pose, Point target, Geometry geometry) {
+        return pose.grounded && target.y - Math.floor(target.y) == 1 - HOPPER_RIM && Math.abs(pose.y - target.y - HOPPER_RIM) < .01 && geometry.standable(target);
     }
 
     /** Of its speed a body off the ground keeps this much each tick. */

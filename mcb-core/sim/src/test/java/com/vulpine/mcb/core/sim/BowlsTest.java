@@ -2,11 +2,13 @@ package com.vulpine.mcb.core.sim;
 
 import static com.vulpine.mcb.core.sim.T.c;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -73,5 +75,36 @@ class BowlsTest {
         SimBody b = sim.addBody("a", c(-1, 2, 0));
         b.setPose(1.5, 1.25, 0.5);
         walks(sim, b, c(4, 2, 0));
+    }
+
+    /**
+     * A little off its middle a body rests on the rim of a hopper: it is there all the same. Walks to hoppers in the base ended as failed with the
+     * body standing on them (January 1).
+     */
+    @Test
+    void onItsRimABodyHasComeToTheHopper() {
+        Simulation sim = aisle(HOPPER, HOPPER);
+        SimBody b = sim.addBody("a", c(0, 2, 0));
+        b.setPose(2.6, 2, 0.6);
+        Action walk = b.goTo(Goal.standOn(c(2, 1, 0)), WalkRules.OPEN);
+        for (int i = 0; i < 200 && walk.status() == Action.Status.RUNNING; i++) sim.step();
+        assertEquals(Action.Status.DONE, walk.status(), walk.reason() + " " + walk.detail() + " at " + b.pose());
+    }
+
+    /**
+     * Onto a hopper from the floor beside it a body comes at the height of its rim, and drops into the bowl only right over the middle. In the base
+     * it went back and forth there until the step counted as failed (January 1).
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = {.3, .4, .5, .6, .7})
+    void overTheRimsOfHoppersTheWalkGoesOn(double z) {
+        Simulation sim = aisle(HOPPER, HOPPER, HOPPER, HOPPER);
+        SimBody b = sim.addBody("a", c(0, 2, 0));
+        b.setPose(.3, 2, z);
+        Action walk = b.goTo(Goal.standOn(c(3, 1, 0)), WalkRules.OPEN);
+        int ticks = 0;
+        for (; ticks < 400 && walk.status() == Action.Status.RUNNING; ticks++) sim.step();
+        assertEquals(Action.Status.DONE, walk.status(), walk.reason() + " " + walk.detail() + " at " + b.pose());
+        assertTrue(ticks < 60, ticks + " ticks for three steps");
     }
 }

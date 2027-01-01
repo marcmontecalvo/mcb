@@ -430,6 +430,35 @@ class WideSiteTest {
         assertFalse(ways.keeps(beside, put, 20));
     }
 
+    /**
+     * Whether somebody is on the scaffolding a piece hangs together with was worked out anew for each of a thousand pieces: two fifths of the tower's
+     * server (January 1). One answer serves them all, until a piece goes or somebody moves.
+     */
+    @Test
+    void whoIsOnTheScaffoldingIsKnownUntilItChanges() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) cells.put(new Cell(x, 65, z), STONE);
+        cells.forEach(w::set);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        for (int x : new int[] {20, 30}) for (int y = 66; y <= 70; y++) {
+            w.set(new Cell(x, y, 20), ReachWork.SCAFFOLD);
+            crew.board.restoreScaffold(new Cell(x, y, 20), ReachWork.SCAFFOLD, "b0");
+        }
+        b.add("b0", new Cell(10, 66, 10), Map.of());
+        b.start();
+        crew.active("b0", true);
+        b.sim.body("b0").setPose(20.5, 71, 20.5);
+        assertTrue(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"));
+        assertFalse(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"));
+        b.sim.body("b0").setPose(30.5, 71, 20.5);
+        assertFalse(crew.scaffoldBusy(new Cell(20, 66, 20), "b1"), "he has gone over");
+        assertTrue(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"));
+        w.set(new Cell(30, 68, 20), "minecraft:air");
+        assertFalse(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"), "it no longer hangs together with his");
+    }
+
     /** On a wide site a wall with a step behind it is three blocks to take out. Bots of the tower sat in a hole between two floors (live, December 31). */
     @Test
     void aWayOfThreeBlocksIsDugWhereNoneOfTwoLeadsOut() {

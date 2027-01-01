@@ -31,9 +31,11 @@ public final class Strokes {
 
     private final Map<Cell, String> plan;
     private final Map<Cell, List<Stroke>> at = new HashMap<>();
+    private final PistonChains chains;
 
     public Strokes(Map<Cell, String> plan) {
         this.plan = plan;
+        chains = new PistonChains(plan);
         plan.forEach((cell, state) -> {
             if (!state.contains("piston[")) return;
             String name = BlockState.name(state);
@@ -64,8 +66,8 @@ public final class Strokes {
     /** The cells that may be right or wrong now that {@code cell} has changed. */
     public Set<Cell> with(Cell cell) {
         List<Stroke> strokes = at.get(cell);
-        if (strokes == null) return Set.of();
-        Set<Cell> out = new HashSet<>();
+        if (strokes == null) return chains.with(cell);
+        Set<Cell> out = new HashSet<>(chains.with(cell));
         strokes.forEach(s -> out.addAll(s.cells));
         return out;
     }
@@ -75,6 +77,7 @@ public final class Strokes {
      * or that moves now.
      */
     public boolean moved(Cell cell, WorldView world) {
+        if (chains.moved(cell, world)) return true;
         for (Stroke stroke : at.getOrDefault(cell, List.of())) {
             if (!cell.equals(stroke.piston) && moved(stroke, cell, world)) return true;
         }

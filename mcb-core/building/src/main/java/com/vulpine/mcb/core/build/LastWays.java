@@ -23,19 +23,29 @@ final class LastWays {
     /** The same on a wide site, doors and all: the tower's last dozen blocks and 37 doors kept 12,000 scaffolds standing for hours (live, December 31). */
     static final int LAST_OF_MANY = 100;
 
+    /**
+     * On a wide site they are not looked for more often than this (ticks): it takes the walks to hundreds of boxes, and every door somebody
+     * went through was a reason to do it again. The tower's server ran at 15 ticks a second (live, January 1).
+     */
+    static final int EVERY = 400;
+
     private final Crew crew;
     private Set<Cell> work = Set.of();
     /** The cells the ways go through and stand on, with what is in them; null when no ways are known. */
     private Map<Cell, String> ways;
+    private long found = Long.MIN_VALUE / 2;
 
     LastWays(Crew crew) {
         this.crew = crew;
     }
 
     /** The roots of what nobody needs for {@code left}; none while it is not known how the crew gets there. */
-    List<Cell> spare(Collection<Cell> left, Set<Cell> held) {
+    List<Cell> spare(Collection<Cell> left, Set<Cell> held, long tick) {
         if (left.isEmpty() || left.size() > (crew.wide() ? LAST_OF_MANY : LAST_FEW) || crew.board.scaffolds().isEmpty()) return List.of();
-        if (!holds(left)) find(left);
+        if (!holds(left) && (!crew.wide() || tick - found >= EVERY)) {
+            found = tick;
+            find(left);
+        }
         if (ways == null) return List.of();
         Set<Cell> used = new HashSet<>(ways.keySet());
         used.addAll(held);

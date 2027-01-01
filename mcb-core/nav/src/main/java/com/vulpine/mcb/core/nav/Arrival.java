@@ -47,7 +47,7 @@ final class Arrival {
     static boolean stands(Predicate<Cell> goal, Pose pose, Condition body, RouteGeometry g) {
         Cell feet = feet(pose);
         boolean inGoal = goal.test(feet);
-        if (pose.onGround()) return inGoal;
+        if (pose.onGround()) return inGoal || goal.test(feet.offset(0, -1, 0)) && onRim(pose, feet, g);
         if (!body.inWater()) return false;
         RouteMotor.Point stance = new RouteMotor.Point(feet.x(), feet.y(), feet.z());
         if (body.eyeInWater()) {
@@ -62,6 +62,11 @@ final class Arrival {
         Cell above = new Cell(feet.x(), feet.y() + 1, feet.z());
         return goal.test(above) && above.y() - pose.y() <= SURFACE_BOB
             && g.swimSurface(new RouteMotor.Point(above.x(), above.y(), above.z()));
+    }
+
+    /** On the rim of a hopper, a little off its middle: the stance is its bowl, and no step into that is needed. */
+    private static boolean onRim(Pose pose, Cell feet, RouteGeometry g) {
+        return Math.abs(pose.y() - feet.y()) <= FEET_EPSILON && g.standable(new RouteMotor.Point(feet.x(), feet.y() - StartNode.HOPPER_RIM, feet.z()));
     }
 
     /** From the real pose, not a planned stance: the reach unit checks eye position, line and the body's own box. */
