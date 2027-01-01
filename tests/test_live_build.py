@@ -139,7 +139,7 @@ def test_a_bot_that_dies_as_it_logs_in_logs_in_again(monkeypatch):
     assert entries == [False, False, True, True]
 
 
-def test_who_has_worn_out_a_tool_is_given_a_new_one(monkeypatch):
+def test_who_has_no_tool_or_no_food_left_is_given_some(monkeypatch):
     """15 of 20 bots had no pickaxe left, and stone dug by hand drops nothing."""
     live = _driver(monkeypatch)
 
@@ -148,18 +148,20 @@ def test_who_has_worn_out_a_tool_is_given_a_new_one(monkeypatch):
         return SimpleNamespace(name=name, bridge=SimpleNamespace(state=lambda: state))
 
     bots = [
-        bot("B0", "minecraft:iron_axe", "minecraft:diamond_shovel", "minecraft:dirt"),
+        bot("B0", "minecraft:iron_axe", "minecraft:diamond_shovel", "minecraft:bread"),
         bot("B1", "minecraft:iron_axe", "minecraft:stone_pickaxe"),
         bot(
             "B2",
             "minecraft:iron_axe",
             "minecraft:diamond_shovel",
             "minecraft:iron_pickaxe",
+            "minecraft:cooked_beef",
         ),
     ]
     said = []
-    live.replace_tools(bots, said.append)
+    live.replenish(bots, said.append)
     assert [s.split("[")[0] for s in said] == [
         "give B0 minecraft:diamond_pickaxe",
         "give B1 minecraft:diamond_shovel",
+        "give B1 minecraft:cooked_beef 64",
     ]

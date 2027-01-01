@@ -11,7 +11,7 @@ build) stop and kill the server on purpose, to check just that; ``--check`` comp
 With ``--survival`` the crew builds on foot: each bot gets iron tools, food, scaffolding and its share of the materials in full
 shulker boxes, which it sets down beside the site; what does not fit the bag it is handed once those stand, and nothing after that. For a
 large site ``--round`` starts the bots on all four sides of it, so that the boxes stand there too, and ``--dig`` gives each of them diamond
-shovels for a deep hole (an iron one digs 250 blocks). Who has worn out a pickaxe, an axe or a shovel is given a new one. A build that ended with cells left is taken up
+shovels for a deep hole (an iron one digs 250 blocks). Who has worn out a pickaxe, an axe or a shovel is given a new one, and who has no food left some. A build that ended with cells left is taken up
 by the same bots, with what they still carry, by ``--again <job>``.
 """
 
@@ -43,6 +43,7 @@ CARRIED = [
 ]
 # a worn out one is replaced: dug by hand, stone and deepslate drop nothing
 TOOLS = ("pickaxe", "axe", "shovel")
+FOOD = {"minecraft:cooked_beef", "minecraft:bread"}
 LASTING = '[enchantments={"minecraft:unbreaking":3,"minecraft:efficiency":3}]'
 # how often that is looked at: a new one that lay before full hands has been picked up by then
 TOOLS_S = 600
@@ -343,14 +344,17 @@ def join_again(bots, snap: dict, away: dict, now: float) -> list:
     return due
 
 
-def replace_tools(bots, command) -> None:
-    """Who has no pickaxe, axe or shovel left is given one, as an operator does with /give."""
+def replenish(bots, command) -> None:
+    """Who has no pickaxe, axe or shovel left is given one, and who has no food some, as an operator does with /give."""
     for bot in bots:
         held = [s["item"] for s in bot.bridge.state()["body"]["inventory"]]
         for tool in TOOLS:
             if not any(item.endswith(f"_{tool}") for item in held):
                 command(f"give {bot.name} minecraft:diamond_{tool}{LASTING} 1")
                 print(f"{bot.name} is given a new {tool}", flush=True)
+        if not FOOD.intersection(held):
+            command(f"give {bot.name} minecraft:cooked_beef 64")
+            print(f"{bot.name} is given food", flush=True)
 
 
 def share(snap: dict) -> float:
@@ -409,7 +413,7 @@ def drive(build: Build, plan: dict, record) -> dict:
                 looked = time.monotonic()
                 console = Rcon(60)
                 try:
-                    replace_tools(build.bots, console)
+                    replenish(build.bots, console)
                 finally:
                     console.sock.close()
             for bot in join_again(build.bots, snap, away, time.monotonic()):
