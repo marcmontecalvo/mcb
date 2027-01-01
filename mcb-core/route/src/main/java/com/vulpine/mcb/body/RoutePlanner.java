@@ -2151,6 +2151,7 @@ public final class RoutePlanner {
         var below = at(x, y - 1, z);
         boolean gapRoom = maxGap > 0 && integral(y) && below != null && dry(below) && fullCube(below);
         boolean editReady = edits != null && edits.stepEdits && integral(y) && editStance(node);
+        if (edits != null && edits.stepEdits && onPath(node) != null) out.add(new Move(onPath(node), ticks ? EPS : .1));
         for (var d : DIRECTIONS) {
             if (swim) {
                 // Beside a thin top (a lily pad, a carpet, a slab) the water's surface is the top's own cell, a drop of
@@ -2465,8 +2466,19 @@ public final class RoutePlanner {
         // A top slab or a stair's high half is a flat floor too: a body on an eave
         // slab had no edit move and every plan was unreachable after one node
         // (large house run 20261117T075353967859Z).
-        if (integral(n.y) && flatFloor(floor) && empty(at(n.x, n.y, n.z)) && empty(at(n.x, n.y + 1, n.z))) return true;
+        if (integral(n.y) && (flatFloor(floor) || onPath(new Node(n.x, n.y - LOW, n.z)) != null) && empty(at(n.x, n.y, n.z)) && empty(at(n.x, n.y + 1, n.z))) return true;
         return floor != null && fullCube(floor) && wadeable(at(n.x, n.y, n.z)) && empty(at(n.x, n.y + 1, n.z));
+    }
+    /** So much lower than a block are a path and a field. */
+    public static final double LOW = 1 / 16.;
+    /**
+     * The stance as on a block of a body on a path or a field, from which it digs and builds as from a block; null on any other floor. With no move but
+     * on foot one in a hole with a path at its bottom was shut in for hours (the base dome, January 1).
+     */
+    private Node onPath(Node n) {
+        double level = Math.rint(n.y);
+        if (Math.abs(level - n.y - LOW) > EPS || !standable(n)) return null;
+        return empty(at(n.x, level, n.z)) && empty(at(n.x, level + 1, n.z)) ? new Node(n.x, level, n.z) : null;
     }
     /** A scaffolding cell the body stands in: a hanging one (bottom plate) or one over a floor. */
     private boolean scaffoldFloor(Node n) {

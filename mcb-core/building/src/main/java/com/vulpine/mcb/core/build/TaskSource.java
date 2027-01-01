@@ -77,7 +77,8 @@ public interface TaskSource {
                                            Predicate<Cell> towered, CleanupTasks cleanup) {
         Pool pool = uncovered(BuildOrder.pool(plan, board.wide()), board);
         if (board.scaffolds().isEmpty()) return pool;
-        List<Cell> breaks = new ArrayList<>(cleanup.indoorStrays(board, towered));
+        // on a wide site somebody is still up on them: LastWays says which may go
+        List<Cell> breaks = board.wide() ? List.of() : new ArrayList<>(cleanup.indoorStrays(board, towered));
         if (towersPending) return with(pool, breaks); // a tower for the last cells needs the one standing
         if (left(pool, plan, aside).isEmpty()) return with(pool, cleanup.all(board));
         return with(pool, breaks);

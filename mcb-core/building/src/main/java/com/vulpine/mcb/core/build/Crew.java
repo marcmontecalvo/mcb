@@ -577,6 +577,8 @@ final class Crew {
      * could collapse the support from under that teammate.
      */
     boolean scaffoldBusy(Cell c, String self) {
+        // now that all of them come down: who has nothing to do just now still has to get down
+        if (clearing() && members.keySet().stream().anyMatch(id -> !id.equals(self) && lastWays.needs(id, c))) return true;
         if (active.isEmpty()) return false;
         if (wide()) return active.stream().anyMatch(id -> !id.equals(self) && members.get(id) != null
             && (leansOn(id, members.get(id).pose(), c) || phase != Phase.CLEANUP && board.scaffolds().containsKey(c) && trails.leads(id, c)));
@@ -740,6 +742,18 @@ final class Crew {
         refresh();
         return guarded;
     }
+
+    /** On a wide site the last scaffolds come down after those who still need them ({@link LastWays}). */
+    boolean comingDown() {
+        return clearing() && !board.scaffolds().isEmpty() && lastWays.changing();
+    }
+
+    /** Nothing but scaffolds is left to do on a wide site, for now or for good. */
+    private boolean clearing() {
+        return wide() && (phase == Phase.CLEANUP || phase == Phase.DETAILS && nothingLeft);
+    }
+
+    private boolean nothingLeft;
 
     /** What the template builds (not its air) and what the job must not edit. */
     FixedCells kept() {
@@ -930,7 +944,9 @@ final class Crew {
         deferred.addAll(breakOuts.held());
         long generation = deferrals.generation();
         Cell pulse = pulses.holds(tick);
-        if (work != null && Objects.equals(workPulse, pulse) && workVersion == board.version() && workGeneration == deferrals.generation()
+        boolean waysOld = clearing() && !board.scaffolds().isEmpty() && lastWays.old(tick);
+        if (waysOld) lastWays.look(tick);
+        if (work != null && !waysOld && Objects.equals(workPulse, pulse) && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workAbandoned == abandoned && workStock.equals(stock) && workPlans == scaffolding.version()
             && workWalkScaffolds == walkScaffoldsVersion && workTrees == felling.version()
             && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
@@ -985,9 +1001,11 @@ final class Crew {
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
             pool = new Pool(pool.version(), left, pool.needs(), pool.needScaffoldItem());
         }
+        nothingLeft = false;
         if (phase == Phase.DETAILS && !towersPending(deferred, tick)) {
-            List<Cell> spare = new ArrayList<>(lastWays.spare(TaskSource.left(pool, plan, deferred::contains).stream()
-                .filter(c -> !board.scaffolds().containsKey(c)).toList(), held, tick));
+            List<Cell> left = TaskSource.left(pool, plan, deferred::contains).stream().filter(c -> !board.scaffolds().containsKey(c)).toList();
+            nothingLeft = left.isEmpty();
+            List<Cell> spare = new ArrayList<>(lastWays.spare(left, held, tick));
             for (BuildTask t : pool.tasks()) spare.remove(t.cell());
             pool = TaskSource.with(pool, spare);
         } else if (phase == Phase.STRUCTURE && wide()) {
@@ -1443,7 +1461,9 @@ final class Crew {
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
-            if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())
+            // but not before somebody has tried to dig in to it: two bots at work beside the last one in a shaft looked at it thrice within a second
+            boolean given = stuck(t.cell()) && (phase != Phase.CLEANUP || digIns.tried(t.cell()));
+            if ((wait || given || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())
                 && !instead(t.cell()) && (wait && !keepsOpen(t.cell()) || !board.sealedAir().contains(t.cell()))) continue; // out of a closed gap it comes through the floor, one by one
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || breakers.can(t.cell()))) out.add(t);
@@ -1826,8 +1846,9 @@ final class Crew {
         Cell chest = ledger().containers().stream().map(CrewStock.Container::cell)
             .filter(c -> house.near(c, Supplies.HERE) && board.index(c) < 0 && !unreachable.contains(c))
             .min(Comparator.comparingLong((Cell c) -> outside(house, c)).thenComparing(Comparator.naturalOrder())).orElse(null);
-        if (chest == null || flat(chest, feet) > MEETING_FAR) return null;
-        if (wide() && Trips.far(feet, chest)) return null; // from the floors of a tower nobody goes down to wait
+        if (chest == null || flat(chest, feet) > MEETING_FAR) return clearing() ? lastWays.down(self) : null;
+        // from the floors of a tower nobody goes down to wait, but for the last scaffolds to come down after him
+        if (wide() && !clearing() && Trips.far(feet, chest)) return null;
         if (flat(chest, feet) <= MEETING + 1 && Math.abs(chest.y() - feet.y()) <= 1) return null;
         Set<Cell> taken = taken(self, tick), wanted = wantedByOthers(self);
         List<Cell> stands = new ArrayList<>();

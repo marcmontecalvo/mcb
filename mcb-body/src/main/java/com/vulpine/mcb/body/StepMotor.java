@@ -459,6 +459,7 @@ final class StepMotor {
         }
         // In a scaffolding cell (a hanging one's bottom plate, or a column's lower top) the body stands as on a floor.
         boolean sourceOk=geometry.standable(new RouteMotor.Point(source.getX(),source.getY(),source.getZ()))
+                || geometry.standable(new RouteMotor.Point(source.getX(),source.getY()-RoutePlanner.LOW,source.getZ())) // on a path
                 || scaffolding(read(reader,source))
                 || (!op.place && cube(read(reader,source.below())) && (op.point.equals(source) || op.point.equals(source.above())));
         if(!pillar && !sourceOk) return stopInput(tick,"native_edit_stance_changed");

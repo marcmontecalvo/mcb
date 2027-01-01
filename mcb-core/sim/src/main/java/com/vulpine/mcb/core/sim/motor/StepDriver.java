@@ -225,7 +225,8 @@ final class StepDriver {
 
     /** In a scaffolding cell a body stands as on a floor, and a block in its own column is cut from the cube under it. */
     private boolean footing(StepScene s, Op op) {
-        return s.standable(source) || CellFacts.scaffolding(s.facts(source))
+        return s.standable(source) || s.geometry.standable(new RouteMotor.Point(source.x(), source.y() - RoutePlanner.LOW, source.z())) // on a path
+            || CellFacts.scaffolding(s.facts(source))
             || (!op.place() && CellFacts.cube(s.facts(source.offset(0, -1, 0)))
                 && (op.cell().equals(source) || op.cell().equals(source.offset(0, 1, 0))));
     }

@@ -36,6 +36,8 @@ final class DigIns {
     private static final Set<String> CLIMBED = Set.of("minecraft:scaffolding", "minecraft:ladder", "minecraft:vine");
     /** Digging for two cells this near to each other goes one after the other. */
     private static final int APART = 2 * ROUND;
+    /** From no further off than this a body outside the site digs in as well: it stands beside the last scaffold, down in a shaft, with nothing else to come for. */
+    private static final int BESIDE = 16;
 
     private record Dig(Cell target, Set<Cell> stands) {}
 
@@ -55,7 +57,8 @@ final class DigIns {
             tried.merge(target, 1, Integer::sum);
             return go(self, target, beside(t), tick);
         }
-        if (!Egress.room(crew).contains(feet)) return null; // from out there the way in is not found: it comes for something else first
+        // from far out there the way in is not found: it comes for something else first
+        if (!Egress.room(crew).contains(feet) && feet.distanceSquared(target) > BESIDE * BESIDE) return null;
         boolean left = t.kind() == BuildTask.Kind.BREAK && crew.board.scaffolds().containsKey(target); // a piece of a way out, down in the ground
         if (!crew.wide() || t.kind() != BuildTask.Kind.PLACE && !t.bucket() && !left || tried.getOrDefault(target, 0) >= TRIES) return null;
         if (others(self, target, APART)) return null;
@@ -72,6 +75,11 @@ final class DigIns {
         }
         tried.merge(target, 1, Integer::sum);
         return go(self, target, stands.isEmpty() ? beside(t) : stands, tick);
+    }
+
+    /** Somebody has dug in for the cell, as things are. */
+    boolean tried(Cell target) {
+        return tried.containsKey(target);
     }
 
     /** A teammate digs for a cell this near. */
