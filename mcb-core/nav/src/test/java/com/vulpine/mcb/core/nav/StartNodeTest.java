@@ -56,6 +56,28 @@ class StartNodeTest {
         assertEquals(new Node(2, 64, 1), start(1.92, 64.5, 1.77));
     }
 
+    /** On the edge of a lantern in a corner, between a pane and a flower pot: a bot stood there for an hour (live tower, January 1). */
+    @Test
+    void onALanternTheStartIsTheFloorBesideIt() {
+        for (int x = 0; x <= 3; x++) for (int y = 64; y <= 65; y++) world.set(new Cell(x, y, 0), "minecraft:stone");
+        world.set(new Cell(1, 64, 1), "minecraft:soul_lantern[hanging=false,waterlogged=false]");
+        world.set(new Cell(2, 64, 1), "minecraft:potted_poppy");
+        assertEquals(new Node(1, 64, 2), start(1.925, 64.4375, 1.5638));
+    }
+
+    /** In a cubicle on a seat with an open trapdoor for its back, by a hair beside the middle of two columns. */
+    @Test
+    void onASeatWithATrapdoorBehindItTheStartIsTheSeat() {
+        for (int y = 64; y <= 66; y++) {
+            for (int x = -1; x <= 2; x++) world.set(new Cell(x, y, 0), "minecraft:stone");
+            world.set(new Cell(2, y, 1), "minecraft:stone");
+        }
+        for (int z = 1; z <= 2; z++) world.set(new Cell(0, 63, z), "minecraft:air").set(new Cell(0, 62, z), "minecraft:stone");
+        world.set(new Cell(1, 63, 1), "minecraft:quartz_stairs[facing=north,half=top,shape=straight,waterlogged=false]");
+        world.set(new Cell(1, 64, 1), "minecraft:pale_oak_trapdoor[facing=south,half=bottom,open=true,powered=false,waterlogged=false]");
+        assertEquals(new Node(1, 64, 1), start(1.0172, 64, 1.4645));
+    }
+
     /** On its rim, at the very edge, with the bowl under the centre: every plan from there was "boxed in". */
     @Test
     void onTheRimOfAHopperTheStartIsItsBowl() {
