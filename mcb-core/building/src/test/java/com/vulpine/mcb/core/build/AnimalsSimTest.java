@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
@@ -79,6 +80,42 @@ class AnimalsSimTest {
         assertEquals(List.of(COW), penned());
         assertEquals(1, built.job.snapshot().get("animals"));
         assertEquals(List.of(), built.job.snapshot().get("animals_left"));
+    }
+
+    /**
+     * The short way home leads in at one gate of a neighbour's pen and out at the other. A player leads nothing through there: a hen that followed him stayed
+     * behind among the horses, where nobody went for it any more (farm in the simulator, January 1).
+     */
+    @Test
+    void nothingIsLedThroughAnotherPen() {
+        for (int x = -1; x <= 15; x++) for (int z = -9; z <= -3; z++) {
+            boolean edge = x == -1 || x == 15 || z == -9 || z == -3;
+            for (int y = 65; y < 68; y++) cells.put(new Cell(x, y, z), edge && y < 67 ? PLANKS : AIR);
+        }
+        for (int z : new int[] {-9, -3}) {
+            cells.put(new Cell(3, 65, z), GATE);
+            cells.put(new Cell(3, 66, z), AIR);
+        }
+        wants(COW, 3, 3, null);
+        wants("minecraft:pig", 0, -6, null); // there is none
+        store.put(PLANKS, 256);
+        store.put("minecraft:oak_fence_gate", 3);
+        store.put(Animal.LEAD, 1);
+        build(1).sim.addAnimal("cow", COW, new Cell(3, 65, -13), 3);
+        built.start();
+        boolean[] through = {false}, walled = {false};
+        built.sim.runUntil(s -> {
+            if (!walled[0] && built.job.crew().phase() == Phase.ANIMALS) { // the way round is a long one
+                for (int x = -22; x < 36; x++) for (int y = 65; y < 68; y++) if (x < -1 || x > 15) world.set(new Cell(x, y, -9), STONE);
+                walled[0] = true;
+            }
+            through[0] |= cells.entrySet().stream().allMatch(e -> e.getKey().y() > 66 || !e.getValue().equals(PLANKS) || PLANKS.equals(world.state(e.getKey())))
+                && s.animals().stream().anyMatch(a -> a.feet().x() >= 0 && a.feet().x() <= 14 && a.feet().z() >= -8 && a.feet().z() <= -4);
+            return built.job.status().terminal();
+        }, 16000);
+        assertEquals(JobStatus.DONE, built.job.status(), String.valueOf(built.job.snapshot()));
+        assertFalse(through[0], "the cow was in the other pen");
+        assertEquals(List.of(COW), penned(), String.valueOf(built.job.snapshot().get("animals_left")));
     }
 
     /** Two blocks off is near, but not with a wall between: the lead goes on from the side it can be seen from. */
