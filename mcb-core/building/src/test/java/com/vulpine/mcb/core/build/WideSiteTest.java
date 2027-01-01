@@ -1435,6 +1435,35 @@ class WideSiteTest {
         assertEquals(0, b.job.stats().get("b0").broken, "nothing is taken out for it");
     }
 
+    /** A bot broke two cells of ice by turns for an hour: water runs there beside blue ice, and freezes again at once (live base, December 31). */
+    @Test
+    void theWaterIsTakenUpBeforeTheIceItFreezesTo() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(0, 66, 0), ice = new Cell(1, 66, 0), source = new Cell(0, 67, 0);
+        cells.put(hopper, "minecraft:hopper[enabled=true,facing=down]");
+        cells.put(ice, "minecraft:blue_ice");
+        cells.put(source, "minecraft:water[level=0]");
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            cells.put(new Cell(x, 65, z), STONE);
+            if (x != 0 || z != 0) cells.put(new Cell(x, 67, z), STONE);
+            if ((x != 0 || z != 0) && !(x == 1 && z == 0)) cells.put(new Cell(x, 66, z), STONE);
+        }
+        cells.forEach(w::set);
+        w.set(hopper, "minecraft:brittle_ice[age=0]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-4, 65, 0), Map.of("minecraft:bucket", 1, "minecraft:hopper", 1, "minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(1);
+        var plan = b.job.crew().whole();
+        assertTrue(plan.breaks().stream().noneMatch(c -> c.cell().equals(hopper)), String.valueOf(plan.breaks()));
+        assertTrue(plan.uses().stream().anyMatch(u -> u.cell().equals(source) && "minecraft:bucket".equals(u.item())), String.valueOf(plan.uses()));
+        w.set(source, "minecraft:air");
+        b.job.crew().board.reread(source);
+        plan = b.job.crew().whole();
+        assertTrue(plan.breaks().stream().anyMatch(c -> c.cell().equals(hopper)), "then the ice");
+    }
+
     /** Bots went from path to path of the base and dug in vain at each that had a scaffold on it: the shovel wants air over the ground (live, December 31). */
     @Test
     void aScaffoldOnAPathComesOffBeforeTheShovel() {
