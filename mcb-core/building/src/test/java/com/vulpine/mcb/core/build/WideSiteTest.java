@@ -1993,6 +1993,32 @@ class WideSiteTest {
         cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
     }
 
+    /**
+     * A light in a ceiling with a closed gap one block high over it: it stands up, so it is put against the underside of a scaffold in that gap. The rule
+     * that nothing stays behind in a closed gap took that scaffold out before the light was in, and ten bots waited for the light (live tower, January 1).
+     */
+    @Test
+    void theScaffoldInAClosedGapStaysForTheLightUnderIt() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell light = new Cell(20, 68, 3), over = light.offset(0, 1, 0);
+        for (int x = 15; x < 26; x++) for (int z = -2; z < 9; z++) for (int y = 65; y < 71; y++) {
+            boolean wall = x == 15 || x == 25 || z == -2 || z == 8, door = x == 15 && z == 3 && y < 67;
+            cells.put(new Cell(x, y, z), wall && !door || y == 70 ? STONE : y == 68 ? "minecraft:ochre_froglight[axis=y]" : "minecraft:air");
+        }
+        cells.forEach((c, state) -> { if (!c.equals(light)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-40, 65, 3), Map.of());
+        b.start();
+        for (Cell c : List.of(over, over.offset(1, 0, 0))) {
+            b.job.crew().board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", 0);
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        var breaks = b.job.crew().work(b.sim.tick()).plan().breaks().stream().map(com.vulpine.mcb.core.build.order.BreakCell::cell).toList();
+        assertFalse(breaks.contains(over), breaks.toString());
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {
