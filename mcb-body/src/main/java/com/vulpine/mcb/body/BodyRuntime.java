@@ -1214,8 +1214,8 @@ public final class BodyRuntime implements AutoCloseable {
         }
         if (outcome.equals("done") && LeakPlug.shouldWatch(player.isCreative(), task.original)) {
             // A fluid beside the cell may arrive within a few ticks (water: 5): hold the report for it.
-            if (LeakPlug.fluidAt(player, task.pos)) outcome = plugBreak(player, task);
-            else if (task.settle < LeakPlug.SETTLE && LeakPlug.fluidBeside(player, task.pos)) {
+            if (LeakPlug.leaks(player, task.pos)) outcome = plugBreak(player, task);
+            else if (task.settle < LeakPlug.SETTLE && !LeakPlug.fluidAt(player, task.pos) && LeakPlug.fluidBeside(player, task.pos)) {
                 task.settle++;
                 body.release(); expiryTick = -1;
                 return;
@@ -1277,7 +1277,7 @@ public final class BodyRuntime implements AutoCloseable {
         if (leakWatch.isEmpty()) return;
         leakWatch.values().removeIf(end -> end < tick);
         var wet = new ArrayList<net.minecraft.core.BlockPos>();
-        for (var pos : leakWatch.keySet()) if (LeakPlug.fluidAt(player, pos)) wet.add(pos);
+        for (var pos : leakWatch.keySet()) if (LeakPlug.leaks(player, pos)) wet.add(pos);
         // Lava first.
         wet.sort(Comparator.comparing(pos -> LeakPlug.fluidName(player, pos).equals("lava") ? 0 : 1));
         for (var pos : wet) {

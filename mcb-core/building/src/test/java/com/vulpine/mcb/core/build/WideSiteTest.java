@@ -522,6 +522,24 @@ class WideSiteTest {
         assertFalse(crew.scaffoldBusy(new Cell(30, 66, 20), "b1"), "it no longer hangs together with his");
     }
 
+    /** Nine bots of the tower broke the foot of the scaffolding they stood on and fell to their deaths in one night (live, January 1). */
+    @Test
+    void nobodyBreaksTheFootOfWhatHeStandsOn() {
+        SimWorld w = field(40);
+        for (int y = 65; y <= 90; y++) for (int x = 29; x <= 30; x++) w.set(new Cell(x, y, 20), STONE);
+        Cell foot = new Cell(30, 91, 20);
+        for (Cell c : List.of(foot, new Cell(31, 91, 20), new Cell(31, 92, 20))) w.set(c, ReachWork.SCAFFOLD);
+        WorkReach reach = new SimBuild(w, BuildRig.template(ends()), BuildOptions.defaults(), List.of()).job.crew().reach();
+        BuildTask cut = Openings.breaking(foot);
+        Cell hanging = new Cell(31, 93, 20), ledge = new Cell(29, 91, 20);
+        assertEquals("own_footing", reach.check(hanging, cut));
+        assertNull(reach.check(ledge, cut));
+        var spots = reach.spots(hanging, List.of(cut), Set.of()).spots();
+        assertEquals(List.of(new Cell(30, 92, 20)), spots.stream().map(WorkReach.Spot::stand).toList(), "from there it is a step down");
+        w.set(new Cell(31, 90, 20), STONE);
+        assertNull(reach.check(hanging, cut), "the other column stands by itself now");
+    }
+
     /** Live base, January 1: towers stood on the lids of two supply boxes, and no box opens with something on it. */
     @Test
     void aTowerOnTheLidOfABoxMayGoAndNoneIsPutThere() {
