@@ -177,7 +177,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                 var box = (List<?>) entry;
                 double height = y + coordinate(box, 4);
                 if (height < low - 1e-6 || height > high + 1e-6) continue;
-                if (brim && height < y + 1 - 1e-6) continue; // under water
+                if (brim && height < y + 1 - 1e-6 && !admitted(cell(x, y + 1, z))) continue; // under water; with air over it one stands there to the knees
                 if (scaffold && height > feet + 1e-5) continue;
                 if (worldX < x + coordinate(box, 0) - 1e-6 || worldX > x + coordinate(box, 3) + 1e-6
                         || worldZ < z + coordinate(box, 2) - 1e-6 || worldZ > z + coordinate(box, 5) + 1e-6) continue;

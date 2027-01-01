@@ -528,6 +528,18 @@ final class Crew {
         else walking.put(id, w);
     }
 
+    private final Map<String, Cell> errands = new HashMap<>();
+
+    /** The body goes for the box in this cell, and out again from there; null: it has been there. */
+    void errand(String id, Cell box) {
+        if (box == null) errands.remove(id);
+        else errands.put(id, box);
+    }
+
+    Cell errand(String id) {
+        return errands.get(id);
+    }
+
     /** Body {@code id} is (or is no longer) under way: on a walk it may take through a door. */
     void moving(String id, boolean active) {
         if (active) moving.add(id);
@@ -680,6 +692,7 @@ final class Crew {
         leaning.remove(id);
         if (walkScaffolds.remove(id) != null) walkScaffoldsVersion++;
         walking.remove(id);
+        errands.remove(id);
         members.remove(id);
         borrowers.remove(id);
         deadEnds.remove(id);

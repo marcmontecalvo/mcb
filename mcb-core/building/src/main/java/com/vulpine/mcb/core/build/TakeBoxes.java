@@ -60,6 +60,7 @@ final class TakeBoxes implements Task {
                 next(box, "gone");
                 continue;
             }
+            crew.errand(body.id(), step == Step.GO ? box : null);
             if (action == null) action = switch (step) {
                 case GO -> body.goTo(Goal.reachToBreak(box), crew.walkRules(tick).withPurpose(WalkPurpose.CHEST));
                 case BREAK -> {
@@ -115,6 +116,7 @@ final class TakeBoxes implements Task {
     private void next(Cell box, String why) {
         if (!why.isEmpty()) reason = why;
         crew.claims().release(ClaimKey.container(box), body.id());
+        crew.errand(body.id(), null);
         left.poll();
         action = null;
         waited = 0;
@@ -131,6 +133,7 @@ final class TakeBoxes implements Task {
         if (status != Status.RUNNING) return;
         if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
         if (!left.isEmpty()) crew.claims().release(ClaimKey.container(left.peek()), body.id());
+        crew.errand(body.id(), null);
         status = Status.FAILED;
         reason = "cancelled";
     }

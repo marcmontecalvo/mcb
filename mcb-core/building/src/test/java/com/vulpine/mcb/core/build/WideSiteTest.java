@@ -1965,6 +1965,34 @@ class WideSiteTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * The last hoppers of a sorter lie behind a gap one block and a half high, on half slabs: who takes the block over that out stands on the slab and puts
+     * them against the comparators (live base, January 1).
+     */
+    @Test
+    void aHopperBehindALowGapGoesInFromTheSlabOnceTheCeilingIsOut() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        Cell hopper = new Cell(17, 67, 3);
+        for (int x = 11; x < 25; x++) for (int z = -3; z < 10; z++) for (int y = 65; y < 70; y++) {
+            boolean row = z > 0 && z < 6;
+            String s = x == 18 && y == 66 && row ? "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]" : x == 18 && y == 67 && row ? "minecraft:air" : STONE;
+            cells.put(new Cell(x, y, z), s);
+        }
+        for (int z = 1; z < 6; z++) { // the whole row is of parts that do not come out to get at one
+            cells.put(new Cell(17, 67, z), "minecraft:hopper[enabled=true,facing=west]");
+            cells.put(new Cell(16, 67, z), "minecraft:comparator[facing=east,mode=compare,powered=false]");
+            for (int x = 16; x < 18; x++) cells.put(new Cell(x, 68, z), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        }
+        cells.forEach((c, state) -> { if (!c.equals(hopper)) w.set(c, state); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(8, 65, -5), Map.of(STONE, 64, "minecraft:iron_pickaxe", 1, ScaffoldPlans.ITEM, 32, "minecraft:hopper", 1, "minecraft:smooth_stone_slab", 4));
+        b.start();
+        b.run(6_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        cells.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.build.rules.States.parse(state).name(), com.vulpine.mcb.core.build.rules.States.parse(w.state(c)).name(), c.text()));
+    }
+
     /** Who dug in to a wall sat in it, at the bottom of a hole three high: too low to build himself up in (live tower, January 1). */
     @Test
     void aBodyAtTheBottomOfAHoleInAWallDigsItselfOut() {
@@ -2149,6 +2177,41 @@ class WideSiteTest {
         for (Cell c : scaffolds) assertEquals("minecraft:air", w.state(c), c.text());
         assertTrue(b.sim.body("b0").feet().y() < 70, "b0 at " + b.sim.body("b0").feet().text());
         assertTrue(b.sim.body("b0").vitals().health() >= 20, "and climbed down");
+    }
+
+    /** The same of who goes down there for a supply box, and has it on his back before he looks for a way on (live tower, January 1). */
+    @Test
+    void theColumnDownFromTheBoxSomebodyGoesForStays() {
+        SimWorld w = field(70);
+        Map<Cell, String> cells = ends();
+        for (int x = 14; x <= 50; x++) for (int z = -4; z <= 4; z++) for (int y = 65; y <= (x <= 40 ? 88 : 85); y++) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        Cell box = new Cell(47, 86, 3);
+        cells.put(box, "minecraft:air");
+        w.putContainer(box, "minecraft:shulker_box[facing=up]", Map.of(STONE, 64));
+        List<Cell> scaffolds = new ArrayList<>();
+        for (int y = 65; y <= 89; y++) scaffolds.add(new Cell(13, y, 0));
+        for (int y = 65; y <= 86; y++) scaffolds.add(new Cell(51, y, 0));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(box));
+        b.rig.ledger.scope(c -> true);
+        b.rig.ledger.addContainer(box);
+        b.add("b0", new Cell(15, 89, 0), Map.of());
+        b.add("b1", new Cell(53, 65, -8), Map.of("minecraft:stone_sword", 36)); // his bag is full
+        b.job.crew().board.restoreScaffold(box, "minecraft:shulker_box[facing=up]", "b0");
+        for (Cell c : scaffolds) {
+            b.job.crew().board.expectScaffold(c, ReachWork.SCAFFOLD, "b0", 0);
+            w.set(c, ReachWork.SCAFFOLD);
+        }
+        b.job.crew().ledger().stock().observe(box, Map.of(STONE, 64), 0, "b0");
+        b.start();
+        b.run(j -> b.sim.body("b0").feet().x() > 42, 400);
+        assertEquals(86, b.sim.body("b0").feet().y(), "he is on the terrace");
+        assertTrue(w.state(new Cell(51, 65, 0)).startsWith("minecraft:scaffolding"), "the way on stands");
+        b.run(3_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (Cell c : scaffolds) assertEquals("minecraft:air", w.state(c), c.text());
+        assertTrue(!w.state(box).contains("shulker"), "the box came along");
+        assertTrue(b.sim.body("b0").feet().y() < 70, "b0 at " + b.sim.body("b0").feet().text());
     }
 
     /** With a dozen blocks to go the tower's other bots stood by while 12,000 scaffolds waited to come down (live, December 31). */

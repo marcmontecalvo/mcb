@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -11,6 +12,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +48,7 @@ final class ShutIn {
 
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
-    private enum Look { FALL, WALK, SPEND, DIG, LID }
+    private enum Look { FALL, WALK, SPEND, DIG, LID, FILL }
 
     /** Ticks until the lid of the hole is looked at again. */
     private static final int LID_AGAIN = 200;
@@ -135,6 +137,33 @@ final class ShutIn {
         if (exits.isEmpty()) return null;
         trying = how;
         return new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
+    }
+
+    /** It stands where a block of the build belongs: what is over it in that column closes only once it is out. */
+    boolean inItsHole(Cell feet) {
+        return crew.wide() && crew.phase() != Phase.SITE && crew.board.verdict(feet) == Verdict.PLACE && States.isStructure(crew.board.template().cells().get(feet));
+    }
+
+    /**
+     * At the bottom of a hole of its own in a wall the body puts the wall's block under its feet, as a player does, and so again until it is out: the hole
+     * is filled as it goes. Climbing out on scaffolds left them in there, and what was deeper than an arm's length was never filled (live base, January 1).
+     */
+    private Move fillUp(Cell feet, Set<Cell> pocket, long tick) {
+        if (!inItsHole(feet) || crew.held(feet)) return null;
+        String drawn = crew.board.template().cells().get(feet);
+        if (!crew.board.facts().of(States.parse(drawn).name()).fullCube()) return null;
+        for (int up = 1; up <= 2; up++) if (!BlockState.isAir(String.valueOf(crew.board.world().state(feet.offset(0, up, 0))))) return null;
+        Map<String, Integer> cost = Materials.cost(drawn, crew.board.facts());
+        String item = cost.size() == 1 ? cost.keySet().iterator().next() : null;
+        if (item == null || body.inventory().count(item) == 0 || crew.claims().heldByOther(ClaimKey.cell(feet), id, tick)) return null;
+        List<Object> how = tried(Look.FILL, pocket);
+        if (!looked.add(how)) return null;
+        trying = how;
+        Map<String, Integer> kept = new HashMap<>(body.inventory().counts());
+        kept.remove(item);
+        var rules = crew.walkRules(tick);
+        return new Move(Goal.standOn(feet.offset(0, 1, 0)), rules.withReserved(kept)
+            .withProtected(FixedCells.copyOf(rules.protectedCells()).but(Set.of(feet), Set.of())), Leg.LOOK, "fill the hole under its feet");
     }
 
     /**
@@ -321,7 +350,8 @@ final class ShutIn {
         if ((move instanceof Scout.Load || move instanceof Scout.Survey) && chestInside(feet, pocket)) return null;
         BuildTask dig = Pillars.down(crew, body, tick);
         if (dig != null) return new Edit(dig);
-        Move out = drop(egress, feet, pocket, tick);
+        Move out = fillUp(feet, pocket, tick);
+        if (out == null) out = drop(egress, feet, pocket, tick);
         if (out == null) out = look(egress, feet, pocket, tick);
         if (out != null) return out;
         boolean deep = crew.wide() && looked.add(tried(Look.DIG, pocket));

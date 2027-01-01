@@ -2696,7 +2696,8 @@ public final class RoutePlanner {
                     var cell = cell(cx, cy, cz);
                     // collision_geometry.clear_body: feet may be wet; in a bowl they are an eighth over the floor of its cell, and the water is over that
                     if ((cy == feet || cy == feet + 1 && RouteGeometry.inBowl(cell(x, feet, z), bottom)) && wadeable(cell)) continue;
-                    if (!safe(cell) || !cell.containsKey("collision_boxes")) return false;
+                    // and so they may be in a slab or a stair with water in it, on the low part of which the body stands
+                    if (!safe(cell) && !(cy == feet && RouteGeometry.holdsWater(cell)) || !cell.containsKey("collision_boxes")) return false;
                     // The sensed stable shape supplies a top, but the live collision context lets a body inside.
                     if (scaffolding(cell)) continue;
                     for (var box : boxes(cell))
@@ -2722,7 +2723,7 @@ public final class RoutePlanner {
             for (var box : scaffolding(cell) && boxes(cell).isEmpty() ? List.of(List.of(0, 0, 0, 1, 1, 1)) : boxes(cell))
                 if (at(box, 4) <= 1.5 + EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS) {
                     double h = y + at(box, 4);
-                    if (brim && at(box, 4) < 1 - EPS) continue; // under water
+                    if (brim && at(box, 4) < 1 - EPS && !safe(cell(x, y + 1, z))) continue; // under water; with air over it one stands there to the knees
                     if (clearColumn(x, z, h, h + 1.8)) found.add(h);
                 }
         }

@@ -175,20 +175,35 @@ final class LastWays {
     private Set<Cell> beyond(String id) {
         if (!crew.wide()) return Set.of();
         Crew.Walking walk = crew.walking(id);
-        List<Cell> ends = walk != null ? List.of(walk.from(), walk.stand()) : List.of(crew.members().get(id).pose().cell());
+        Cell box = crew.errand(id), feet = crew.members().get(id).pose().cell();
+        List<Cell> ends = walk != null ? List.of(walk.from(), walk.stand()) : box != null ? List.of(feet, box) : List.of(feet);
         Beyond known = beyond.get(id);
         if (known == null || !known.ends().equals(ends) || known.at() != found) {
             List<Cell> way = wayOf.getOrDefault(id, List.of());
             Set<Cell> needs = new HashSet<>();
             for (Cell end : ends) {
                 if (way.contains(end)) continue; // that is known to hold
-                List<Cell> out = crew.waysOut.from(end, Map.of());
-                if (out != null) needs.addAll(standsOn(out));
+                for (Cell at : end.equals(box) ? beside(box) : List.of(end)) {
+                    List<Cell> out = crew.waysOut.from(at, Map.of());
+                    if (out == null) continue;
+                    needs.addAll(standsOn(out));
+                    break;
+                }
             }
             known = new Beyond(ends, found, needs);
             beyond.put(id, known);
         }
         return known.needs();
+    }
+
+    /** Where a body stands that takes the box. */
+    private List<Cell> beside(Cell box) {
+        List<Cell> out = new ArrayList<>();
+        for (int down = 0; down <= 1; down++) for (int[] d : SIDES) {
+            Cell at = box.offset(d[0], -down, d[1]);
+            if (crew.reach().world().standable(at)) out.add(at);
+        }
+        return out;
     }
 
     /** The scaffolds these cells stand on and go through, with all that holds those up. */

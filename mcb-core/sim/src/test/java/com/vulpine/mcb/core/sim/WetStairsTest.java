@@ -42,4 +42,16 @@ class WetStairsTest {
         for (int i = 0; i < 200 && walk.status() == Action.Status.RUNNING; i++) sim.step();
         assertEquals(Action.Status.DONE, walk.status(), walk.reason() + " " + walk.detail() + " at " + b.pose());
     }
+
+    /** From the middle of the slabs every walk was refused, for hours: no stance there, and none beside it (live base, January 1). */
+    @ParameterizedTest
+    @CsvSource({"0.5,1.5,-5,4", "0.5,2.0,5,1", "-0.5,2.5,0,-4", "2.5,1.5,0,6"})
+    void fromTheMiddleOfTheBasinTheWayGoesOn(double x, double z, int toX, int toZ) {
+        Simulation sim = basin(true);
+        SimBody b = sim.addBody("a", c(0, 2, 5));
+        b.setPose(x, 1.5, z);
+        Action walk = b.goTo(Goal.standOn(c(toX, 2, toZ)), WalkRules.OPEN);
+        for (int i = 0; i < 300 && walk.status() == Action.Status.RUNNING; i++) sim.step();
+        assertEquals(Action.Status.DONE, walk.status(), walk.reason() + " " + walk.detail() + " at " + b.pose());
+    }
 }

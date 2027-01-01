@@ -418,7 +418,7 @@ final class Worker implements Route {
         smelt = null;
         crew.smelting.gone(id);
         if (fetch != null) fetch.cancel();
-        fetch = null;
+        endFetch();
         if (stow != null) stow.cancel();
         stow = null;
         if (unpack != null) unpack.cancel();
@@ -596,13 +596,14 @@ final class Worker implements Route {
             crew.lately(tick);
             if (shutInMeanwhile(tick)) {
                 fetch.cancel();
-                fetch = null;
+                endFetch();
                 crew.supplies.end(id, errand, false, tick);
                 stats.failure("fetch_shut_in");
                 return decideOrPickUp(tick);
             }
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
+                crew.errand(id, fetch.toward());
                 renew(tick);
                 return WorkerStats.Use.FETCH;
             }
@@ -863,7 +864,7 @@ final class Worker implements Route {
         if (survey != null) survey.cancel();
         if (fell != null) fell.end();
         if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
-        fetch = null;
+        endFetch();
         stow = null;
         survey = null;
         surveyedChest = null;
@@ -959,6 +960,7 @@ final class Worker implements Route {
             return decide(tick, false);
         }
         List<BuildTask> open = open(work, tick);
+        if (marooned && shutIn.inItsHole(feet)) open.removeIf(t -> t.kind() == BuildTask.Kind.PLACE && t.cell().x() == feet.x() && t.cell().z() == feet.z() && t.cell().y() > feet.y());
         // a shut-in body's way out comes down last: until then it would only have to go up again
         if (more) open.removeIf(this::wayDown);
         ScaffoldPlans.Plan climb = crew.scaffolding.of(id);
@@ -1356,6 +1358,7 @@ final class Worker implements Route {
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";
         Task.Status s = fetch.tick(tick);
+        crew.errand(id, fetch.toward());
         if (s != Task.Status.RUNNING) settleFetch(tick, s);
         return WorkerStats.Use.FETCH;
     }
@@ -1581,9 +1584,14 @@ final class Worker implements Route {
         return wayOut.marooned(feet) && !shutIn.boxInside(feet);
     }
 
+    private void endFetch() {
+        fetch = null;
+        crew.errand(id, null);
+    }
+
     private void settleFetch(long tick, Task.Status s) {
         Fetch f = fetch;
-        fetch = null;
+        endFetch();
         boolean gained = !f.result().got().isEmpty();
         crew.supplies.end(id, errand, gained, tick);
         if (!gained) stats.emptyFetches++;
