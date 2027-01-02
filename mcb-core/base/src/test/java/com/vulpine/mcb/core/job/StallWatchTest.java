@@ -74,6 +74,21 @@ class StallWatchTest {
         assertEquals(Kind.STALL, w.goTo(FAR).kind());
     }
 
+    /**
+     * A block that does not go in says nothing of the body: with nothing else to do it waits and tries again. A bot of the tower that could not put up an
+     * armor stand was sent off for "209 s without movement", and the crew had one bot less for each such block (live, January 1).
+     */
+    @Test
+    void whoWaitsBetweenTwoTriesAtOneBlockIsNotDead() {
+        Walker w = new Walker(0, 1, false);
+        w.watch.progress(0, w.pose());
+        for (int round = 0; round < 5; round++) {
+            assertEquals(Kind.IDLE, w.watch.check(++w.tick, "furnish", FAR, false, w.tick - 1, w.pose(), w.pose()).kind());
+            for (int i = 0; i < 1_000; i++, w.tick++) w.watch.waited();
+        }
+        assertEquals(List.of(), w.watch.stalls());
+    }
+
     @Test
     void aQuickFailedWalkThatGotNearerIsProgress() {
         Walker w = new Walker(3.0, 40, false);

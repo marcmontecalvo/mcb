@@ -60,7 +60,7 @@ public final class StallWatch {
     private String key;
     private Cell spot;
     private int spotStalls;
-    /** An op failed since the last progress. */
+    /** A walk failed since the last progress. */
     private boolean failing;
 
     /** Marks progress from outside an op (a recovery, an arrival the caller saw). */
@@ -75,7 +75,7 @@ public final class StallWatch {
 
     /**
      * A tick on which there was nothing to do: waiting is not working without getting anywhere, so the window stands still
-     * unless the last op failed: what a body does between tries that get it nowhere is no rest. Without this
+     * unless a walk failed: what a body does between walks that get it nowhere is no rest. Without this
      * the first walk after a wait was judged by the wait: one called off as it began was "156 s without movement", and the body left
      * a build it had only been waiting in (run 20261229T175844351534Z).
      */
@@ -143,7 +143,7 @@ public final class StallWatch {
             return new Verdict(Kind.PROGRESS, 0, 0, false, null);
         }
         long idle = tick - last;
-        failing |= !hindered;
+        failing |= !hindered && op.equals(WALK); // a block that does not go in says nothing of the body
         // Held up by another body, another job's cells or the clock says nothing of this body: it is not a stall, a
         // streak, a trap or death. A body held up on every walk is ended by its worker's useful-work rule instead
         // (gather: UsefulWork, as no_useful_work:<reason>).

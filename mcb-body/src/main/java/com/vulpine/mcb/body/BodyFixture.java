@@ -98,7 +98,9 @@ final class BodyFixture {
     private static List<BlockPos> open(ServerPlayer player, Fixture want, BlockPos pos) {
         if (!want.type().equals(Fixture.STAND)) return List.of();
         var opened = new ArrayList<BlockPos>();
-        for (BlockPos lid : List.of(pos.above(), pos)) {
+        // over a plate at the foot of its cell it is put down a cell higher, and falls onto that
+        boolean plate = !opensToFloor(player, pos, player.level().getBlockState(pos));
+        for (BlockPos lid : plate ? List.of(pos.above(2), pos.above(), pos) : List.of(pos.above(), pos)) {
             var state = player.level().getBlockState(lid);
             boolean shut = state.getBlock() instanceof TrapDoorBlock && !state.getValue(TrapDoorBlock.OPEN);
             // one at the foot of its own cell it stands on
