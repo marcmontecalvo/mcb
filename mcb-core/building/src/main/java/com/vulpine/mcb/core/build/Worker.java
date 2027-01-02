@@ -1090,6 +1090,7 @@ final class Worker implements Route {
             // there is work left for it (a job does not end with a body in a pocket it can leave)
             ShutIn.Step step = shutIn.stuck(marooned, move, tick);
             if (step != null) return follow(step, assignment, feet, generation, hitAvoids, tick, again);
+            if (again && move instanceof Scout.Idle && crew.entrance.plan(body, tick)) return decide(tick, false);
             if (move instanceof Scout.Idle) {
                 for (Cell mouth : crew.breakOuts.mouth(id, feet)) {
                     if (toStand(mouth, tick) != WorkerStats.Use.WALK) continue; // a teammate stands there

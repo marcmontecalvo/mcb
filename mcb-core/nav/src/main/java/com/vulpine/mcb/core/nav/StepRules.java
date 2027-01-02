@@ -27,4 +27,13 @@ public record StepRules(boolean allowBreak, boolean allowPlace, boolean allowBri
         for (String m : materials) if (held.applyAsInt(m) > reserve.getOrDefault(m, 0)) return m;
         return null;
     }
+
+    /**
+     * Whether the click that puts a step's block down sneaks: scaffolding on scaffolding goes sideways without, and a furnace, a hopper or a chest under the feet
+     * opens, and nothing is placed. A bot in a hole three deep between hoppers tried its way up twice and sat there for good (live base, January 1). On a
+     * scaffolding floor sneaking drops the body through.
+     */
+    public static boolean sneaks(boolean ontoScaffold, boolean answers, boolean inScaffold) {
+        return ontoScaffold || answers && !inScaffold;
+    }
 }

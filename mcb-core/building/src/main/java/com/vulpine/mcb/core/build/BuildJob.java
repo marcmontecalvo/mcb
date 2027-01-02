@@ -671,6 +671,7 @@ public final class BuildJob implements Job {
             idleTicks = 0;
             return;
         }
+        crew.entrance.look(tick);
         // a crew that tries the same few cells again and again is not idle, and gets nowhere all the same
         crew.orderLatches(crew.wide() && lastOnes != null ? Math.max(idleTicks, tick - gotOnAt - NOWHERE_FOR) : idleTicks, tick);
         Plan plan = crew.work(tick).plan();

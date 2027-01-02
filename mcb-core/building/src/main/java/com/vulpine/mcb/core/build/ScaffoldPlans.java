@@ -47,7 +47,9 @@ final class ScaffoldPlans {
         /** A stand to pick up what lies out of reach and the build is short of; it is kept until that is gone. */
         PICK,
         /** The way up to another floor ({@link Lifts}); its target is the cell one steps off to. It is kept until the clean-up. */
-        LIFT;
+        LIFT,
+        /** The way from the ground to floors that have none ({@link Entrance}); its target is the cell one steps off to. It is kept as long as it is needed. */
+        ENTRANCE;
 
         /** A wrong block of the house is worked on from the one stand till the right one is in. */
         static Kind standFor(Crew crew, BuildTask target) {
@@ -87,8 +89,17 @@ final class ScaffoldPlans {
             return new Plan(owner, exit, column, Kind.LIFT, ITEM);
         }
 
+        static Plan entrance(String owner, Cell exit, List<Cell> column) {
+            return new Plan(owner, exit, column, Kind.ENTRANCE, ITEM);
+        }
+
         boolean out() {
             return kind == Kind.OUT;
+        }
+
+        /** A way up for all: nothing is worked on from it. */
+        private boolean way() {
+            return kind == Kind.LIFT || kind == Kind.ENTRANCE;
         }
 
         /** A stand of plain blocks: its owner goes up on it itself, nobody puts it up from beside it ({@link Pillars}). */
@@ -105,6 +116,7 @@ final class ScaffoldPlans {
             return switch (kind) {
                 case OUT, PULSE -> false;
                 case LIFT -> crew.phase() == Phase.CLEANUP || crew.abandoned();
+                case ENTRANCE -> crew.entrance.over();
                 case PICK -> !crew.fallen.liesIn(target);
                 case DOWN -> !crew.board.scaffolds().containsKey(target);
                 case CLEAR -> {
@@ -216,7 +228,7 @@ final class ScaffoldPlans {
      */
     Set<Cell> held(Crew crew, long tick) {
         // a job that gave the house up places from none of its stands again: those come down
-        standing.removeIf(p -> p.done(crew) || p.kind() != Kind.LIFT && crew.deferrals.stanceless(p.target(), tick)
+        standing.removeIf(p -> p.done(crew) || !p.way() && crew.deferrals.stanceless(p.target(), tick)
             || p.kind() == Kind.REACH && crew.abandoned());
         Set<Cell> out = new HashSet<>();
         ArrayDeque<Cell> todo = new ArrayDeque<>();
@@ -230,6 +242,26 @@ final class ScaffoldPlans {
         for (Plan p : byOwner.values()) if (p.kind() == Kind.DOWN) out.remove(p.target());
         for (Plan p : standing) if (p.kind() == Kind.DOWN) out.remove(p.target()); // a REACH target is the house's
         return out;
+    }
+
+    private Plan theEntrance() {
+        return java.util.stream.Stream.concat(byOwner.values().stream(), standing.stream()).filter(p -> p.kind() == Kind.ENTRANCE).findFirst().orElse(null);
+    }
+
+    /** A way up from the ground is being put up, or stands. */
+    boolean entering() {
+        return theEntrance() != null;
+    }
+
+    /** Where one steps off it; null when there is none. */
+    Cell entrance() {
+        Plan p = theEntrance();
+        return p == null ? null : p.target();
+    }
+
+    boolean ofEntrance(Cell c) {
+        Plan p = theEntrance();
+        return p != null && p.cells().contains(c);
     }
 
     /** Idle towers come down for the {@code n} blocks a tower from {@code base} for {@code target} lacks; false when they do not make that up. */
@@ -539,7 +571,7 @@ final class ScaffoldPlans {
                 break;
             }
             if (next == null) {
-                if (p.kind() == Kind.LIFT) {
+                if (p.way()) {
                     crew.siteWalks.soon(); // whoever put it up goes up it at once
                 } else {
                     finished(p.target(), p.cells());
@@ -548,13 +580,13 @@ final class ScaffoldPlans {
                 drop(p.owner());
                 if (p.kind() == Kind.PROP) props.add(p);
                 if (p.kind() == Kind.PICK) crew.fallen.served(p.target());
-                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR || p.kind() == Kind.PICK || p.kind() == Kind.LIFT) standing.add(p);
+                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR || p.kind() == Kind.PICK || p.way()) standing.add(p);
                 continue;
             }
             if (blocked) {
                 drop(p.owner());
                 if (p.kind() == Kind.PROP) failed(p); // the same again would go the same way
-                if (p.kind() != Kind.LIFT) crew.deferrals.noStance(p.target(), tick);
+                if (!p.way()) crew.deferrals.noStance(p.target(), tick);
                 continue;
             }
             out.add(task(crew, p, next));
